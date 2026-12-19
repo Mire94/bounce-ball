@@ -30,12 +30,18 @@ struct Map {
         return {};
     }
     bool terrain(char ch) const { return ch=='#'||ch=='/'||ch=='\\'; }
+    float contactX(State const &s,char ch,int c) const {
+        float target=s.x+(ch=='/'?HB*.70710678f:ch=='\\'?-HB*.70710678f:0.f);
+        return clamp(target,float(c),c+1.f);
+    }
+    float reach(float offset) const {return offset==0.f?HB:sqrt(max(0.f,HB*HB-offset*offset));}
     float surface(State const &s,int r,int c) const {
         char ch=at(c,r);
-        if(ch=='#'||ch=='=') return r;
-        if(ch=='/') return r+1.f-clamp(s.x+HB-c,0.f,1.f);
-        if(ch=='\\') return r+clamp(s.x-HB-c,0.f,1.f);
-        return INF;
+        if(!terrain(ch)&&ch!='=')return INF;
+        float px=contactX(s,ch,c),off=abs(s.x-px);
+        if(off>=HB)return INF;
+        float z=ch=='/'?r+1.f-(px-c):ch=='\\'?r+(px-c):float(r);
+        return z+HB-reach(off);
     }
     float floorBand(State const &s,float lo,float hi) const {
         float best=INF;
@@ -84,21 +90,41 @@ struct Map {
         if(s.vy>=0)s.boost=false;
         if(!s.boost&&!jump&&s.vy<0)s.vy+=40.f*DT;
         s.vy=min(s.vy,22.f);
-        float ox=s.x;
+        float ox=s.x,oldGroundY=s.y;
         s.x=clamp(s.x+s.vx*DT,HB,w-HB);
-        float dx=abs(s.x-ox);
-        if(s.ground&&s.vy>=0) {
-            float feet=s.y+HB,reach=dx+2*EPS;
-            float fl=floorBand(s,feet-reach,feet+reach);
+        float requestedX=s.x,dx=abs(s.x-ox);
+        bool following=s.ground&&s.vy>=0;
+        if(following) {
+            float feet=s.y+HB,band=dx+2*EPS;
+            float fl=floorBand(s,feet-band,feet+band);
             if(isfinite(fl))s.y=fl-HB;
         }
         int r0=floor(s.y-HB+EPS),r1=floor(s.y+HB-EPS);
         if(s.x>ox) {
             int c=floor(s.x+HB-EPS);
-            if(ox+HB<=c+EPS) for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='\\'){s.x=c-HB;s.vx=0;break;}
+            if(ox<=c+EPS){
+                float limit=s.x;
+                for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='\\'){
+                    float off=abs(s.y-clamp(s.y,float(r),r+1.f));
+                    if(off<HB)limit=min(limit,c-reach(off));
+                }
+                if(limit<s.x-EPS){s.x=limit;s.vx=0;}
+            }
         } else if(s.x<ox) {
             int c=floor(s.x-HB+EPS);
-            if(ox-HB>=c+1.f-EPS) for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='/'){s.x=c+1.f+HB;s.vx=0;break;}
+            if(ox>=c+1.f-EPS){
+                float limit=s.x;
+                for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='/'){
+                    float off=abs(s.y-clamp(s.y,float(r),r+1.f));
+                    if(off<HB)limit=max(limit,c+1.f+reach(off));
+                }
+                if(limit>s.x+EPS){s.x=limit;s.vx=0;}
+            }
+        }
+        if(following&&s.x!=requestedX){
+            float feet=oldGroundY+HB,band=abs(s.x-ox)+2*EPS;
+            float fl=floorBand(s,feet-band,feet+band);
+            s.y=isfinite(fl)?fl-HB:oldGroundY;
         }
         float oy=s.y;
         bool wasGround=s.ground;
@@ -175,8 +201,68 @@ bool search(Map const &m,char start,string &route,State &end,size_t &visitedCoun
     }
     visitedCount=nodes.size();return false;
 }
-bool smoke(){
+// Independent closest-point distance to the actual visible top segments,
+// rather than using the new floorSurface() implementation to judge itself.
+float topDistance(Map const &m,State const &s){
+    float closest=INF;
+    for(int r=0;r<m.h;r++)for(int c=0;c<m.w;c++){
+        char ch=m.at(c,r);
+        if(!m.terrain(ch)&&ch!='=')continue;
+        float ax=c,ay=r+(ch=='/'?1.f:0.f);
+        float dx=1.f,dy=ch=='/'?-1.f:ch=='\\'?1.f:0.f;
+        float t=clamp(((s.x-ax)*dx+(s.y-ay)*dy)/(dx*dx+dy*dy),0.f,1.f);
+        closest=min(closest,hypot(s.x-(ax+t*dx),s.y-(ay+t*dy)));
+    }
+    return closest;
+}
+Map contactCourse(char slope){
+    Map m;m.w=12;m.h=12;m.rows=vector<string>(m.h,string(m.w,' '));
+    for(int c=0;c<m.w;c++){
+        int k=slope=='/'?c:m.w-1-c;
+        int top=k<4?10:k==4?9:8;
+        for(int r=top;r<m.h;r++)m.rows[r][c]='#';
+        if(k==4||k==5)m.rows[top][c]=slope;
+    }
+    return m;
+}
+bool contactSmoke(){
     bool all=true;
+    for(char slope:{'/','\\'}){
+        Map m=contactCourse(slope);
+        int dir=slope=='/'?1:-1;
+        State s;s.x=slope=='/'?2.5f:9.5f;s.y=10.f-HB;s.ground=true;
+        float maxError=0.f;int rampFrames=0,airFrames=0;
+        auto inspect=[&](){
+            float err=abs(topDistance(m,s)-HB);
+            maxError=max(maxError,err);
+            if(m.downhill(s)!=0)rampFrames++;
+            if(!s.ground)airFrames++;
+        };
+        // Roll up two continuous ramp tiles, then back down to the flat approach.
+        for(int t=0;t<360&&(dir==1?s.x<8.f:s.x>4.f);t++){
+            m.tick(s,dir,false);inspect();
+        }
+        bool topped=slope=='/'?s.x>=8.f:s.x<=4.f;
+        for(int t=0;t<360&&(dir==1?s.x>2.5f:s.x<9.5f);t++){
+            m.tick(s,-dir,false);inspect();
+        }
+        bool returned=slope=='/'?s.x<=2.5f:s.x>=9.5f;
+        bool rolled=topped&&returned&&rampFrames>=20&&airFrames==0&&maxError<.0035f;
+        cout<<"SMOKE circle contact and seamless roll "<<slope<<": "<<(rolled?"PASS":"FAIL")
+            <<" max_radius_error="<<maxError<<" ramp_frames="<<rampFrames<<" air_frames="<<airFrames<<endl;
+        all&=rolled;
+        // A straight fall must stop at the exact circular tangent on either incline.
+        State drop;drop.x=slope=='/'?4.5f:7.5f;drop.y=5.f;
+        for(int t=0;t<180&&!drop.ground;t++)m.tick(drop,0,false);
+        float impactError=abs(topDistance(m,drop)-HB);
+        bool landed=drop.ground&&m.downhill(drop)!=0&&impactError<.0035f;
+        cout<<"SMOKE circular ramp landing "<<slope<<": "<<(landed?"PASS":"FAIL")
+            <<" radius_error="<<impactError<<endl;all&=landed;
+    }
+    return all;
+}
+bool smoke(){
+    bool all=contactSmoke();
     // Build a supported rising/falling ramp and rest the ball at the midpoint.
     for(char slope:{'/','\\'}){
         Map m;m.w=9;m.h=12;m.rows=vector<string>(12,string(9,' '));

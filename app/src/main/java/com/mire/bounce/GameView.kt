@@ -29,7 +29,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private companion object {
         const val STEP = 1f / 120f
-        const val HB = 0.4f            // ball radius / half box, in tiles
+        const val HB = 0.4f            // ball radius / hazard half box, in tiles
+        const val RAMP_CONTACT_X = HB * 0.70710678f // radius projected onto a 45° incline
         const val EPS = 0.001f
         const val GRAVITY = 28f
         const val MAX_FALL = 22f
@@ -862,12 +863,34 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         return if (ch == '/') row + 1f - localX else row + localX
     }
 
-    /** Top surface under the overlapping edge of the ball's collision box. */
-    private fun floorSurface(row: Int, col: Int): Float = when (val ch = tileAt(col, row)) {
-        '#', '=' -> row.toFloat()
-        '/' -> slopeSurface(row, col, ch, x + HB)
-        '\\' -> slopeSurface(row, col, ch, x - HB)
-        else -> Float.POSITIVE_INFINITY
+    /** Horizontal point where the circle touches a finite top edge. */
+    private fun topContactX(col: Int, ch: Char): Float {
+        val tangentX = when (ch) {
+            '/' -> x + RAMP_CONTACT_X
+            '\\' -> x - RAMP_CONTACT_X
+            else -> x
+        }
+        return tangentX.coerceIn(col.toFloat(), col + 1f)
+    }
+
+    private fun circleReach(offset: Float): Float =
+        if (offset == 0f) HB else sqrt(max(0f, HB * HB - offset * offset))
+
+    /**
+     * Return the effective feet height for a round ball tangent to the top
+     * segment. The old box edge lifted the ball above ramps by ~0.166 tiles
+     * perpendicular to the surface. Clamp contact to the segment's endpoints
+     * so the circle also rolls smoothly across ramp/flat and ramp/ramp seams.
+     */
+    private fun floorSurface(row: Int, col: Int): Float {
+        val ch = tileAt(col, row)
+        if (!isTerrainTile(ch) && ch != '=') return Float.POSITIVE_INFINITY
+        val contactX = topContactX(col, ch)
+        val offset = abs(x - contactX)
+        if (offset >= HB) return Float.POSITIVE_INFINITY
+        val surface = if (ch == '/' || ch == '\\') slopeSurface(row, col, ch, contactX)
+                      else row.toFloat()
+        return surface + HB - circleReach(offset)
     }
 
     /**
@@ -991,6 +1014,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val oldGroundY = y
         val followingGround = onGround && vy >= 0f
         x = (x + vx * dt).coerceIn(HB, lw - HB)
+        val requestedX = x
         val dx = abs(x - oldX)
         // Walk continuously up/down a ramp before testing the next wall face.
         if (followingGround) {
@@ -1000,6 +1024,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             if (support.isFinite()) y = support - HB
         }
         collideX(oldX)
+        if (followingGround && x != requestedX) {
+            val feet = oldGroundY + HB
+            val reach = abs(x - oldX) + 2f * EPS
+            val support = floorInBand(feet - reach, feet + reach)
+            y = if (support.isFinite()) support - HB else oldGroundY
+        }
         val travelX = x - oldX
         val travelY = if (followingGround) y - oldGroundY else 0f
         val oldY = y
@@ -1027,28 +1057,38 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun collideX(oldX: Float) {
         val r0 = floor(y - HB + EPS).toInt()
         val r1 = floor(y + HB - EPS).toInt()
+        // A circular ball may touch a block's upper corner while climbing to
+        // the crest. Use the circle's horizontal chord at the vertical face,
+        // rather than its full box width, so the crest never acts like a wall.
         if (x > oldX) {
-            val c = floor(x + HB - EPS).toInt()
-            if (oldX + HB > c + EPS) return // already above or inside this column
-            for (r in r0..r1) {
-                val ch = tileAt(c, r)
-                // The high vertical face of a falling ramp acts like a wall.
-                if (ch == '#' || ch == '\\') {
-                    x = c - HB
-                    vx = 0f
-                    break
-                }
+            val col = floor(x + HB - EPS).toInt()
+            if (oldX > col + EPS) return
+            var limit = x
+            for (row in r0..r1) {
+                val ch = tileAt(col, row)
+                if (ch != '#' && ch != '\\') continue
+                val offset = abs(y - y.coerceIn(row.toFloat(), row + 1f))
+                if (offset >= HB) continue
+                limit = min(limit, col - circleReach(offset))
+            }
+            if (limit < x - EPS) {
+                x = limit
+                vx = 0f
             }
         } else if (x < oldX) {
-            val c = floor(x - HB + EPS).toInt()
-            if (oldX - HB < c + 1f - EPS) return
-            for (r in r0..r1) {
-                val ch = tileAt(c, r)
-                if (ch == '#' || ch == '/') {
-                    x = c + 1f + HB
-                    vx = 0f
-                    break
-                }
+            val col = floor(x - HB + EPS).toInt()
+            if (oldX < col + 1f - EPS) return
+            var limit = x
+            for (row in r0..r1) {
+                val ch = tileAt(col, row)
+                if (ch != '#' && ch != '/') continue
+                val offset = abs(y - y.coerceIn(row.toFloat(), row + 1f))
+                if (offset >= HB) continue
+                limit = max(limit, col + 1f + circleReach(offset))
+            }
+            if (limit > x + EPS) {
+                x = limit
+                vx = 0f
             }
         }
     }
@@ -1291,7 +1331,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (!lowGraphics) drawGoalGlow(c, ts, camX)
 
         if (state != State.DEAD && state != State.GAME_OVER) {
-            val shadowY = if (lowGraphics) null else findShadowSurfaceY(x, y, ts)
+            // A grounded shadow sits at the real contact point, not directly
+            // below the center of a ball resting on a diagonal.
+            val contactShadow = !lowGraphics && onGround && drawGroundContactShadow(c, ts, camX)
+            val shadowY = if (lowGraphics || contactShadow) null else findShadowSurfaceY(x, y, ts)
             drawBallAt(c, x * ts - camX, y * ts, HB * ts, angle, shadowY, shadowY != null)
         }
 
@@ -1449,10 +1492,25 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.strokeWidth = max(1f, ts * 0.035f)
         paint.color = theme.groundDark
         c.drawPath(path, paint)
-        paint.strokeWidth = max(2f, ts * 0.12f)
+        // Keep the grass cap inside the solid ramp, just like flat terrain.
+        // Its upper edge is now exactly the circular collision boundary.
+        val cap = ts * 0.14f
+        path.reset()
+        if (ch == '/') {
+            path.moveTo(l, t + ts)
+            path.lineTo(l + ts, t)
+            path.lineTo(l + ts, t + cap)
+            path.lineTo(l + cap, t + ts)
+        } else {
+            path.moveTo(l, t)
+            path.lineTo(l + ts, t + ts)
+            path.lineTo(l + ts - cap, t + ts)
+            path.lineTo(l, t + cap)
+        }
+        path.close()
+        paint.style = Paint.Style.FILL
         paint.color = theme.groundTop
-        if (ch == '/') c.drawLine(l, t + ts, l + ts, t, paint)
-        else c.drawLine(l, t, l + ts, t + ts, paint)
+        c.drawPath(path, paint)
     }
 
     private fun drawSpikeUp(c: Canvas, l: Float, t: Float, ts: Float) {
@@ -1676,6 +1734,48 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.color = Color.rgb(120, 120, 130)
         c.drawRect(l + ts * 0.25f, t + ts * 0.9f, l + ts * 0.75f, t + ts + 1f, paint)
     }
+    /** Draw a soft contact shadow along the supporting surface without allocating. */
+    private fun drawGroundContactShadow(c: Canvas, ts: Float, camX: Float): Boolean {
+        val feet = y + HB
+        val c0 = max(0, floor(x - HB + EPS).toInt())
+        val c1 = min(lw - 1, floor(x + HB - EPS).toInt())
+        val r0 = max(0, floor(feet).toInt() - 1)
+        val r1 = min(lh - 1, floor(feet).toInt() + 1)
+        var found = false
+        var sx = x
+        var sy = feet
+        var tilt = 0f
+        search@ for (row in r0..r1) {
+            for (col in c0..c1) {
+                if (abs(floorSurface(row, col) - feet) > EPS * 3f) continue
+                val ch = tileAt(col, row)
+                val flat = ch == '#' || ch == '='
+                if (found && !flat) continue
+                sx = topContactX(col, ch)
+                sy = if (flat) row.toFloat() else slopeSurface(row, col, ch, sx)
+                tilt = when (ch) {
+                    '/' -> -45f
+                    '\\' -> 45f
+                    else -> 0f
+                }
+                found = true
+                if (flat) break@search
+            }
+        }
+        if (!found) return false
+        val xx = sx * ts - camX
+        val yy = sy * ts
+        val radius = HB * ts
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(72, 0, 0, 0)
+        c.save()
+        c.rotate(tilt, xx, yy)
+        c.drawOval(xx - radius * 0.82f, yy - radius * 0.13f,
+            xx + radius * 0.82f, yy + radius * 0.13f, paint)
+        c.restore()
+        return true
+    }
+
     private fun findShadowSurfaceY(worldX: Float, ballY: Float, ts: Float): Float? {
         val col = floor(worldX).toInt()
         if (col !in 0 until lw) return null

@@ -1,8 +1,12 @@
 PASS: 30 unique, rectangular, supported level layouts.
 PASS: 330 direct traps; longest hazard-free stretch 11 tiles.
-SMOKE gentle idle downhill /: PASS v_0.25s=1.18806 peak=2.21804 flat_coast=0.195808 x=3.39473
+SMOKE circle contact and seamless roll /: PASS max_radius_error=9.23872e-07 ramp_frames=93 air_frames=0
+SMOKE circular ramp landing /: PASS radius_error=1.19209e-07
+SMOKE circle contact and seamless roll \: PASS max_radius_error=8.04663e-07 ramp_frames=93 air_frames=0
+SMOKE circular ramp landing \: PASS radius_error=1.19209e-07
+SMOKE gentle idle downhill /: PASS v_0.25s=1.18806 peak=2.02709 flat_coast=0.162848 x=3.6588
 SMOKE slope release momentum /: PASS v_1tick=5.16333
-SMOKE gentle idle downhill \: PASS v_0.25s=1.18806 peak=2.21804 flat_coast=0.195808 x=5.60527
+SMOKE gentle idle downhill \: PASS v_0.25s=1.18806 peak=2.02709 flat_coast=0.162848 x=5.3412
 SMOKE slope release momentum \: PASS v_1tick=5.16333
 SMOKE spring launch without Jump: PASS
 SMOKE hazard ^: PASS
@@ -11,63 +15,63 @@ SMOKE hazard a: PASS
 SMOKE hazard ~: PASS
 SMOKE hazard !: PASS
 SMOKE hazard x: PASS
-1 Thornwood Hollow S PASS (622 states) launches=0 decks=0 ticks=12
-1 Thornwood Hollow C PASS (236 states) launches=0 decks=0 ticks=12
-2 Flooded Culvert S PASS (782 states) launches=0 decks=0 ticks=12
-2 Flooded Culvert C PASS (328 states) launches=0 decks=0 ticks=12
-3 Rustworks S PASS (671 states) launches=0 decks=0 ticks=12
-3 Rustworks C PASS (290 states) launches=0 decks=0 ticks=12
-4 Hanging Gardens S PASS (639 states) launches=1 decks=2 ticks=12
+1 Thornwood Hollow S PASS (564 states) launches=0 decks=0 ticks=12
+1 Thornwood Hollow C PASS (212 states) launches=0 decks=0 ticks=12
+2 Flooded Culvert S PASS (716 states) launches=0 decks=0 ticks=12
+2 Flooded Culvert C PASS (329 states) launches=0 decks=0 ticks=12
+3 Rustworks S PASS (601 states) launches=0 decks=0 ticks=12
+3 Rustworks C PASS (261 states) launches=0 decks=0 ticks=12
+4 Hanging Gardens S PASS (637 states) launches=1 decks=2 ticks=12
 4 Hanging Gardens C PASS (363 states) launches=0 decks=1 ticks=12
-5 Ember Furnace S PASS (698 states) launches=1 decks=1 ticks=12
+5 Ember Furnace S PASS (788 states) launches=1 decks=1 ticks=12
 5 Ember Furnace C PASS (347 states) launches=1 decks=1 ticks=12
-6 Dune Serpents S PASS (691 states) launches=0 decks=0 ticks=12
-6 Dune Serpents C PASS (353 states) launches=0 decks=0 ticks=12
-7 Needle Tunnels S PASS (578 states) launches=0 decks=0 ticks=12
-7 Needle Tunnels C PASS (298 states) launches=0 decks=0 ticks=12
-8 Rooftop Switch S PASS (1007 states) launches=1 decks=1 ticks=12
-8 Rooftop Switch C PASS (426 states) launches=1 decks=1 ticks=12
-9 Coral Platforms S PASS (715 states) launches=1 decks=4 ticks=12
-9 Coral Platforms C PASS (76472 states) launches=1 decks=2 ticks=12
-10 Crimson Ramparts S PASS (817 states) launches=1 decks=1 ticks=12
-10 Crimson Ramparts C PASS (390 states) launches=1 decks=1 ticks=12
-11 Foundry Shafts S PASS (683 states) launches=1 decks=2 ticks=12
-11 Foundry Shafts C PASS (238 states) launches=0 decks=0 ticks=12
-12 Canyon Staircase S PASS (842 states) launches=0 decks=0 ticks=12
-12 Canyon Staircase C PASS (478 states) launches=0 decks=0 ticks=12
-13 Storm Drain S PASS (947 states) launches=0 decks=0 ticks=12
-13 Storm Drain C PASS (580 states) launches=0 decks=0 ticks=12
-14 Moonstone Drop S PASS (764 states) launches=1 decks=2 ticks=12
+6 Dune Serpents S PASS (651 states) launches=0 decks=0 ticks=12
+6 Dune Serpents C PASS (334 states) launches=0 decks=0 ticks=12
+7 Needle Tunnels S PASS (576 states) launches=0 decks=0 ticks=12
+7 Needle Tunnels C PASS (269 states) launches=0 decks=0 ticks=12
+8 Rooftop Switch S PASS (810 states) launches=1 decks=1 ticks=12
+8 Rooftop Switch C PASS (399 states) launches=1 decks=1 ticks=12
+9 Coral Platforms S PASS (711 states) launches=1 decks=5 ticks=12
+9 Coral Platforms C PASS (119248 states) launches=1 decks=2 ticks=12
+10 Crimson Ramparts S PASS (754 states) launches=1 decks=1 ticks=12
+10 Crimson Ramparts C PASS (362 states) launches=1 decks=1 ticks=12
+11 Foundry Shafts S PASS (653 states) launches=1 decks=2 ticks=12
+11 Foundry Shafts C PASS (229 states) launches=0 decks=0 ticks=12
+12 Canyon Staircase S PASS (867 states) launches=0 decks=0 ticks=12
+12 Canyon Staircase C PASS (439 states) launches=0 decks=0 ticks=12
+13 Storm Drain S PASS (896 states) launches=0 decks=0 ticks=12
+13 Storm Drain C PASS (531 states) launches=0 decks=0 ticks=12
+14 Moonstone Drop S PASS (817 states) launches=1 decks=2 ticks=12
 14 Moonstone Drop C PASS (345 states) launches=1 decks=2 ticks=12
-15 Volcanic Chimneys S PASS (1347 states) launches=2 decks=3 ticks=12
-15 Volcanic Chimneys C PASS (1335 states) launches=1 decks=2 ticks=12
-16 Obsidian Teeth S PASS (759 states) launches=0 decks=0 ticks=12
-16 Obsidian Teeth C PASS (335 states) launches=0 decks=0 ticks=12
-17 Pier Labyrinth S PASS (1086 states) launches=1 decks=4 ticks=12
-17 Pier Labyrinth C PASS (76641 states) launches=1 decks=2 ticks=12
-18 Neon Press S PASS (667 states) launches=0 decks=0 ticks=12
+15 Volcanic Chimneys S PASS (1318 states) launches=2 decks=3 ticks=12
+15 Volcanic Chimneys C PASS (900 states) launches=1 decks=2 ticks=12
+16 Obsidian Teeth S PASS (724 states) launches=0 decks=0 ticks=12
+16 Obsidian Teeth C PASS (306 states) launches=0 decks=0 ticks=12
+17 Pier Labyrinth S PASS (1129 states) launches=1 decks=4 ticks=12
+17 Pier Labyrinth C PASS (119989 states) launches=1 decks=2 ticks=12
+18 Neon Press S PASS (652 states) launches=0 decks=0 ticks=12
 18 Neon Press C PASS (345 states) launches=0 decks=0 ticks=12
-19 Viper Valley S PASS (693 states) launches=0 decks=0 ticks=12
-19 Viper Valley C PASS (349 states) launches=0 decks=0 ticks=12
-20 Skyline Fault S PASS (857 states) launches=2 decks=3 ticks=12
+19 Viper Valley S PASS (711 states) launches=0 decks=0 ticks=12
+19 Viper Valley C PASS (355 states) launches=0 decks=0 ticks=12
+20 Skyline Fault S PASS (868 states) launches=2 decks=3 ticks=12
 20 Skyline Fault C PASS (289 states) launches=1 decks=1 ticks=12
-21 Boiling River S PASS (1879 states) launches=1 decks=3 ticks=12
-21 Boiling River C PASS (1555 states) launches=1 decks=1 ticks=12
-22 Crystal Catacombs S PASS (729 states) launches=0 decks=0 ticks=12
-22 Crystal Catacombs C PASS (371 states) launches=0 decks=0 ticks=12
-23 Harbour Wreck S PASS (1320 states) launches=1 decks=2 ticks=12
-23 Harbour Wreck C PASS (313 states) launches=0 decks=0 ticks=12
-24 Sawtooth Heights S PASS (889 states) launches=1 decks=1 ticks=12
-24 Sawtooth Heights C PASS (484 states) launches=1 decks=1 ticks=12
-25 Inferno Gauntlet S PASS (1099 states) launches=2 decks=3 ticks=12
+21 Boiling River S PASS (1814 states) launches=1 decks=3 ticks=12
+21 Boiling River C PASS (1031 states) launches=1 decks=1 ticks=12
+22 Crystal Catacombs S PASS (685 states) launches=0 decks=0 ticks=12
+22 Crystal Catacombs C PASS (353 states) launches=0 decks=0 ticks=12
+23 Harbour Wreck S PASS (1261 states) launches=1 decks=2 ticks=12
+23 Harbour Wreck C PASS (282 states) launches=0 decks=0 ticks=12
+24 Sawtooth Heights S PASS (881 states) launches=1 decks=1 ticks=12
+24 Sawtooth Heights C PASS (496 states) launches=1 decks=1 ticks=12
+25 Inferno Gauntlet S PASS (1052 states) launches=2 decks=3 ticks=12
 25 Inferno Gauntlet C PASS (415 states) launches=1 decks=1 ticks=12
-26 Blackstone Locks S PASS (939 states) launches=0 decks=0 ticks=12
-26 Blackstone Locks C PASS (531 states) launches=0 decks=0 ticks=12
-27 Citadel Breach S PASS (1320 states) launches=2 decks=3 ticks=12
-27 Citadel Breach C PASS (304 states) launches=1 decks=1 ticks=12
-28 Abyssal Reef S PASS (869 states) launches=1 decks=4 ticks=12
-28 Abyssal Reef C PASS (76793 states) launches=1 decks=2 ticks=12
-29 Summit of Thorns S PASS (1490 states) launches=2 decks=3 ticks=12
-29 Summit of Thorns C PASS (77146 states) launches=2 decks=3 ticks=12
-30 The Final Crucible S PASS (1694 states) launches=2 decks=5 ticks=12
-30 The Final Crucible C PASS (1100 states) launches=2 decks=3 ticks=12
+26 Blackstone Locks S PASS (901 states) launches=0 decks=0 ticks=12
+26 Blackstone Locks C PASS (515 states) launches=0 decks=0 ticks=12
+27 Citadel Breach S PASS (1340 states) launches=2 decks=3 ticks=12
+27 Citadel Breach C PASS (306 states) launches=1 decks=1 ticks=12
+28 Abyssal Reef S PASS (1070 states) launches=1 decks=4 ticks=12
+28 Abyssal Reef C PASS (119426 states) launches=1 decks=2 ticks=12
+29 Summit of Thorns S PASS (1472 states) launches=2 decks=3 ticks=12
+29 Summit of Thorns C PASS (120778 states) launches=2 decks=3 ticks=12
+30 The Final Crucible S PASS (1660 states) launches=2 decks=5 ticks=12
+30 The Final Crucible C PASS (1073 states) launches=2 decks=3 ticks=12
