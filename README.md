@@ -1,11 +1,11 @@
 # Bounce Ball (Android) v1.1
 
-Nokia-Bounce-style platformer: main menu, 16 levels, music + sound effects, custom icon.
+Nokia-Bounce-style platformer: main menu, 30 levels, six animated themes, music + sound effects, custom icon.
 
 ## Features
 - Main menu: Play, Levels (level select, progress is saved), Settings, Quit
 - Settings: music on/off, sound effects on/off, lives (Easy 5 / Normal 3 / Hard 2),
-  control size (S/M/L), left-handed layout, unlock all levels
+  control size (S/M/L/XL), left-handed layout, unlock all levels
 - Pause button (top-right) and Android Back button
 - Checkpoints (orange flags) in the longer levels
 - Hazards: spikes, ceiling spikes, water, falling off the map. Springs launch you high.
