@@ -106,6 +106,61 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun themeForLevel(i: Int): Theme = themes[LEVELS[i].theme.coerceIn(0, themes.size - 1)]
 
+    /** Glow shader is built once per screen size/theme and positioned with a canvas translate. */
+    private fun skyGlow(w: Float, h: Float, deco: Int): RadialGradient {
+        val wi = w.toInt()
+        val hi = h.toInt()
+        if (glowShader == null || glowW != wi || glowH != hi || glowDeco != deco) {
+            glowW = wi
+            glowH = hi
+            glowDeco = deco
+            val glow = when (deco) {
+                2 -> Color.argb(120, 255, 190, 120)
+                3 -> Color.argb(120, 220, 230, 255)
+                else -> Color.argb(100, 255, 245, 180)
+            }
+            val r = h * if (deco == 3) 0.198f else 0.204f
+            glowShader = RadialGradient(0f, 0f, r,
+                intArrayOf(glow, Color.argb(0, 255, 255, 255)),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+        }
+        return glowShader!!
+    }
+
+    private fun ballShader(r: Float): RadialGradient {
+        if (ballShade == null || abs(ballShadeR - r) > 0.5f) {
+            ballShadeR = r
+            ballShade = RadialGradient(-r * 0.3f, -r * 0.35f, r * 1.4f,
+                intArrayOf(Color.rgb(255, 110, 100), Color.rgb(190, 25, 25)),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+        }
+        return ballShade!!
+    }
+
+    private fun lifeShader(r: Float): RadialGradient {
+        if (lifeShade == null || abs(lifeShadeR - r) > 0.5f) {
+            lifeShadeR = r
+            lifeShade = RadialGradient(-r * 0.3f, -r * 0.3f, r * 1.3f,
+                intArrayOf(Color.rgb(255, 150, 140), Color.rgb(200, 35, 45)),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+        }
+        return lifeShade!!
+    }
+
+    private fun rebuildControlShades() {
+        val buttons = arrayOf(leftBtn, rightBtn, jumpBtn)
+        for (k in buttons.indices) {
+            val b = buttons[k]
+            if (b.isEmpty) continue
+            val top = Color.argb(125, 28, 42, 68)
+            val bot = Color.argb(155, 16, 24, 42)
+            val topP = Color.argb(175, 70, 150, 255)
+            val botP = Color.argb(200, 35, 95, 200)
+            ctlShades[k] = LinearGradient(b.left, b.top, b.left, b.bottom, top, bot, Shader.TileMode.CLAMP)
+            ctlShades[k + 3] = LinearGradient(b.left, b.top, b.left, b.bottom, topP, botP, Shader.TileMode.CLAMP)
+        }
+    }
+
     private var thread: Thread? = null
     @Volatile private var running = false
 
@@ -113,6 +168,25 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val skyPaint = Paint()
     private val path = Path()
     private val rect = RectF()
+
+    // cached drawing resources - created once, reused every frame (avoids GC stutter)
+    private var glowW = -1
+    private var glowH = -1
+    private var glowDeco = -1
+    private var glowShader: RadialGradient? = null
+    private var ballShadeR = -1f
+    private var ballShade: RadialGradient? = null
+    private var lifeShadeR = -1f
+    private var lifeShade: RadialGradient? = null
+    private val starPositions = floatArrayOf(
+        0.08f, 0.12f, 0.16f, 0.08f, 0.28f, 0.16f, 0.42f, 0.1f, 0.55f, 0.07f,
+        0.63f, 0.15f, 0.9f, 0.11f, 0.12f, 0.28f, 0.36f, 0.22f, 0.72f, 0.2f
+    )
+    @Volatile private var ctlShades = arrayOfNulls<LinearGradient>(6)
+    @Volatile private var goalCol = -1
+    @Volatile private var goalRow = -1
+    @Volatile private var buttonsSig = -1
+    @Volatile private var cachedButtons: List<Btn> = emptyList()
 
     private val prefs = context.getSharedPreferences("bounce", Context.MODE_PRIVATE)
     private val audio = Audio(context.applicationContext)
@@ -166,6 +240,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val rightBtn = RectF()
     private val jumpBtn = RectF()
     private val pauseBtn = RectF()
+    private val hudRectA = RectF()
+    private val hudRectB = RectF()
+    private val hudRectC = RectF()
 
     // layout/safe insets (keeps HUD/controls off screen edges & notches)
     private var insetL = 0f
@@ -288,9 +365,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             rightBtn.set(rightEdge - s, bottom - s, rightEdge, bottom)
             leftBtn.set(rightEdge - s * 2f - gap, bottom - s, rightEdge - s - gap, bottom)
         }
+        rebuildControlShades()
     }
 
     override fun run() {
+        val frameNs = 16_666_666L // steady 60 fps
         var last = System.nanoTime()
         var acc = 0f
         while (running) {
@@ -299,6 +378,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             last = now
             if (dt > 0.1f) dt = 0.1f
             acc += dt
+            if (acc > 0.25f) acc = 0f // avoid catch-up spiral after a long stall
             while (acc >= STEP) {
                 update(STEP)
                 acc -= STEP
@@ -311,10 +391,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     holder.unlockCanvasAndPost(canvas)
                 }
             }
-            val spent = (System.nanoTime() - now) / 1_000_000L
-            if (spent < 16) {
+            val remain = frameNs - (System.nanoTime() - now)
+            if (remain > 0L) {
                 try {
-                    Thread.sleep(16 - spent)
+                    Thread.sleep(remain / 1_000_000L, (remain % 1_000_000L).toInt())
                 } catch (e: InterruptedException) {
                     // ignore
                 }
@@ -401,9 +481,26 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun onOff(b: Boolean): String = if (b) "ON" else "OFF"
 
     private fun currentButtons(): List<Btn> {
+        var sig = screen.ordinal
+        sig = sig * 31 + width
+        sig = sig * 31 + height
+        sig = sig * 31 + ctlSize
+        sig = sig * 31 + if (lefty) 1 else 0
+        sig = sig * 31 + if (musicOn) 1 else 0
+        sig = sig * 31 + if (sfxOn) 1 else 0
+        sig = sig * 31 + lifeSetting
+        sig = sig * 31 + if (unlockAll) 1 else 0
+        sig = sig * 31 + unlocked
+        sig = sig * 31 + best
+        sig = sig * 31 + if (paused) 1 else 0
+        sig = sig * 31 + state.ordinal
+        sig = sig * 31 + levelIndex
+        if (sig == buttonsSig) return cachedButtons
+        buttonsSig = sig
+
         val w = width.toFloat()
         val h = height.toFloat()
-        val out = ArrayList<Btn>()
+        val out = ArrayList<Btn>(if (screen == Screen.LEVELS) LEVELS.size else 8)
         if (screen == Screen.GAME) {
             if (paused) {
                 val bw = min(w * 0.5f, h * 1.2f)
@@ -411,6 +508,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(colBtn(B_RESTART, "Restart level", 1, h * 0.32f, h * 0.14f, h * 0.17f, bw, w))
                 out.add(colBtn(B_MENU, "Main menu", 2, h * 0.32f, h * 0.14f, h * 0.17f, bw, w))
             }
+            cachedButtons = out
             return out
         }
         when (screen) {
@@ -465,6 +563,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             else -> {}
         }
+        cachedButtons = out
         return out
     }
 
@@ -576,12 +675,17 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         grid = Array(lh) { r ->
             CharArray(lw) { c -> if (c < def.rows[r].length) def.rows[r][c] else ' ' }
         }
+        goalCol = -1
+        goalRow = -1
         for (r in 0 until lh) {
             for (c in 0 until lw) {
                 if (grid[r][c] == 'S') {
                     x = c + 0.5f
                     y = r + 0.5f
                     grid[r][c] = ' '
+                } else if (grid[r][c] == 'G') {
+                    goalCol = c
+                    goalRow = r
                 }
             }
         }
@@ -828,11 +932,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             val mx = w * 0.78f
             val my = h * 0.18f
             val mr = h * 0.09f
-            paint.shader = RadialGradient(mx, my, mr * 2.2f,
-                intArrayOf(Color.argb(120, 220, 230, 255), Color.argb(0, 220, 230, 255)),
-                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+            paint.shader = skyGlow(w, h, 3)
             paint.style = Paint.Style.FILL
-            c.drawCircle(mx, my, mr * 2.2f, paint)
+            c.save()
+            c.translate(mx, my)
+            c.drawCircle(0f, 0f, mr * 2.2f, paint)
+            c.restore()
             paint.shader = null
             paint.color = Color.rgb(245, 246, 225)
             c.drawCircle(mx, my, mr, paint)
@@ -840,22 +945,21 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             c.drawCircle(mx + mr * 0.35f, my - mr * 0.15f, mr * 0.82f, paint)
             // stars
             paint.color = Color.argb(200, 255, 255, 255)
-            val stars = floatArrayOf(0.08f,0.12f,0.16f,0.08f,0.28f,0.16f,0.42f,0.1f,0.55f,0.07f,0.63f,0.15f,0.9f,0.11f,0.12f,0.28f,0.36f,0.22f,0.72f,0.2f)
             var i = 0
-            while (i < stars.size) {
-                c.drawCircle(w * stars[i], h * stars[i + 1], h * 0.006f, paint)
+            while (i < starPositions.size) {
+                c.drawCircle(w * starPositions[i], h * starPositions[i + 1], h * 0.006f, paint)
                 i += 2
             }
         } else {
             val sx = w * 0.8f
             val sy = h * 0.2f
             val sr = h * 0.085f
-            val glow = if (theme.deco == 2) Color.argb(120, 255, 190, 120) else Color.argb(100, 255, 245, 180)
-            paint.shader = RadialGradient(sx, sy, sr * 2.4f,
-                intArrayOf(glow, Color.argb(0, 255, 255, 255)),
-                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+            paint.shader = skyGlow(w, h, theme.deco)
             paint.style = Paint.Style.FILL
-            c.drawCircle(sx, sy, sr * 2.4f, paint)
+            c.save()
+            c.translate(sx, sy)
+            c.drawCircle(0f, 0f, sr * 2.4f, paint)
+            c.restore()
             paint.shader = null
             paint.color = if (theme.deco == 2) Color.rgb(255, 210, 120) else Color.rgb(255, 235, 130)
             c.drawCircle(sx, sy, sr, paint)
@@ -1334,18 +1438,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawGoalGlow(c: Canvas, ts: Float, camX: Float) {
-        // find goal tiles and draw a glow
-        val pulse = (0.5f + 0.5f * sin(time * 4f))
-        for (r in 0 until lh) {
-            for (col in 0 until lw) {
-                if (grid[r][col] != 'G') continue
-                val gx = col * ts - camX + ts / 2f
-                val gy = r * ts + ts / 2f
-                paint.style = Paint.Style.FILL
-                paint.color = Color.argb((40 + 40 * pulse).toInt(), 100, 255, 140)
-                c.drawCircle(gx, gy, ts * (0.8f + 0.15f * pulse), paint)
-            }
-        }
+        if (goalCol < 0) return
+        val gx = goalCol * ts - camX + ts / 2f
+        if (gx < -ts * 2f || gx > width + ts * 2f) return
+        val gy = goalRow * ts + ts / 2f
+        val pulse = 0.5f + 0.5f * sin(time * 4f)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb((40 + 40 * pulse).toInt(), 100, 255, 140)
+        c.drawCircle(gx, gy, ts * (0.8f + 0.15f * pulse), paint)
     }
 
     private fun drawTile(c: Canvas, ch: Char, col: Int, r: Int, l: Float, t: Float, ts: Float, theme: Theme) {
@@ -1572,11 +1672,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // body
         paint.color = Color.rgb(225, 40, 40)
         c.drawCircle(bx, by, br, paint)
-        // shading
-        paint.shader = RadialGradient(bx - br * 0.3f, by - br * 0.35f, br * 1.4f,
-            intArrayOf(Color.rgb(255, 110, 100), Color.rgb(190, 25, 25)),
-            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(bx, by, br, paint)
+        // shading (cached shader positioned via canvas translate)
+        paint.shader = ballShader(br)
+        c.save()
+        c.translate(bx, by)
+        c.drawCircle(0f, 0f, br, paint)
+        c.restore()
         paint.shader = null
 
         c.save()
@@ -1623,7 +1724,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
         // lives pill
         val livesW = max(ts * 1.7f, ts * 0.55f + lives * ts * 0.46f + ts * 0.35f)
-        val livesRect = RectF(leftEdge, top, leftEdge + livesW, top + pillH)
+        val livesRect = hudRectA.apply { set(leftEdge, top, leftEdge + livesW, top + pillH) }
         pill(livesRect)
         for (i in 0 until lives) {
             val lx = livesRect.left + ts * 0.42f + i * ts * 0.46f
@@ -1632,9 +1733,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             paint.style = Paint.Style.FILL
             paint.color = Color.rgb(235, 60, 70)
             c.drawCircle(lx, ly, lr, paint)
-            paint.shader = RadialGradient(lx - lr * 0.3f, ly - lr * 0.3f, lr * 1.3f,
-                intArrayOf(Color.rgb(255, 150, 140), Color.rgb(200, 35, 45)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(lx, ly, lr, paint)
+            paint.shader = lifeShader(lr)
+            c.save()
+            c.translate(lx, ly)
+            c.drawCircle(0f, 0f, lr, paint)
+            c.restore()
             paint.shader = null
             paint.color = Color.argb(170, 255, 255, 255)
             c.drawCircle(lx - lr * 0.3f, ly - lr * 0.35f, lr * 0.32f, paint)
@@ -1648,7 +1751,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val scoreLabelW = paint.measureText("SCORE ")
         val scoreNumW = paint.measureText(scoreText)
         val scoreW = scoreLabelW + scoreNumW + ts * 0.6f
-        val scoreRect = RectF(pauseBtn.left - m * 0.7f - scoreW, top, pauseBtn.left - m * 0.7f, top + pillH)
+        val scoreRect = hudRectB.apply { set(pauseBtn.left - m * 0.7f - scoreW, top, pauseBtn.left - m * 0.7f, top + pillH) }
         pill(scoreRect)
         val textY = scoreRect.centerY() - (paint.ascent() + paint.descent()) / 2f
         paint.style = Paint.Style.FILL
@@ -1665,7 +1768,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val maxCenterW = max(ts * 1.8f, scoreRect.left - livesRect.right - m * 1.2f)
         val levelW = min(lw, maxCenterW)
         val cx = (livesRect.right + scoreRect.left) / 2f
-        val levelRect = RectF(cx - levelW / 2f, top, cx + levelW / 2f, top + pillH)
+        val levelRect = hudRectC.apply { set(cx - levelW / 2f, top, cx + levelW / 2f, top + pillH) }
         if (levelRect.width() > ts * 1.2f) {
             pill(levelRect, 100)
             paint.style = Paint.Style.FILL
@@ -1738,10 +1841,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (kind == 2) c.drawCircle(cx, cy + shadow, r, paint)
         else c.drawRoundRect(b.left, b.top + shadow, b.right, b.bottom + shadow, rad, rad, paint)
 
-        // body (glass/dark modern)
-        val topCol = if (pressed) Color.argb(175, 70, 150, 255) else Color.argb(125, 28, 42, 68)
-        val botCol = if (pressed) Color.argb(200, 35, 95, 200) else Color.argb(155, 16, 24, 42)
-        paint.shader = LinearGradient(b.left, b.top, b.left, b.bottom, topCol, botCol, Shader.TileMode.CLAMP)
+        // body (glass/dark modern) - gradients cached by layoutControls()
+        val shade = ctlShades[kind + if (pressed) 3 else 0]
+        if (shade != null) paint.shader = shade
+        else paint.color = if (pressed) Color.argb(175, 70, 150, 255) else Color.argb(125, 28, 42, 68)
         if (kind == 2) c.drawCircle(cx, cy, r, paint) else c.drawRoundRect(b, rad, rad, paint)
         paint.shader = null
 
