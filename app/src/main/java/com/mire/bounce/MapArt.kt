@@ -12,16 +12,17 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Modern, original foreground materials; strictly visual, no collision state. */
 internal class MapArt(private val resources: Resources) {
-    private enum class Material(val body: Int, val rim: Int, val base: Int, val cap: Int, val accent: Int) {
-        FOREST(R.drawable.mat_forest_body, R.drawable.mat_forest_rim, 0xff504335.toInt(), 0xff708e42.toInt(), 0xffa1cb6a.toInt()),
-        CITY(R.drawable.mat_city_body, R.drawable.mat_city_rim, 0xff3b4149.toInt(), 0xffa8a394.toInt(), 0xfff5bb58.toInt()),
-        MOUNTAIN(R.drawable.mat_mountain_body, R.drawable.mat_mountain_rim, 0xff495562.toInt(), 0xffbbbfc7.toInt(), 0xffb6e3f6.toInt()),
-        ROOFTOP(R.drawable.mat_rooftop_body, R.drawable.mat_rooftop_rim, 0xff323c4a.toInt(), 0xff687f8c.toInt(), 0xff62e9ec.toInt()),
-        VILLAGE(R.drawable.mat_village_body, R.drawable.mat_village_rim, 0xff8a6543.toInt(), 0xffcba366.toInt(), 0xfff6d49a.toInt()),
-        ISLAND(R.drawable.mat_island_body, R.drawable.mat_island_rim, 0xffa98458.toInt(), 0xffdbc89d.toInt(), 0xff7bd8ce.toInt())
+    private enum class Material(val body: Int, val rim: Int, val edge: Int, val base: Int, val cap: Int, val accent: Int) {
+        FOREST(R.drawable.mat_forest_body, R.drawable.mat_forest_rim, R.drawable.mat_forest_edge, 0xff504335.toInt(), 0xff708e42.toInt(), 0xffa1cb6a.toInt()),
+        CITY(R.drawable.mat_city_body, R.drawable.mat_city_rim, R.drawable.mat_city_edge, 0xff3b4149.toInt(), 0xffa8a394.toInt(), 0xfff5bb58.toInt()),
+        MOUNTAIN(R.drawable.mat_mountain_body, R.drawable.mat_mountain_rim, R.drawable.mat_mountain_edge, 0xff495562.toInt(), 0xffbbbfc7.toInt(), 0xffb6e3f6.toInt()),
+        ROOFTOP(R.drawable.mat_rooftop_body, R.drawable.mat_rooftop_rim, R.drawable.mat_rooftop_edge, 0xff323c4a.toInt(), 0xff687f8c.toInt(), 0xff62e9ec.toInt()),
+        VILLAGE(R.drawable.mat_village_body, R.drawable.mat_village_rim, R.drawable.mat_village_edge, 0xff8a6543.toInt(), 0xffcba366.toInt(), 0xfff6d49a.toInt()),
+        ISLAND(R.drawable.mat_island_body, R.drawable.mat_island_rim, R.drawable.mat_island_edge, 0xffa98458.toInt(), 0xffdbc89d.toInt(), 0xff7bd8ce.toInt())
     }
 
     private class Texture(bitmap: Bitmap, yMode: Shader.TileMode) {
@@ -42,6 +43,7 @@ internal class MapArt(private val resources: Resources) {
     private var sampled = false
     private var body: Texture? = null
     private var rim: Texture? = null
+    private var edge: Texture? = null
     private var water: Texture? = null
     private var lava: Texture? = null
     private var pit: Texture? = null
@@ -50,12 +52,12 @@ internal class MapArt(private val resources: Resources) {
     private var camera = 0f
     private var low = false
 
-    private fun load(id: Int, low: Boolean, yMode: Shader.TileMode = Shader.TileMode.MIRROR): Texture? {
+    private fun load(id: Int, low: Boolean, yMode: Shader.TileMode = Shader.TileMode.MIRROR, alpha: Boolean = false): Texture? {
         return try {
             val opts = BitmapFactory.Options().apply {
                 inScaled = false
                 inSampleSize = if (low) 2 else 1
-                inPreferredConfig = if (low) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+                inPreferredConfig = if (low && !alpha) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
             }
             val bitmap = BitmapFactory.decodeResource(resources, id, opts) ?: return null
             Texture(bitmap, yMode)
@@ -66,7 +68,7 @@ internal class MapArt(private val resources: Resources) {
         }
     }
 
-    /** Only the current material pair and four shared hazard textures are resident. */
+    /** Only the current material trio and four shared hazard textures are resident. */
     fun prepare(scene: Backdrop, low: Boolean) {
         if (loaded == scene && sampled == low) return
         paint.shader = null
@@ -81,6 +83,7 @@ internal class MapArt(private val resources: Resources) {
         }
         body = null
         rim = null
+        edge = null
         if (reloadCommon) {
             water = null; lava = null; pit = null; metal = null
             water = load(R.drawable.mat_water, low)
@@ -90,13 +93,14 @@ internal class MapArt(private val resources: Resources) {
         }
         body = load(material.body, low)
         rim = load(material.rim, low, Shader.TileMode.CLAMP)
+        edge = load(material.edge, low, Shader.TileMode.CLAMP, alpha = true)
         loaded = scene
         sampled = low
     }
 
     fun clear() {
         paint.shader = null
-        body = null; rim = null; water = null; lava = null; pit = null; metal = null
+        body = null; rim = null; edge = null; water = null; lava = null; pit = null; metal = null
         loaded = null
     }
 
@@ -143,61 +147,106 @@ internal class MapArt(private val resources: Resources) {
         paint.shader = null
     }
 
-    /** One body draw per continuous strip, one additional draw for an exposed top. */
+    /**
+     * Paint exposed cliff edges with transparent, scene-specific rock, roots,
+     * and weathered trim. The longest decorative roots hang below the solid
+     * ceiling; the top of every walking surface stays on the collision line.
+     * The texture phase follows world coordinates, including across tile seams.
+     */
     fun drawStrip(c: Canvas, l: Float, t: Float, right: Float, top: Boolean,
                   bottom: Boolean, leftEdge: Boolean, rightEdge: Boolean) {
+        val base = t + ts
         fill(body, material.base)
-        c.drawRect(l, t, right + 0.5f, t + ts + 0.5f, paint)
+        // Soften exposed lower corners without changing the playable top.
+        val tex = edge
+        if (tex != null && bottom && (leftEdge || rightEdge)) {
+            val bevel = ts * 0.11f
+            shape.reset()
+            shape.moveTo(l, t)
+            shape.lineTo(right + 0.5f, t)
+            shape.lineTo(right + 0.5f, base - (if (rightEdge) bevel else 0f))
+            shape.lineTo(right - (if (rightEdge) bevel else 0f), base)
+            shape.lineTo(l + (if (leftEdge) bevel else 0f), base)
+            shape.lineTo(l, base - (if (leftEdge) bevel else 0f))
+            shape.close()
+            c.drawPath(shape, paint)
+        } else {
+            c.drawRect(l, t, right + 0.5f, base + 0.5f, paint)
+        }
         paint.shader = null
         if (top) flatRim(c, l, t, right + 0.5f, ts * 0.22f)
-        // Optional depth cues stay inside the geometry and cost no draws in Low.
-        if (!low) {
+
+        if (tex != null) {
+            val inside = ts * 0.23f
+            val outside = ts * (if (material == Material.FOREST) 0.23f else 0.14f)
+            val topY = t + (if (top) ts * 0.22f else 0f)
+            val sideOut = ts * (if (material == Material.FOREST) 0.15f else 0.10f)
+            fill(tex, Color.WHITE)
+            if (leftEdge) {
+                matrix.setScale(ts * 1.65f / tex.width, (inside + sideOut) / tex.height)
+                matrix.postTranslate(-t, 0f)
+                matrix.postRotate(90f)
+                matrix.postTranslate(l + inside, t)
+                tex.shader.setLocalMatrix(matrix)
+                c.drawRect(l - sideOut, topY, l + inside, base, paint)
+            }
+            if (rightEdge) {
+                matrix.setScale(ts * 1.65f / tex.width, (inside + sideOut) / tex.height)
+                matrix.postTranslate(base, 0f)
+                matrix.postRotate(-90f)
+                matrix.postTranslate(right - inside, base)
+                tex.shader.setLocalMatrix(matrix)
+                c.drawRect(right - inside, topY, right + sideOut, base, paint)
+            }
+            if (bottom) {
+                place(tex, ts * 1.65f, inside + outside, -camera, base - inside)
+                c.drawRect(l, base - inside, right, base + outside, paint)
+            }
+            paint.shader = null
+        } else if (!low) {
+            // Keep a depth cue even if an older device cannot decode the trim.
             solid(0x55070d14)
-            if (bottom) c.drawRect(l, t + ts * 0.91f, right, t + ts, paint)
-            if (leftEdge) c.drawRect(l, t + (if (top) ts * 0.22f else 0f), l + ts * 0.055f, t + ts, paint)
-            if (rightEdge) c.drawRect(right - ts * 0.055f, t + (if (top) ts * 0.22f else 0f), right, t + ts, paint)
+            if (bottom) c.drawRect(l, base - ts * 0.09f, right, base, paint)
+            val topY = t + (if (top) ts * 0.22f else 0f)
+            if (leftEdge) c.drawRect(l, topY, l + ts * 0.055f, base, paint)
+            if (rightEdge) c.drawRect(right - ts * 0.055f, topY, right, base, paint)
         }
     }
 
-    /** The crop is the exact triangle used by collision; no pixels extend above the ramp. */
+    /** Draw the shared physical profile, including the new half-height ramps. */
     fun drawSlope(c: Canvas, ch: Char, col: Int, l: Float, t: Float) {
-        val rising = ch == '/'
+        val yL = t + ts * TerrainProfile.left(ch)
+        val yR = t + ts * TerrainProfile.right(ch)
+        val yB = t + ts
+        val thickness = ts * 0.22f
+        val grade = TerrainProfile.grade(ch)
         shape.reset()
-        if (rising) {
-            shape.moveTo(l, t + ts)
-            shape.lineTo(l + ts, t)
-            shape.lineTo(l + ts, t + ts)
-        } else {
-            shape.moveTo(l, t)
-            shape.lineTo(l + ts, t + ts)
-            shape.lineTo(l, t + ts)
-        }
+        shape.moveTo(l, yL)
+        shape.lineTo(l + ts, yR)
+        shape.lineTo(l + ts, yB)
+        shape.lineTo(l, yB)
         shape.close()
         fill(body, material.base)
         c.drawPath(shape, paint)
 
-        val thickness = ts * 0.22f
+        // Clip the rim's lower edge to the bottom of the physical profile.
         shape.reset()
-        if (rising) {
-            shape.moveTo(l, t + ts)
-            shape.lineTo(l + ts, t)
-            shape.lineTo(l + ts, t + thickness)
-            shape.lineTo(l + thickness, t + ts)
-        } else {
-            shape.moveTo(l, t)
-            shape.lineTo(l + ts, t + ts)
-            shape.lineTo(l + ts - thickness, t + ts)
-            shape.lineTo(l, t + thickness)
+        shape.moveTo(l, yL)
+        shape.lineTo(l + ts, yR)
+        shape.lineTo(l + ts, minOf(yB, yR + thickness))
+        if ((yR + thickness > yB) != (yL + thickness > yB)) {
+            val x = ((yB - thickness - yL) / (yR - yL)).coerceIn(0f, 1f)
+            shape.lineTo(l + ts * x, yB)
         }
+        shape.lineTo(l, minOf(yB, yL + thickness))
         shape.close()
         val tex = rim
         if (tex != null) {
-            // Orient the material rim tangent to the slope, using a world-based
-            // phase so consecutive diagonal tiles share the same repeat.
-            matrix.setScale(ts * 1.65f / tex.width, thickness * 0.70710678f / tex.height)
-            matrix.postTranslate(-col * ts * 1.41421356f, 0f)
-            matrix.postRotate(if (rising) -45f else 45f)
-            matrix.postTranslate(l, if (rising) t + ts else t)
+            val length = sqrt(1f + grade * grade)
+            matrix.setScale(ts * 1.65f / tex.width, thickness / length / tex.height)
+            matrix.postTranslate(-col * ts * length, 0f)
+            matrix.postRotate(TerrainProfile.tilt(ch))
+            matrix.postTranslate(l, yL)
             tex.shader.setLocalMatrix(matrix)
         }
         fill(rim, material.cap)

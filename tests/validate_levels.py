@@ -26,8 +26,9 @@ def validate(levels):
     for name, rows, theme in levels:
         assert len(rows) == 12 and len(set(map(len, rows))) == 1, name
         assert 0 <= theme <= 5, name
+        assert any(ch in "uUDd" for row in rows for ch in row), (name, "no shallow terrain")
         joined = "".join(rows)
-        assert set(joined) <= set(" #/\\=^va~!xobCSG"), name
+        assert set(joined) <= set(" #/\\uUDd=^va~!xobCSG"), name
         assert joined.count("S") == joined.count("G") == 1, name
         assert joined.count("C") == 1, name
         traps = sum(joined.count(ch) for ch in "^va")
@@ -46,7 +47,7 @@ def validate(levels):
                     assert r+1 < len(rows) and rows[r+1][c] in "#=", (name, tile, c, r)
                 if tile == "v":
                     assert r > 0 and rows[r-1][c] == "#", (name, "unsupported ceiling spike", c, r)
-                if tile in "/\\":
+                if tile in "/\\uUDd":
                     assert r+1 < len(rows) and rows[r+1][c] == "#", (name, "unsupported ramp", c, r)
     print(f"PASS: {len(levels)} unique, rectangular, supported level layouts.", flush=True)
     print(f"PASS: {direct_traps} direct traps; longest hazard-free stretch {max_safe_run} tiles.", flush=True)

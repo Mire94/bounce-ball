@@ -74,7 +74,7 @@ jobs:
           apk="release/BounceBall.apk"
           test -s "$apk"
           tag="test-${GITHUB_SHA:0:7}"
-          notes="$(printf 'Debug-signed test APK built from commit %s on the test branch.\n\nIncludes the modern textured terrain, cinematic backgrounds, animated liquid textures, circular slope contact, and 30 redesigned levels.\n\nDownload BounceBall.apk to test on Android. This is a test build, not a production-signed release.' "$GITHUB_SHA")"
+          notes="$(printf 'Debug-signed test APK built from commit %s on the test branch.\n\nIncludes sculpted terrain across all 30 levels, shallow hills and dips, six themed cliff-edge trims, cinematic backgrounds and circular slope contact.\n\nDownload BounceBall.apk to test on Android. This is a test build, not a production-signed release.' "$GITHUB_SHA")"
           gh release create "$tag" "$apk#BounceBall.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

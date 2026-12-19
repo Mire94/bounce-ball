@@ -1,6 +1,7 @@
 """Verify resource references, bounded decoded memory, and map-art dimensions."""
 from pathlib import Path
 import re
+import struct
 from check_scenery import dimensions
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -9,32 +10,41 @@ ART = ROOT / "app/src/main/res/drawable-nodpi"
 
 def main():
     source = (SRC / "MapArt.kt").read_text()
-    materials = re.findall(r"([A-Z_]+)\(R.drawable.(mat_[a-z]+_body), R.drawable.(mat_[a-z]+_rim),", source)
+    materials = re.findall(r"([A-Z_]+)\(R.drawable.(mat_[a-z]+_body), R.drawable.(mat_[a-z]+_rim), R.drawable.(mat_[a-z]+_edge),", source)
     scenes = set(re.findall(r"([A-Z_]+)\(R.drawable.bg_[a-z]+\)", (SRC / "LevelScenery.kt").read_text()))
     assert len(materials) == len(scenes) == 6
     assert set(m[0] for m in materials) == scenes
     refs = set(re.findall(r"R.drawable.(mat_[a-z_]+)", source))
     files = {p.stem: p for p in ART.glob("mat_*.webp")}
-    assert set(files) == refs and len(refs) == 16
+    assert set(files) == refs and len(refs) == 22
     total = sum(p.stat().st_size for p in files.values())
-    res = {name: dimensions(p) for name,p in files.items()}
-    assert all(res[b] == (320,240) and res[r] == (320,64) for _,b,r in materials)
+    def art_dimensions(p):
+        if p.stem.endswith("_edge"):
+            data = p.read_bytes()
+            assert data[:4] == b"RIFF" and data[8:16] == b"WEBPVP8X"
+            assert struct.unpack_from("<I", data, 4)[0] + 8 == len(data)
+            assert data[20] & 0x10, "edge lacks alpha"
+            return (1 + int.from_bytes(data[24:27], "little"),
+                    1 + int.from_bytes(data[27:30], "little"))
+        return dimensions(p)
+    res = {name: art_dimensions(p) for name,p in files.items()}
+    assert all(res[b] == (320,240) and res[r] == (320,64) and res[e] == (320,112) for _,b,r,e in materials)
     shared = ["mat_water", "mat_lava", "mat_pit", "mat_metal"]
     assert all(res[p] == (256,256) for p in shared)
-    assert total < 360 * 1024
-    pixels = 320*240 + 320*64 + 4*256*256
-    print(f"PASS: six material pairs and four shared hazard images; {total/1024:.1f} KiB compressed.")
+    assert total < 460 * 1024
+    pixels = 320*240 + 320*64 + 320*112 + 4*256*256
+    print(f"PASS: six material trios (including alpha cliff trims) and four shared hazard images; {total/1024:.1f} KiB compressed.")
     print(f"PASS: live MapArt pixel budget <= {pixels*4/1024:.1f} KiB Smooth, <= {pixels/1024:.1f} KiB Low (ARGB worst case; preferred RGB_565 is smaller).")
-    # The upper cap and triangle occupy the same ramp polygon, never extending
-    # above the collision line, including flat/ramp seams.
+    # The upper cap stays within the same polygon as physical contact.
     depth = .22
-    rising_cap = [(0,1),(1,0),(1,depth),(depth,1)]
-    falling_cap = [(0,0),(1,1),(1-depth,1),(0,depth)]
-    for x,y in rising_cap:
-        assert 0 <= x <= 1 and 0 <= y <= 1 and x+y >= 1-1e-6
-    for x,y in falling_cap:
-        assert 0 <= x <= 1 and 0 <= y <= 1 and y >= x-1e-6
-    print("PASS: ramp rims stay inside the physical triangle; no elevated visual lip.")
+    for left, right in [(1,0),(0,1),(1,.5),(.5,0),(0,.5),(.5,1)]:
+        cap = [(0,left), (1,right), (1,min(1,right+depth))]
+        if (right+depth>1) != (left+depth>1):
+            cap.append(((1-depth-left)/(right-left),1))
+        cap.append((0,min(1,left+depth)))
+        for x,y in cap:
+            assert 0 <= x <= 1 and 0 <= y <= 1 and y >= left+(right-left)*x-1e-6
+    print("PASS: all six ramp rims remain within the physical profile; no elevated visual lip.")
     assert "if (low) 2 else 1" in source and "if (low) 0f else" in source
     assert "Shader.TileMode.MIRROR" in source
     print("PASS: Low uses sampled textures and static liquids; mirrored world repeats in both modes.")

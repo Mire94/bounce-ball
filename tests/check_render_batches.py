@@ -1,12 +1,12 @@
 """Model textured terrain strip batching for both graphics modes."""
 from validate_levels import read_levels
 
-terrain = "#/\\"
+terrain = "#/\\uUDd"
 
 def runs(rows, y, c0, c1, low):
     def flags(c):
         top = y == 0 or rows[y - 1][c] not in terrain
-        bottom = not low and y + 1 < len(rows) and rows[y + 1][c] not in terrain
+        bottom = y + 1 < len(rows) and rows[y + 1][c] not in terrain
         return top, bottom
     row = rows[y]
     c = c0
@@ -38,12 +38,12 @@ def main():
                     for a, b, top, bottom, left, right in runs(rows, y, c0, c1, low):
                         actual.extend(range(a, b))
                         assert all(top == (y == 0 or rows[y-1][c] not in terrain) for c in range(a,b)), name
+                        assert all(bottom == (y+1 < len(rows) and rows[y+1][c] not in terrain) for c in range(a,b)), name
+                        ops = 1 + sum(map(int, (top,bottom,left,right)))
                         if low:
-                            assert not bottom
-                            low_ops += 1 + int(top)
+                            low_ops += ops
                         else:
-                            assert all(bottom == (y+1 < len(rows) and rows[y+1][c] not in terrain) for c in range(a,b)), name
-                            smooth_ops += 1 + sum(map(int, (top,bottom,left,right)))
+                            smooth_ops += ops
                     assert actual == expected, (name, y, c0, c1, low)
                 for c in expected:
                     exposed = y == 0 or rows[y - 1][c] not in terrain

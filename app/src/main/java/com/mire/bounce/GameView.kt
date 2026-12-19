@@ -29,7 +29,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private companion object {
         const val STEP = 1f / 120f
         const val HB = 0.4f            // ball radius / hazard half box, in tiles
-        const val RAMP_CONTACT_X = HB * 0.70710678f // radius projected onto a 45° incline
+        const val RAMP_CONTACT_X = HB * 0.70710678f // projection onto 45° incline
+        const val SHALLOW_CONTACT_X = HB * 0.44721360f // projection onto 26.6° incline
         const val EPS = 0.001f
         const val GRAVITY = 28f
         const val MAX_FALL = 22f
@@ -853,12 +854,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun tileAt(col: Int, row: Int): Char =
         if (col in 0 until lw && row in 0 until lh) grid[row][col] else ' '
 
-    private fun isTerrainTile(ch: Char): Boolean = ch == '#' || ch == '/' || ch == '\\'
+    private fun isTerrainTile(ch: Char): Boolean = TerrainProfile.isSolid(ch)
 
     /** World-space top edge of a diagonal tile at the requested horizontal position. */
     private fun slopeSurface(row: Int, col: Int, ch: Char, atX: Float): Float {
         val localX = (atX - col).coerceIn(0f, 1f)
-        return if (ch == '/') row + 1f - localX else row + localX
+        return row + TerrainProfile.left(ch) + TerrainProfile.grade(ch) * localX
     }
 
     /** Horizontal point where the circle touches a finite top edge. */
@@ -866,6 +867,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val tangentX = when (ch) {
             '/' -> x + RAMP_CONTACT_X
             '\\' -> x - RAMP_CONTACT_X
+            'u', 'U' -> x + SHALLOW_CONTACT_X
+            'D', 'd' -> x - SHALLOW_CONTACT_X
             else -> x
         }
         return tangentX.coerceIn(col.toFloat(), col + 1f)
@@ -886,7 +889,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val contactX = topContactX(col, ch)
         val offset = abs(x - contactX)
         if (offset >= HB) return Float.POSITIVE_INFINITY
-        val surface = if (ch == '/' || ch == '\\') slopeSurface(row, col, ch, contactX)
+        val surface = if (TerrainProfile.isRamp(ch)) slopeSurface(row, col, ch, contactX)
                       else row.toFloat()
         return surface + HB - circleReach(offset)
     }
@@ -915,22 +918,24 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
      * Use the same collision surface as floorInBand: a neighboring flat tile
      * wins a tie at the seam, so the ball rests normally on flat ground.
      */
-    private fun downhillDirection(): Int {
-        if (!onGround) return 0
+    private fun downhillDirection(): Float {
+        if (!onGround) return 0f
         val feet = y + HB
         val c0 = max(0, floor(x - HB + EPS).toInt())
         val c1 = min(lw - 1, floor(x + HB - EPS).toInt())
         val r0 = max(0, floor(feet).toInt() - 1)
         val r1 = min(lh - 1, floor(feet).toInt() + 1)
-        var downhill = 0
+        var downhill = 0f
         for (row in r0..r1) {
             for (col in c0..c1) {
                 val surface = floorSurface(row, col)
                 if (abs(surface - feet) > EPS * 3f) continue
                 val ch = tileAt(col, row)
-                if (ch == '#' || ch == '=') return 0
-                if (ch == '/') downhill = -1
-                if (ch == '\\') downhill = 1
+                if (ch == '#' || ch == '=') return 0f
+                val grade = TerrainProfile.grade(ch)
+                // Opposing slopes can share contact at the bottom of a dip.
+                if (downhill * grade < 0f) return 0f
+                downhill = grade
             }
         }
         return downhill
@@ -966,7 +971,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
         val dir = (if (right) 1 else 0) - (if (left) 1 else 0)
         val slope = downhillDirection()
-        if (dir == 0 && slope != 0) {
+        if (dir == 0 && slope != 0f) {
             slopeCoasting = true
             // Rolling gravity builds gradually; resistance increases with speed.
             // Preserve incoming momentum and ease toward the passive terminal speed
@@ -1064,8 +1069,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             var limit = x
             for (row in r0..r1) {
                 val ch = tileAt(col, row)
-                if (ch != '#' && ch != '\\') continue
-                val offset = abs(y - y.coerceIn(row.toFloat(), row + 1f))
+                if (!isTerrainTile(ch)) continue
+                val face = TerrainProfile.left(ch)
+                if (face >= 1f) continue // no vertical face at this end
+                val offset = abs(y - y.coerceIn(row + face, row + 1f))
                 if (offset >= HB) continue
                 limit = min(limit, col - circleReach(offset))
             }
@@ -1079,8 +1086,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             var limit = x
             for (row in r0..r1) {
                 val ch = tileAt(col, row)
-                if (ch != '#' && ch != '/') continue
-                val offset = abs(y - y.coerceIn(row.toFloat(), row + 1f))
+                if (!isTerrainTile(ch)) continue
+                val face = TerrainProfile.right(ch)
+                if (face >= 1f) continue
+                val offset = abs(y - y.coerceIn(row + face, row + 1f))
                 if (offset >= HB) continue
                 limit = max(limit, col + 1f + circleReach(offset))
             }
@@ -1298,8 +1307,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             drawLowSky(c, w, h, theme, camX)
         }
 
-        val c0 = max(0, floor(camX / ts).toInt())
-        val c1 = min(lw - 1, floor((camX + w) / ts).toInt())
+        val c0 = max(0, floor(camX / ts).toInt() - 1)
+        val c1 = min(lw - 1, floor((camX + w) / ts).toInt() + 1)
 
         // Batch solid strips in both graphics modes. Their texture coordinates
         // are continuous in world space, so tiles no longer form a brick grid.
@@ -1310,13 +1319,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 val ch = grid[r][col]
                 if (ch == '#') {
                     val top = blockTopExposed(col, r)
-                    val bottom = !lowGraphics && blockBottomExposed(col, r)
+                    val bottom = blockBottomExposed(col, r)
                     val start = col
                     do {
                         col++
                     } while (col <= c1 && grid[r][col] == '#' &&
                         blockTopExposed(col, r) == top &&
-                        (!lowGraphics && blockBottomExposed(col, r)) == bottom)
+                        blockBottomExposed(col, r) == bottom)
                     mapArt.drawStrip(c, start * ts - camX, r * ts, col * ts - camX,
                         top, bottom, !isTerrainTile(tileAt(start - 1, r)),
                         !isTerrainTile(tileAt(col, r)))
@@ -1358,7 +1367,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun drawTile(c: Canvas, ch: Char, col: Int, r: Int, l: Float, t: Float, ts: Float) {
         when (ch) {
             '=' -> mapArt.drawPlatform(c, l, t, tileAt(col - 1, r) != '=', tileAt(col + 1, r) != '=')
-            '/', '\\' -> mapArt.drawSlope(c, ch, col, l, t)
+            '/', '\\', 'u', 'U', 'D', 'd' -> mapArt.drawSlope(c, ch, col, l, t)
             '^' -> mapArt.drawSpikes(c, l, t, false)
             'v' -> mapArt.drawSpikes(c, l, t, true)
             '~' -> mapArt.drawLiquid(c, l, t, tileAt(col, r - 1) != '~', false, col, time)
@@ -1476,11 +1485,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 if (found && !flat) continue
                 sx = topContactX(col, ch)
                 sy = if (flat) row.toFloat() else slopeSurface(row, col, ch, sx)
-                tilt = when (ch) {
-                    '/' -> -45f
-                    '\\' -> 45f
-                    else -> 0f
-                }
+                tilt = TerrainProfile.tilt(ch)
                 found = true
                 if (flat) break@search
             }
@@ -1507,7 +1512,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             when (val tile = grid[row][col]) {
                 '#' -> return row * ts
                 '=' -> if (row >= ballY + HB - EPS) return row * ts
-                '/', '\\' -> return slopeSurface(row, col, tile, worldX) * ts
+                '/', '\\', 'u', 'U', 'D', 'd' -> return slopeSurface(row, col, tile, worldX) * ts
                 '~', '!' -> return row * ts + ts * 0.18f // water surface
                 'x' -> return null // no cast shadow over an open pit
             }

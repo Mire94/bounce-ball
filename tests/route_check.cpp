@@ -29,9 +29,14 @@ struct Map {
         }
         return {};
     }
-    bool terrain(char ch) const { return ch=='#'||ch=='/'||ch=='\\'; }
+    bool ramp(char ch) const {return ch=='/'||ch=='\\'||ch=='u'||ch=='U'||ch=='D'||ch=='d';}
+    bool terrain(char ch) const {return ch=='#'||ramp(ch);}
+    float left(char ch) const {return ch=='/'||ch=='u'?1.f:ch=='U'||ch=='d'?.5f:0.f;}
+    float right(char ch) const {return ch=='\\'||ch=='d'?1.f:ch=='u'||ch=='D'?.5f:0.f;}
+    float grade(char ch) const {return right(ch)-left(ch);}
     float contactX(State const &s,char ch,int c) const {
-        float target=s.x+(ch=='/'?HB*.70710678f:ch=='\\'?-HB*.70710678f:0.f);
+        float g=grade(ch);
+        float target=s.x-HB*g/sqrt(1.f+g*g);
         return clamp(target,float(c),c+1.f);
     }
     float reach(float offset) const {return offset==0.f?HB:sqrt(max(0.f,HB*HB-offset*offset));}
@@ -40,7 +45,7 @@ struct Map {
         if(!terrain(ch)&&ch!='=')return INF;
         float px=contactX(s,ch,c),off=abs(s.x-px);
         if(off>=HB)return INF;
-        float z=ch=='/'?r+1.f-(px-c):ch=='\\'?r+(px-c):float(r);
+        float z=r+left(ch)+grade(ch)*(px-c);
         return z+HB-reach(off);
     }
     float floorBand(State const &s,float lo,float hi) const {
@@ -55,21 +60,22 @@ struct Map {
     bool hit(State const &s,float l,float t,float r,float b) const {
         return s.x+HB>l&&s.x-HB<r&&s.y+HB>t&&s.y-HB<b;
     }
-    int downhill(State const &s) const {
+    float downhill(State const &s) const {
         if(!s.ground) return 0;
-        float feet=s.y+HB;int result=0;
+        float feet=s.y+HB,result=0.f;
         for(int r=max(0,int(floor(feet))-1);r<=min(h-1,int(floor(feet))+1);r++)
             for(int c=max(0,int(floor(s.x-HB+EPS)));c<=min(w-1,int(floor(s.x+HB-EPS)));c++){
                 if(abs(surface(s,r,c)-feet)>EPS*3.f)continue;
                 char ch=at(c,r);
                 if(ch=='#'||ch=='=')return 0;
-                if(ch=='/')result=-1;
-                if(ch=='\\')result=1;
+                float g=grade(ch);
+                if(result*g<0)return 0;
+                result=g;
             }
         return result;
     }
     void tick(State &s,int dir,bool jump) const {
-        int slope=downhill(s);
+        float slope=downhill(s);
         if(dir==0&&slope!=0){
             s.coasting=true;
             float a=slope*6.f-s.vx*2.f;
@@ -104,8 +110,8 @@ struct Map {
             int c=floor(s.x+HB-EPS);
             if(ox<=c+EPS){
                 float limit=s.x;
-                for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='\\'){
-                    float off=abs(s.y-clamp(s.y,float(r),r+1.f));
+                for(int r=r0;r<=r1;r++)if(terrain(at(c,r))&&left(at(c,r))<1.f){
+                    float off=abs(s.y-clamp(s.y,r+left(at(c,r)),r+1.f));
                     if(off<HB)limit=min(limit,c-reach(off));
                 }
                 if(limit<s.x-EPS){s.x=limit;s.vx=0;}
@@ -114,8 +120,8 @@ struct Map {
             int c=floor(s.x-HB+EPS);
             if(ox>=c+1.f-EPS){
                 float limit=s.x;
-                for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='/'){
-                    float off=abs(s.y-clamp(s.y,float(r),r+1.f));
+                for(int r=r0;r<=r1;r++)if(terrain(at(c,r))&&right(at(c,r))<1.f){
+                    float off=abs(s.y-clamp(s.y,r+right(at(c,r)),r+1.f));
                     if(off<HB)limit=max(limit,c+1.f+reach(off));
                 }
                 if(limit>s.x+EPS){s.x=limit;s.vx=0;}
@@ -208,8 +214,8 @@ float topDistance(Map const &m,State const &s){
     for(int r=0;r<m.h;r++)for(int c=0;c<m.w;c++){
         char ch=m.at(c,r);
         if(!m.terrain(ch)&&ch!='=')continue;
-        float ax=c,ay=r+(ch=='/'?1.f:0.f);
-        float dx=1.f,dy=ch=='/'?-1.f:ch=='\\'?1.f:0.f;
+        float ax=c,ay=r+m.left(ch);
+        float dx=1.f,dy=m.grade(ch);
         float t=clamp(((s.x-ax)*dx+(s.y-ay)*dy)/(dx*dx+dy*dy),0.f,1.f);
         closest=min(closest,hypot(s.x-(ax+t*dx),s.y-(ay+t*dy)));
     }
@@ -261,8 +267,38 @@ bool contactSmoke(){
     }
     return all;
 }
+bool shallowContactSmoke(){
+    Map m;m.w=16;m.h=12;m.rows=vector<string>(12,string(16,' '));
+    for(int c=0;c<16;c++)for(int r=10;r<12;r++)m.rows[r][c]='#';
+    m.rows[9].replace(4,4,"uUDd");
+    m.rows[10].replace(10,2,"DU");
+    State s;s.x=2.5f;s.y=10.f-HB;s.ground=true;
+    float error=0.f;int air=0,rampFrames=0;
+    auto inspect=[&](){
+        error=max(error,abs(topDistance(m,s)-HB));
+        if(!s.ground)air++;
+        if(m.downhill(s)!=0)rampFrames++;
+    };
+    for(int t=0;t<600&&s.x<13.5f;t++){m.tick(s,1,false);inspect();}
+    bool crossed=s.x>=13.5f;
+    for(int t=0;t<600&&s.x>2.5f;t++){m.tick(s,-1,false);inspect();}
+    bool rolled=crossed&&s.x<=2.5f&&air==0&&rampFrames>=40&&error<.0035f;
+    cout<<"SMOKE shallow hill and dip, both directions: "<<(rolled?"PASS":"FAIL")
+        <<" max_radius_error="<<error<<" air_frames="<<air<<" ramp_frames="<<rampFrames<<endl;
+    bool all=rolled;
+    for(int c:{4,5,6,7,10,11}){
+        State drop;drop.x=c+.5f;drop.y=6.f;
+        for(int t=0;t<180&&!drop.ground;t++)m.tick(drop,0,false);
+        float e=abs(topDistance(m,drop)-HB);
+        bool landed=drop.ground&&m.downhill(drop)!=0&&e<.0035f;
+        cout<<"SMOKE shallow ramp landing "<<m.at(c,c<8?9:10)<<": "<<(landed?"PASS":"FAIL")<<" radius_error="<<e<<endl;
+        all&=landed;
+    }
+    return all;
+}
 bool smoke(){
     bool all=contactSmoke();
+    all=shallowContactSmoke()&&all;
     // Build a supported rising/falling ramp and rest the ball at the midpoint.
     for(char slope:{'/','\\'}){
         Map m;m.w=9;m.h=12;m.rows=vector<string>(12,string(9,' '));
