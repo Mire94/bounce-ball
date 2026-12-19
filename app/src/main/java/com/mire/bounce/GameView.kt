@@ -909,7 +909,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 when (grid[r][c]) {
                     '^' -> if (hit(c + 0.25f, r + 0.55f, c + 0.75f, r + 1f)) { die(); return }
                     'v' -> if (hit(c + 0.25f, r.toFloat(), c + 0.75f, r + 0.45f)) { die(); return }
-                    '~' -> if (y + HB > r + 0.35f) { die(); return }
+                    '~', 'x' -> if (y + HB > r + 0.35f) { die(); return }
                     'o' -> { grid[r][c] = ' '; score += 10; audio.sfx("ring") }
                     'C' -> {
                         grid[r][c] = 'c'
@@ -1479,6 +1479,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             '^' -> drawSpikeUp(c, l, t, ts)
             'v' -> drawSpikeDown(c, l, t, ts)
             '~' -> drawWater(c, col, l, t, ts)
+            'x' -> drawPit(c, col, l, t, ts)
             'o' -> drawRing(c, col, l, t, ts)
             'b' -> drawSpring(c, l, t, ts)
             'G' -> drawGoal(c, col, r, l, t, ts)
@@ -1583,6 +1584,20 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.color = Color.argb(80, 220, 245, 255)
         val by = t + ts * (0.6f - ((time * 0.4f + col * 0.2f) % 0.4f))
         c.drawCircle(l + ts * 0.6f, by, ts * 0.05f, paint)
+    }
+
+    private fun drawPit(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
+        // Dark, clearly visible lethal pit tile used for open voids between platforms.
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(18, 24, 42)
+        c.drawRect(l, t, l + ts + 1f, t + ts + 1f, paint)
+        paint.color = Color.rgb(35, 44, 68)
+        c.drawRect(l + ts * 0.12f, t + ts * 0.2f, l + ts * 0.88f, t + ts, paint)
+        paint.color = Color.argb(190, 145, 150, 165)
+        c.drawRect(l, t, l + ts + 1f, t + ts * 0.14f, paint)
+        paint.color = Color.argb(150, 8, 12, 24)
+        val notch = if (col % 2 == 0) 0.28f else 0.72f
+        c.drawRect(l + ts * notch, t + ts * 0.25f, l + ts * (notch + 0.08f), t + ts * 0.86f, paint)
     }
 
     private fun drawRing(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
