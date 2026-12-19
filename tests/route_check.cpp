@@ -15,7 +15,7 @@ using namespace std;
 constexpr float HB=.4f, EPS=.001f, DT=1.f/120.f, INF=numeric_limits<float>::infinity();
 struct State {
     float x=0,y=0,vx=0,vy=0,coyote=0,buf=0;
-    bool ground=false,boost=false,jump=false;
+    bool ground=false,boost=false,jump=false,coasting=false;
     int event=0; // 0 playing, 1 dead, 2 complete
     int launches=0, decks=0;
 };
@@ -64,17 +64,22 @@ struct Map {
     }
     void tick(State &s,int dir,bool jump) const {
         int slope=downhill(s);
-        if(dir==0&&slope!=0)s.vx=clamp(s.vx+slope*14.f*DT,-5.2f,5.2f);
-        else{
-            float d=(dir==0?45.f:70.f+slope*dir*14.f)*DT;
+        if(dir==0&&slope!=0){
+            s.coasting=true;
+            float a=slope*6.f-s.vx*2.f;
+            s.vx=clamp(s.vx+a*DT,-5.2f,5.2f);
+        }else{
+            if(dir!=0||!s.ground)s.coasting=false;
+            float d=(dir==0?(s.coasting?12.f:45.f):70.f+slope*dir*14.f)*DT;
             float target=clamp(dir*5.2f+slope*.9f,-5.2f,5.2f);
             s.vx=s.vx<target?min(s.vx+d,target):max(s.vx-d,target);
+            if(abs(s.vx)<EPS)s.coasting=false;
         }
         if(jump&&!s.jump) s.buf=.12f;
         s.jump=jump;
         s.buf-=DT; s.coyote-=DT;
         if(s.ground)s.coyote=.1f;
-        if(s.buf>0&&s.coyote>0) {s.vy=-12.f;s.boost=false;s.buf=0;s.coyote=0;s.ground=false;}
+        if(s.buf>0&&s.coyote>0) {s.vy=-12.f;s.boost=false;s.coasting=false;s.buf=0;s.coyote=0;s.ground=false;}
         s.vy+=28.f*DT;
         if(s.vy>=0)s.boost=false;
         if(!s.boost&&!jump&&s.vy<0)s.vy+=40.f*DT;
@@ -122,7 +127,7 @@ struct Map {
                     s.event=1;return;
                 }
                 if(ch=='b'&&s.vy>=0&&hit(s,c+.08f,r+.40f,c+.92f,r+1.f)){
-                    s.vy=-19.f;s.ground=false;s.boost=true;s.coyote=0;s.buf=0;s.launches++;
+                    s.vy=-19.f;s.ground=false;s.boost=true;s.coasting=false;s.coyote=0;s.buf=0;s.launches++;
                 }
                 if(ch=='G'){s.event=2;return;}
             }
@@ -136,7 +141,7 @@ uint64_t key(State const &s) {
     k=(k<<9)|uint64_t(llround(s.y*20));
     k=(k<<6)|uint64_t(llround((s.vx+6)*4));
     k=(k<<8)|uint64_t(llround((s.vy+20)*4));
-    k=(k<<1)|s.ground;k=(k<<1)|s.boost;k=(k<<1)|s.jump;
+    k=(k<<1)|s.ground;k=(k<<1)|s.boost;k=(k<<1)|s.jump;k=(k<<1)|s.coasting;
     k=(k<<4)|uint64_t(clamp(int(round(s.coyote/DT)),0,15));
     k=(k<<4)|uint64_t(clamp(int(round(s.buf/DT)),0,15));
     return k;
@@ -182,10 +187,26 @@ bool smoke(){
         // Ramp at x=4 joins two flat platforms.
         m.rows[9][4]=slope;m.rows[10][4]='#';
         State s;s.x=4.5f;s.y=m.surface(s,9,4)-HB;s.ground=true;
-        for(int t=0;t<120;t++)m.tick(s,0,false);
-        bool pass=slope=='/'?(s.x<4.f&&abs(s.vx)<.01f):(s.x>5.f&&abs(s.vx)<.01f);
-        cout<<"SMOKE idle downhill "<<slope<<": "<<(pass?"PASS":"FAIL")<<" x="<<s.x<<endl;
+        float peak=0.f,vQuarter=0.f,coastStart=0.f;bool startedCoast=false;
+        for(int t=0;t<240;t++){
+            m.tick(s,0,false);
+            peak=max(peak,abs(s.vx));
+            if(t==29)vQuarter=abs(s.vx);
+            if(!startedCoast&&m.downhill(s)==0&&s.ground&&abs(s.vx)>0.01f){
+                startedCoast=true;coastStart=s.x;
+            }
+        }
+        bool pass=(slope=='/'?s.x<4.f:s.x>5.f)&&abs(s.vx)<.01f &&
+            vQuarter>0.8f&&vQuarter<1.5f&&peak<3.01f&&startedCoast&&abs(s.x-coastStart)>.04f;
+        cout<<"SMOKE gentle idle downhill "<<slope<<": "<<(pass?"PASS":"FAIL")
+            <<" v_0.25s="<<vQuarter<<" peak="<<peak<<" flat_coast="<<abs(s.x-coastStart)<<" x="<<s.x<<endl;
         all &= pass;
+        State incoming;incoming.x=4.5f;incoming.y=m.surface(incoming,9,4)-HB;incoming.ground=true;
+        incoming.vx=slope=='/'?-5.2f:5.2f;
+        m.tick(incoming,0,false);
+        bool momentum=abs(incoming.vx)>5.f&&abs(incoming.vx)<5.2f;
+        cout<<"SMOKE slope release momentum "<<slope<<": "<<(momentum?"PASS":"FAIL")<<" v_1tick="<<abs(incoming.vx)<<endl;
+        all &= momentum;
     }
     // Spring must still cross a gap and land high without pressing Jump.
     {

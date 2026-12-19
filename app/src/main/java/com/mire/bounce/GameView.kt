@@ -22,6 +22,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class GameView(context: Context, private val onQuit: () -> Unit) :
     SurfaceView(context), SurfaceHolder.Callback, Runnable {
@@ -33,8 +34,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val GRAVITY = 28f
         const val MAX_FALL = 22f
         const val MAX_VX = 5.2f
-        const val SLOPE_ACCEL = 14f
+        const val SLOPE_CONTROL_ACCEL = 14f
         const val UPHILL_SPEED_PENALTY = 0.9f
+        // Passive rolling uses weaker gravity and speed-dependent resistance.
+        // From rest the ball tends toward 3 tiles/sec, not the 5.2 control cap.
+        const val PASSIVE_SLOPE_ACCEL = 6f
+        const val PASSIVE_SLOPE_DRAG = 2f
+        const val SLOPE_COAST_BRAKE = 12f
         const val SAW_HIT_RADIUS = 0.30f
         const val JUMP_V = 12f
         const val SPRING_V = 19f
@@ -274,6 +280,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var angle = 0f
     private var onGround = false
     private var springBoost = false
+    private var slopeCoasting = false
     private var coyote = 0f
     private var jumpBuf = 0f
     private var stateTime = 0f
@@ -818,6 +825,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         angle = 0f
         onGround = false
         springBoost = false
+        slopeCoasting = false
         coyote = 0f
         jumpBuf = 0f
         jumpPressed = false
@@ -835,6 +843,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         vy = 0f
         onGround = false
         springBoost = false
+        slopeCoasting = false
         coyote = 0f
         jumpBuf = 0f
         jumpPressed = false
@@ -986,13 +995,23 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val dir = (if (right) 1 else 0) - (if (left) 1 else 0)
         val slope = downhillDirection()
         if (dir == 0 && slope != 0) {
-            // No input is required to roll: gravity accelerates toward the low end.
-            // The cap preserves the existing safe maximum collision speed.
-            vx = (vx + slope * SLOPE_ACCEL * dt).coerceIn(-MAX_VX, MAX_VX)
+            slopeCoasting = true
+            // Rolling gravity builds gradually; resistance increases with speed.
+            // Preserve incoming momentum and ease toward the passive terminal speed
+            // rather than snapping the ball to a lower speed when input is released.
+            val rollingAccel = slope * PASSIVE_SLOPE_ACCEL - vx * PASSIVE_SLOPE_DRAG
+            vx = (vx + rollingAccel * dt).coerceIn(-MAX_VX, MAX_VX)
         } else {
-            val accel = if (dir == 0) 45f else 70f + slope * dir * SLOPE_ACCEL
+            if (dir != 0 || !onGround) slopeCoasting = false
+            val accel = if (dir == 0) {
+                if (slopeCoasting) SLOPE_COAST_BRAKE else 45f
+            } else {
+                70f + slope * dir * SLOPE_CONTROL_ACCEL
+            }
+            // Powered movement and ordinary flat-ground braking are unchanged.
             val target = (dir * MAX_VX + slope * UPHILL_SPEED_PENALTY).coerceIn(-MAX_VX, MAX_VX)
             vx = approach(vx, target, accel * dt)
+            if (abs(vx) < EPS) slopeCoasting = false
         }
 
         if (jumpPressed) {
@@ -1005,6 +1024,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (jumpBuf > 0f && coyote > 0f) {
             vy = -JUMP_V
             springBoost = false
+            slopeCoasting = false
             jumpBuf = 0f
             coyote = 0f
             onGround = false
@@ -1017,16 +1037,20 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (vy > MAX_FALL) vy = MAX_FALL
 
         val oldX = x
+        val oldGroundY = y
+        val followingGround = onGround && vy >= 0f
         x = (x + vx * dt).coerceIn(HB, lw - HB)
         val dx = abs(x - oldX)
         // Walk continuously up/down a ramp before testing the next wall face.
-        if (onGround && vy >= 0f) {
+        if (followingGround) {
             val feet = y + HB
             val reach = dx + 2f * EPS
             val support = floorInBand(feet - reach, feet + reach)
             if (support.isFinite()) y = support - HB
         }
         collideX(oldX)
+        val travelX = x - oldX
+        val travelY = if (followingGround) y - oldGroundY else 0f
         val oldY = y
         y += vy * dt
         onGround = false
@@ -1037,7 +1061,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             vy = max(vy, 0f)
             springBoost = false
         }
-        angle += vx * dt / HB
+        // Match visual roll to the actual length of travel along the ramp.
+        // Flat ground and air keep their horizontal roll; collisions cannot spin
+        // the ball in place.
+        if (abs(travelX) > EPS) {
+            val distance = if (abs(travelY) > EPS) sqrt(travelX * travelX + travelY * travelY) else abs(travelX)
+            angle += (if (travelX > 0f) distance else -distance) / HB
+        }
 
         checkTiles()
         if (state == State.PLAYING && y > lh + 2f) die()
@@ -1133,6 +1163,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                         vy = -SPRING_V
                         onGround = false
                         springBoost = true
+                        slopeCoasting = false
                         coyote = 0f
                         jumpBuf = 0f
                         audio.sfx("spring")
