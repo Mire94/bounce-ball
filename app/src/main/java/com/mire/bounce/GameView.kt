@@ -1,4 +1,4 @@
-﻿package com.mire.bounce
+package com.mire.bounce
 
 import android.content.Context
 import android.graphics.Canvas
@@ -24,7 +24,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
     private companion object {
-        const val VERSION = "1.2"
+        const val VERSION = "1.3"
         const val STEP = 1f / 120f
         const val HB = 0.4f            // ball radius / half box, in tiles
         const val EPS = 0.001f
@@ -235,6 +235,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var vy = 0f
     private var angle = 0f
     private var onGround = false
+    private var springBoost = false
     private var coyote = 0f
     private var jumpBuf = 0f
     private var stateTime = 0f
@@ -710,8 +711,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         vy = 0f
         angle = 0f
         onGround = false
+        springBoost = false
         coyote = 0f
         jumpBuf = 0f
+        jumpPressed = false
         hasCp = false
         state = State.PLAYING
         stateTime = 0f
@@ -725,8 +728,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         vx = 0f
         vy = 0f
         onGround = false
+        springBoost = false
         coyote = 0f
         jumpBuf = 0f
+        jumpPressed = false
         state = State.PLAYING
         stateTime = 0f
         introTime = 0f
@@ -780,11 +785,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun approach(v: Float, target: Float, d: Float): Float =
         if (v < target) min(v + d, target) else max(v - d, target)
 
-    private fun solid(c: Int, r: Int): Boolean {
-        if (c < 0 || c >= lw) return true
-        if (r < 0 || r >= lh) return false
-        return grid[r][c] == '#'
-    }
+    private fun tileAt(col: Int, row: Int): Char =
+        if (col in 0 until lw && row in 0 until lh) grid[row][col] else ' '
 
     private fun isTerrainTile(ch: Char): Boolean = ch == '#' || ch == '/' || ch == '\\'
 
@@ -794,14 +796,32 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         return if (ch == '/') row + 1f - localX else row + localX
     }
 
-    /** Ball-center height that keeps its downhill/uphill edge resting on a slope. */
-    private fun slopeSupportY(row: Int, col: Int, ch: Char): Float {
-        val contactX = if (ch == '/') x + HB else x - HB
-        return slopeSurface(row, col, ch, contactX) - HB
+    /** Top surface under the overlapping edge of the ball's collision box. */
+    private fun floorSurface(row: Int, col: Int): Float = when (val ch = tileAt(col, row)) {
+        '#', '=' -> row.toFloat()
+        '/' -> slopeSurface(row, col, ch, x + HB)
+        '\\' -> slopeSurface(row, col, ch, x - HB)
+        else -> Float.POSITIVE_INFINITY
     }
 
-    private fun isSlopeTileAbove(col: Int, row: Int): Boolean =
-        col in 0 until lw && row in 1 until lh && (grid[row - 1][col] == '/' || grid[row - 1][col] == '\\')
+    /**
+     * Find the highest surface in a narrow vertical band under the ball.
+     * This handles flat ground, continuous ramps, and landing on one-way decks.
+     */
+    private fun floorInBand(minY: Float, maxY: Float): Float {
+        val c0 = max(0, floor(x - HB + EPS).toInt())
+        val c1 = min(lw - 1, floor(x + HB - EPS).toInt())
+        val r0 = max(0, floor(minY).toInt() - 1)
+        val r1 = min(lh - 1, floor(maxY).toInt())
+        var result = Float.POSITIVE_INFINITY
+        for (row in r0..r1) {
+            for (col in c0..c1) {
+                val surface = floorSurface(row, col)
+                if (surface >= minY && surface <= maxY && surface < result) result = surface
+            }
+        }
+        return result
+    }
 
     private fun update(dt: Float) {
         time += dt
@@ -844,43 +864,67 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (onGround) coyote = 0.1f
         if (jumpBuf > 0f && coyote > 0f) {
             vy = -JUMP_V
+            springBoost = false
             jumpBuf = 0f
             coyote = 0f
             onGround = false
             audio.sfx("jump")
         }
         vy += GRAVITY * dt
-        if (!jump && vy < 0f) vy += 40f * dt   // release early = short hop
+        // A spring always gives its full launch, even without the jump button.
+        if (vy >= 0f) springBoost = false
+        if (!springBoost && !jump && vy < 0f) vy += 40f * dt
         if (vy > MAX_FALL) vy = MAX_FALL
 
-        x += vx * dt
-        collideX()
+        val oldX = x
+        x = (x + vx * dt).coerceIn(HB, lw - HB)
+        val dx = abs(x - oldX)
+        // Walk continuously up/down a ramp before testing the next wall face.
+        if (onGround && vy >= 0f) {
+            val feet = y + HB
+            val reach = dx + 2f * EPS
+            val support = floorInBand(feet - reach, feet + reach)
+            if (support.isFinite()) y = support - HB
+        }
+        collideX(oldX)
+        val oldY = y
         y += vy * dt
         onGround = false
-        collideY()
+        collideY(oldY, abs(x - oldX))
+        // Keep the ball visible if a spring launches it above the map.
+        if (y < HB) {
+            y = HB
+            vy = max(vy, 0f)
+            springBoost = false
+        }
         angle += vx * dt / HB
 
         checkTiles()
         if (state == State.PLAYING && y > lh + 2f) die()
     }
 
-    private fun collideX() {
+    private fun collideX(oldX: Float) {
         val r0 = floor(y - HB + EPS).toInt()
         val r1 = floor(y + HB - EPS).toInt()
-        if (vx > 0f) {
-            val c = floor(x + HB).toInt()
+        if (x > oldX) {
+            val c = floor(x + HB - EPS).toInt()
+            if (oldX + HB > c + EPS) return // already above or inside this column
             for (r in r0..r1) {
-                if (solid(c, r) && !isSlopeTileAbove(c, r)) {
+                val ch = tileAt(c, r)
+                // The high vertical face of a falling ramp acts like a wall.
+                if (ch == '#' || ch == '\\') {
                     x = c - HB
                     vx = 0f
                     break
                 }
             }
-        } else if (vx < 0f) {
-            val c = floor(x - HB).toInt()
+        } else if (x < oldX) {
+            val c = floor(x - HB + EPS).toInt()
+            if (oldX - HB < c + 1f - EPS) return
             for (r in r0..r1) {
-                if (solid(c, r) && !isSlopeTileAbove(c, r)) {
-                    x = c + 1 + HB
+                val ch = tileAt(c, r)
+                if (ch == '#' || ch == '/') {
+                    x = c + 1f + HB
                     vx = 0f
                     break
                 }
@@ -888,60 +932,29 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
     }
 
-    private fun collideY() {
+    private fun collideY(oldY: Float, dx: Float) {
         val c0 = max(0, floor(x - HB + EPS).toInt())
         val c1 = min(lw - 1, floor(x + HB - EPS).toInt())
         if (c0 > c1) return
-        if (vy > 0f) {
-            val r = floor(y + HB).toInt()
-            for (c in c0..c1) {
-                if (solid(c, r) && !isSlopeTileAbove(c, r)) {
-                    y = r - HB
-                    vy = 0f
-                    onGround = true
-                    return
-                }
-            }
-
-            // Diagonal ground: use the high edge under the ball as its contact point.
-            val r0 = max(0, floor(y - HB).toInt() - 1)
-            val r1 = min(lh - 1, floor(y + HB).toInt())
-            var landingY = Float.POSITIVE_INFINITY
-            for (row in r0..r1) {
-                for (col in c0..c1) {
-                    val ch = grid[row][col]
-                    if (ch != '/' && ch != '\\') continue
-                    val supportY = slopeSupportY(row, col, ch)
-                    if (y >= supportY - EPS && supportY < landingY) landingY = supportY
-                }
-            }
-            if (landingY.isFinite()) {
-                y = landingY
+        if (vy >= 0f) {
+            // Only cross a surface from above. The small horizontal allowance
+            // lets a falling ball meet a diagonal surface cleanly.
+            val landing = floorInBand(oldY + HB - dx - EPS, y + HB + EPS)
+            if (landing.isFinite()) {
+                y = landing - HB
                 vy = 0f
                 onGround = true
+                springBoost = false
             }
-        } else if (vy < 0f) {
-            val r = floor(y - HB).toInt()
-            for (c in c0..c1) {
-                if (solid(c, r)) {
-                    y = r + 1 + HB
+        } else {
+            val row = floor(y - HB).toInt()
+            for (col in c0..c1) {
+                // Floating (=) platforms are intentionally pass-through from below.
+                if (isTerrainTile(tileAt(col, row)) && oldY - HB >= row + 1f - EPS) {
+                    y = row + 1f + HB
                     vy = 0f
+                    springBoost = false
                     return
-                }
-            }
-            // Stop a jump if the ball's head reaches the solid underside of a ramp.
-            val r0 = max(0, floor(y - HB).toInt() - 1)
-            val r1 = min(lh - 1, floor(y + HB).toInt())
-            for (row in r0..r1) {
-                for (col in c0..c1) {
-                    val ch = grid[row][col]
-                    if (ch != '/' && ch != '\\') continue
-                    val surfaceY = slopeSurface(row, col, ch, x)
-                    if (y > surfaceY && y - HB < surfaceY) {
-                        y = surfaceY + HB
-                        vy = 0f
-                        return
-                    }
                 }
             }
         }
@@ -969,9 +982,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                         cpY = r + 0.5f
                         audio.sfx("ring")
                     }
-                    'b' -> if (vy >= 0f && y + HB > r + 0.5f) {
+                    'b' -> if (vy >= 0f && hit(c + 0.08f, r + 0.40f, c + 0.92f, r + 1f)) {
                         vy = -SPRING_V
                         onGround = false
+                        springBoost = true
+                        coyote = 0f
+                        jumpBuf = 0f
                         audio.sfx("spring")
                     }
                     'G' -> { levelComplete(); return }
@@ -1528,11 +1544,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun drawTile(c: Canvas, ch: Char, col: Int, r: Int, l: Float, t: Float, ts: Float, theme: Theme) {
         when (ch) {
             '#' -> drawBlock(c, col, r, l, t, ts, theme)
+            '=' -> drawPlatform(c, col, r, l, t, ts, theme)
             '/' , '\\' -> drawSlope(c, ch, l, t, ts, theme)
             '^' -> drawSpikeUp(c, l, t, ts)
             'v' -> drawSpikeDown(c, l, t, ts)
-            '~' -> drawWater(c, col, l, t, ts)
-            'x' -> drawPit(c, col, l, t, ts)
+            '~' -> drawWater(c, col, r, l, t, ts)
+            'x' -> drawPit(c, col, r, l, t, ts)
             'o' -> drawRing(c, col, l, t, ts)
             'b' -> drawSpring(c, l, t, ts)
             'G' -> drawGoal(c, col, r, l, t, ts)
@@ -1572,6 +1589,24 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             // grass edge highlight
             paint.color = Color.argb(90, 0, 0, 0)
             c.drawRect(l, t + ts * 0.2f, l + ts + 1f, t + ts * 0.26f, paint)
+        }
+    }
+
+    /** Thin, distinct ledges communicate that these platforms can be jumped through. */
+    private fun drawPlatform(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float, theme: Theme) {
+        paint.style = Paint.Style.FILL
+        paint.color = theme.groundDark
+        c.drawRect(l, t, l + ts + 1f, t + ts * 0.26f, paint)
+        paint.color = theme.groundTop
+        c.drawRect(l, t, l + ts + 1f, t + ts * 0.09f, paint)
+        paint.color = Color.rgb(218, 220, 224)
+        c.drawCircle(l + ts * 0.5f, t + ts * 0.17f, ts * 0.045f, paint)
+        paint.color = theme.groundDark
+        if (tileAt(col - 1, row) != '=') {
+            c.drawRect(l, t, l + ts * 0.10f, t + ts * 0.33f, paint)
+        }
+        if (tileAt(col + 1, row) != '=') {
+            c.drawRect(l + ts * 0.90f, t, l + ts, t + ts * 0.33f, paint)
         }
     }
 
@@ -1650,10 +1685,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
     }
 
-    private fun drawWater(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
+    private fun drawWater(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float) {
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(190, 30, 140, 220)
-        c.drawRect(l, t + ts * 0.18f, l + ts + 1f, t + ts + 1f, paint)
+        val surface = tileAt(col, row - 1) != '~'
+        c.drawRect(l, t + (if (surface) ts * 0.18f else 0f), l + ts + 1f, t + ts + 1f, paint)
+        if (!surface) return
         // surface wave
         val wob = sin(time * 3f + col * 0.8f) * ts * 0.06f
         paint.color = Color.argb(210, 90, 190, 245)
@@ -1666,15 +1703,17 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         c.drawCircle(l + ts * 0.6f, by, ts * 0.05f, paint)
     }
 
-    private fun drawPit(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
+    private fun drawPit(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float) {
         // Dark, clearly visible lethal pit tile used for open voids between platforms.
         paint.style = Paint.Style.FILL
         paint.color = Color.rgb(18, 24, 42)
         c.drawRect(l, t, l + ts + 1f, t + ts + 1f, paint)
         paint.color = Color.rgb(35, 44, 68)
         c.drawRect(l + ts * 0.12f, t + ts * 0.2f, l + ts * 0.88f, t + ts, paint)
-        paint.color = Color.argb(190, 145, 150, 165)
-        c.drawRect(l, t, l + ts + 1f, t + ts * 0.14f, paint)
+        if (tileAt(col, row - 1) != 'x') {
+            paint.color = Color.argb(120, 105, 115, 140)
+            c.drawRect(l, t, l + ts + 1f, t + ts * 0.08f, paint)
+        }
         paint.color = Color.argb(150, 8, 12, 24)
         val notch = if (col % 2 == 0) 0.28f else 0.72f
         c.drawRect(l + ts * notch, t + ts * 0.25f, l + ts * (notch + 0.08f), t + ts * 0.86f, paint)
@@ -1790,6 +1829,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         while (row < lh) {
             when (val tile = grid[row][col]) {
                 '#' -> return row * ts
+                '=' -> if (row >= ballY + HB - EPS) return row * ts
                 '/', '\\' -> return slopeSurface(row, col, tile, worldX) * ts
                 '~' -> return row * ts + ts * 0.18f // water surface
                 'x' -> return null // no cast shadow over an open pit

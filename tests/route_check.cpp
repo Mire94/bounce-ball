@@ -1,0 +1,188 @@
+// Headless approximation of GameView's 120 Hz movement and collision code.
+// No Android dependencies. Used to search for a legal input route to each goal.
+// Keep in sync with GameView.kt when physics constants or collision logic change.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <queue>
+#include <string>
+#include <unordered_set>
+#include <vector>
+using namespace std;
+constexpr float HB=.4f, EPS=.001f, DT=1.f/120.f, INF=numeric_limits<float>::infinity();
+struct State {
+    float x=0,y=0,vx=0,vy=0,coyote=0,buf=0;
+    bool ground=false,boost=false,jump=false;
+    int event=0; // 0 playing, 1 dead, 2 complete
+    int launches=0, decks=0;
+};
+struct Map {
+    vector<string> rows;
+    int w=0,h=0;
+    char at(int c,int r) const { return c>=0&&c<w&&r>=0&&r<h?rows[r][c]:' '; }
+    State spawn(char marker) const {
+        for(int r=0;r<h;r++) for(int c=0;c<w;c++) if(at(c,r)==marker) {
+            State s; s.x=c+.5f; s.y=r+.5f; return s;
+        }
+        return {};
+    }
+    bool terrain(char ch) const { return ch=='#'||ch=='/'||ch=='\\'; }
+    float surface(State const &s,int r,int c) const {
+        char ch=at(c,r);
+        if(ch=='#'||ch=='=') return r;
+        if(ch=='/') return r+1.f-clamp(s.x+HB-c,0.f,1.f);
+        if(ch=='\\') return r+clamp(s.x-HB-c,0.f,1.f);
+        return INF;
+    }
+    float floorBand(State const &s,float lo,float hi) const {
+        float best=INF;
+        for(int r=max(0,int(floor(lo))-1);r<=min(h-1,int(floor(hi)));r++)
+            for(int c=max(0,int(floor(s.x-HB+EPS)));c<=min(w-1,int(floor(s.x+HB-EPS)));c++) {
+                float z=surface(s,r,c);
+                if(z>=lo&&z<=hi&&z<best) best=z;
+            }
+        return best;
+    }
+    bool hit(State const &s,float l,float t,float r,float b) const {
+        return s.x+HB>l&&s.x-HB<r&&s.y+HB>t&&s.y-HB<b;
+    }
+    void tick(State &s,int dir,bool jump) const {
+        float d=(dir==0?45.f:70.f)*DT,target=dir*5.2f;
+        s.vx=s.vx<target?min(s.vx+d,target):max(s.vx-d,target);
+        if(jump&&!s.jump) s.buf=.12f;
+        s.jump=jump;
+        s.buf-=DT; s.coyote-=DT;
+        if(s.ground)s.coyote=.1f;
+        if(s.buf>0&&s.coyote>0) {s.vy=-12.f;s.boost=false;s.buf=0;s.coyote=0;s.ground=false;}
+        s.vy+=28.f*DT;
+        if(s.vy>=0)s.boost=false;
+        if(!s.boost&&!jump&&s.vy<0)s.vy+=40.f*DT;
+        s.vy=min(s.vy,22.f);
+        float ox=s.x;
+        s.x=clamp(s.x+s.vx*DT,HB,w-HB);
+        float dx=abs(s.x-ox);
+        if(s.ground&&s.vy>=0) {
+            float feet=s.y+HB,reach=dx+2*EPS;
+            float fl=floorBand(s,feet-reach,feet+reach);
+            if(isfinite(fl))s.y=fl-HB;
+        }
+        int r0=floor(s.y-HB+EPS),r1=floor(s.y+HB-EPS);
+        if(s.x>ox) {
+            int c=floor(s.x+HB-EPS);
+            if(ox+HB<=c+EPS) for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='\\'){s.x=c-HB;s.vx=0;break;}
+        } else if(s.x<ox) {
+            int c=floor(s.x-HB+EPS);
+            if(ox-HB>=c+1.f-EPS) for(int r=r0;r<=r1;r++)if(at(c,r)=='#'||at(c,r)=='/'){s.x=c+1.f+HB;s.vx=0;break;}
+        }
+        float oy=s.y;
+        bool wasGround=s.ground;
+        s.y+=s.vy*DT;s.ground=false;
+        int c0=max(0,int(floor(s.x-HB+EPS))),c1=min(w-1,int(floor(s.x+HB-EPS)));
+        if(s.vy>=0) {
+            float landing=floorBand(s,oy+HB-abs(s.x-ox)-EPS,s.y+HB+EPS);
+            if(isfinite(landing)){
+                s.y=landing-HB;s.vy=0;s.ground=true;s.boost=false;
+                if(!wasGround) for(int c=c0;c<=c1;c++)if(at(c,int(round(landing)))=='='){s.decks++;break;}
+            }
+        } else {
+            int r=floor(s.y-HB);
+            for(int c=c0;c<=c1;c++)if(terrain(at(c,r))&&oy-HB>=r+1.f-EPS){
+                s.y=r+1.f+HB;s.vy=0;s.boost=false;break;
+            }
+        }
+        if(s.y<HB){s.y=HB;s.vy=max(s.vy,0.f);s.boost=false;}
+        for(int r=max(0,int(floor(s.y-HB)));r<=min(h-1,int(floor(s.y+HB)));r++){
+            for(int c=max(0,int(floor(s.x-HB)));c<=min(w-1,int(floor(s.x+HB)));c++){
+                char ch=at(c,r);
+                if((ch=='^'&&hit(s,c+.25f,r+.55f,c+.75f,r+1.f)) ||
+                   (ch=='v'&&hit(s,c+.25f,r,c+.75f,r+.45f)) ||
+                   ((ch=='~'||ch=='x')&&s.y+HB>r+.35f)){
+                    s.event=1;return;
+                }
+                if(ch=='b'&&s.vy>=0&&hit(s,c+.08f,r+.40f,c+.92f,r+1.f)){
+                    s.vy=-19.f;s.ground=false;s.boost=true;s.coyote=0;s.buf=0;s.launches++;
+                }
+                if(ch=='G'){s.event=2;return;}
+            }
+        }
+        if(s.y>h+2.f)s.event=1;
+    }
+};
+struct Node {State s;int parent,action,depth;};
+uint64_t key(State const &s) {
+    uint64_t k=llround(s.x*20);
+    k=(k<<9)|uint64_t(llround(s.y*20));
+    k=(k<<6)|uint64_t(llround((s.vx+6)*4));
+    k=(k<<8)|uint64_t(llround((s.vy+20)*4));
+    k=(k<<1)|s.ground;k=(k<<1)|s.boost;k=(k<<1)|s.jump;
+    k=(k<<4)|uint64_t(clamp(int(round(s.coyote/DT)),0,15));
+    k=(k<<4)|uint64_t(clamp(int(round(s.buf/DT)),0,15));
+    return k;
+}
+bool search(Map const &m,char start,string &route,State &end,size_t &visitedCount,int ticks) {
+    vector<Node> nodes; nodes.reserve(350000);
+    unordered_set<uint64_t> visited;
+    priority_queue<pair<float,int>> pq;
+    State init=m.spawn(start);
+    nodes.push_back({init,-1,-1,0});pq.push({init.x,0});visited.insert(key(init));
+    constexpr array<int,6> dirs={1,1,0,0,-1,-1};
+    while(!pq.empty()&&nodes.size()<350000){
+        int idx=pq.top().second;pq.pop();
+        Node base=nodes[idx];
+        for(int a=0;a<6;a++){
+            State s=base.s;
+            for(int i=0;i<ticks&&!s.event;i++)m.tick(s,dirs[a],a%2==1);
+            if(s.event==1)continue;
+            if(s.event==2){
+                end=s;visitedCount=nodes.size();
+                route=char('0'+a);
+                for(int n=idx;nodes[n].parent!=-1;n=nodes[n].parent)route+=char('0'+nodes[n].action);
+                reverse(route.begin(),route.end());
+                return true;
+            }
+            if(!visited.insert(key(s)).second)continue;
+            int dep=base.depth+1;
+            int ni=nodes.size();nodes.push_back({s,idx,a,dep});
+            pq.push({s.x-.012f*dep+(s.ground?.015f:0.f),ni});
+        }
+    }
+    visitedCount=nodes.size();return false;
+}
+int main(int argc,char**argv){
+    int count;cin>>count;cin.ignore();bool all=true;
+    for(int i=1;i<=count;i++){
+        string name;getline(cin,name);Map m;m.h=12;
+        for(int r=0;r<m.h;r++){string line;getline(cin,line);m.rows.push_back(line);}
+        m.w=m.rows[0].size();
+        if(argc>1&&stoi(argv[1])!=i)continue;
+        // Simple human-like input checks, separate from the route search.
+        if(i==1||i==2||i==3||i==4){
+            State s=m.spawn('S');
+            for(int frame=0;frame<3000&&!s.event;frame++) m.tick(s,1,false);
+            bool pass=(i==1?s.event==2:i==4?(s.event==2&&s.launches>=1&&s.decks>=1):s.event==1);
+            cout<<"SMOKE "<<name<<" (right only): "<<(pass?"PASS":"FAIL")<<endl;
+            all &= pass;
+        }
+        if(i==1){
+            Map reverseMap=m;
+            State s=m.spawn('G');
+            reverseMap.rows[int(s.y)][int(s.x)]=' ';
+            for(int frame=0;frame<3000&&!s.event&&s.x>1.6f;frame++) reverseMap.tick(s,-1,false);
+            bool pass=!s.event&&s.x<=1.6f;
+            cout<<"SMOKE Meadow Roll (reverse ramps): "<<(pass?"PASS":"FAIL")<<endl;
+            all &= pass;
+        }
+        for(char start:{'S','C'}){
+            if(start=='C'&&m.spawn('C').x==0)continue;
+            string route;State end;size_t visited=0;bool ok=false;int ticks=8;
+            for(int t:{8,6,4}){ticks=t;if((ok=search(m,start,route,end,visited,t)))break;}
+            cout<<i<<" "<<name<<" "<<start<<" "<<(ok?"PASS":"FAIL")<<" ("<<visited<<" states)";
+            if(ok) cout<<" launches="<<end.launches<<" decks="<<end.decks<<" ticks="<<ticks<<" route="<<route;
+            cout<<endl;all&=ok;
+        }
+    }
+    return all?0:1;
+}

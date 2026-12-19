@@ -1,0 +1,66 @@
+PASS: 30 unique, rectangular, supported level layouts.
+SMOKE Meadow Roll (right only): PASS
+SMOKE Meadow Roll (reverse ramps): PASS
+1 Meadow Roll S PASS (469 states) launches=0 decks=0 ticks=8
+1 Meadow Roll C PASS (193 states) launches=0 decks=0 ticks=8
+SMOKE Brook Crossing (right only): PASS
+2 Brook Crossing S PASS (748 states) launches=0 decks=0 ticks=8
+2 Brook Crossing C PASS (580 states) launches=0 decks=0 ticks=8
+SMOKE Bramble Lane (right only): PASS
+3 Bramble Lane S PASS (671 states) launches=0 decks=0 ticks=8
+3 Bramble Lane C PASS (261 states) launches=0 decks=0 ticks=8
+SMOKE First Launch (right only): PASS
+4 First Launch S PASS (607 states) launches=1 decks=1 ticks=8
+4 First Launch C PASS (211 states) launches=0 decks=0 ticks=8
+5 Stone Steps S PASS (729 states) launches=0 decks=0 ticks=8
+5 Stone Steps C PASS (427 states) launches=0 decks=0 ticks=8
+6 Tidal Pools S PASS (1132 states) launches=1 decks=1 ticks=8
+6 Tidal Pools C PASS (469 states) launches=1 decks=1 ticks=8
+7 Rooftop Relay S PASS (1463 states) launches=0 decks=0 ticks=8
+7 Rooftop Relay C PASS (235 states) launches=0 decks=0 ticks=8
+8 Dune Switchbacks S PASS (805 states) launches=0 decks=0 ticks=8
+8 Dune Switchbacks C PASS (370 states) launches=0 decks=0 ticks=8
+9 Sky Garden S PASS (919 states) launches=2 decks=3 ticks=8
+9 Sky Garden C PASS (505 states) launches=1 decks=2 ticks=8
+10 Ember Teeth S PASS (948 states) launches=0 decks=0 ticks=8
+10 Ember Teeth C PASS (280 states) launches=0 decks=0 ticks=8
+11 Harbour Walk S PASS (1210 states) launches=1 decks=1 ticks=8
+11 Harbour Walk C PASS (631 states) launches=1 decks=1 ticks=8
+12 Moonlit Descent S PASS (1187 states) launches=0 decks=0 ticks=8
+12 Moonlit Descent C PASS (952 states) launches=0 decks=0 ticks=8
+13 Canyon Islands S PASS (1767 states) launches=0 decks=0 ticks=8
+13 Canyon Islands C PASS (2208 states) launches=0 decks=0 ticks=8
+14 Neon Elevation S PASS (967 states) launches=3 decks=3 ticks=8
+14 Neon Elevation C PASS (573 states) launches=2 decks=2 ticks=8
+15 Amber Basin S PASS (1288 states) launches=0 decks=0 ticks=8
+15 Amber Basin C PASS (628 states) launches=0 decks=0 ticks=8
+16 Pier to Pier S PASS (1067 states) launches=2 decks=2 ticks=8
+16 Pier to Pier C PASS (385 states) launches=1 decks=1 ticks=8
+17 Temple Stairway S PASS (997 states) launches=0 decks=0 ticks=8
+17 Temple Stairway C PASS (2026 states) launches=0 decks=0 ticks=8
+18 Stormwater Causeway S PASS (2094 states) launches=1 decks=1 ticks=8
+18 Stormwater Causeway C PASS (1248 states) launches=0 decks=0 ticks=8
+19 Copper Ridge S PASS (1057 states) launches=1 decks=1 ticks=8
+19 Copper Ridge C PASS (444 states) launches=1 decks=1 ticks=8
+20 Cloud Observatory S PASS (3289 states) launches=3 decks=5 ticks=8
+20 Cloud Observatory C PASS (2824 states) launches=2 decks=3 ticks=8
+21 Lagoon Labyrinth S PASS (1288 states) launches=1 decks=1 ticks=8
+21 Lagoon Labyrinth C PASS (591 states) launches=1 decks=1 ticks=8
+22 Midnight Circuit S PASS (1180 states) launches=1 decks=1 ticks=8
+22 Midnight Circuit C PASS (694 states) launches=1 decks=1 ticks=8
+23 Sunset Canyon S PASS (1380 states) launches=1 decks=1 ticks=8
+23 Sunset Canyon C PASS (1516 states) launches=1 decks=1 ticks=8
+24 River Ascent S PASS (1858 states) launches=1 decks=1 ticks=8
+24 River Ascent C PASS (570 states) launches=1 decks=1 ticks=8
+25 The Long Jump S PASS (2724 states) launches=3 decks=5 ticks=8
+25 The Long Jump C PASS (2838 states) launches=2 decks=3 ticks=8
+26 Thorn Valley S PASS (1140 states) launches=0 decks=0 ticks=8
+26 Thorn Valley C PASS (549 states) launches=0 decks=0 ticks=8
+27 Citadel Roofs S PASS (1568 states) launches=2 decks=2 ticks=8
+27 Citadel Roofs C PASS (708 states) launches=2 decks=2 ticks=8
+28 Starfall Shores S PASS (1501 states) launches=2 decks=3 ticks=8
+28 Starfall Shores C PASS (865 states) launches=1 decks=1 ticks=8
+29 Summit Rush S PASS (1699 states) launches=3 decks=3 ticks=8
+29 Summit Rush C PASS (1274 states) launches=2 decks=2 ticks=8
+30 Grand Traverse S PASS (3998 states) launches=3 decks=4 ticks=8
+30 Grand Traverse C PASS (3255 states) launches=2 decks=3 ticks=8
