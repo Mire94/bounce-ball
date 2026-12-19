@@ -154,7 +154,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         v = v xor (v shr 16)
         v *= 0x7feb352d
         v = v xor (v shr 15)
-        v *= 0x846ca68b
+        v *= 0x846ca68b.toInt()
         v = v xor (v shr 16)
         return v and 0x7fffffff
     }
