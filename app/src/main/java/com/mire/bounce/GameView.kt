@@ -436,21 +436,23 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(colBtn(B_LIVES, "Lives: $lifeSetting ($lifeName)", 2, top, bh, st, bw, w))
                 val sizeName = when (ctlSize) {
                     0 -> "Small"
+                    1 -> "Medium"
                     2 -> "Large"
-                    else -> "Medium"
+                    else -> "XL"
                 }
-                out.add(colBtn(B_CTL, "Control size: $sizeName", 3, top, bh, st, bw, w))
+                out.add(colBtn(B_CTL, "Button size: $sizeName", 3, top, bh, st, bw, w))
                 out.add(colBtn(B_HAND, "Layout: ${if (lefty) "Left-handed" else "Right-handed"}", 4, top, bh, st, bw, w))
                 out.add(colBtn(B_ALL, "All levels: ${if (unlockAll) "Unlocked" else "Locked"}", 5, top, bh, st, bw, w))
                 out.add(colBtn(B_BACK, "Back", 6, top, bh, st, bw, w))
             }
             Screen.LEVELS -> {
                 val n = LEVELS.size
-                val cols = 8
-                val cell = min(w * 0.9f / cols, h * 0.2f)
+                val cols = if (w > h) 10 else 6
+                val rowsCount = (n + cols - 1) / cols
+                val cell = min(w * 0.9f / cols, h * 0.64f / rowsCount)
                 val gap = cell * 0.12f
                 val left0 = (w - cols * cell) / 2f
-                val top0 = h * 0.22f
+                val top0 = h * 0.17f
                 for (i in 0 until n) {
                     val rr = i / cols
                     val cc = i % cols
@@ -1859,6 +1861,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.textAlign = Paint.Align.LEFT
     }
 }
+
+
 
 
 
