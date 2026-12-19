@@ -1,0 +1,85 @@
+name: Build and publish test APK
+
+# This release request is intentionally limited to test and this workflow file.
+# Ordinary game-code pushes do not publish releases.
+on:
+  push:
+    branches: [test]
+    paths:
+      - .github/workflows/publish-test-apk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bounce-test-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Build debug-signed test APK
+        run: gradle --no-daemon assembleDebug
+      - name: Check package and APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/release/BounceBall.apk"
+          install -D -m 644 app/build/outputs/apk/debug/app-debug.apk "$apk"
+          test -s "$apk"
+          unzip -tq "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bounce-ball-test-apk
+          path: ${{ runner.temp }}/release/BounceBall.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.ref == 'refs/heads/test'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bounce-ball-test-apk
+          path: release
+      - name: Publish test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="release/BounceBall.apk"
+          test -s "$apk"
+          tag="test-${GITHUB_SHA:0:7}"
+          notes="$(printf 'Debug-signed test APK built from commit %s on the test branch.\n\nIncludes circular slope contact, cinematic backgrounds, 30 redesigned levels, and performance optimizations.\n\nDownload BounceBall.apk to test on Android. This is a test build, not a production-signed release.' "$GITHUB_SHA")"
+          gh release create "$tag" "$apk#BounceBall.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Bounce Ball (Test)" \
+            --notes "$notes" \
+            --prerelease --latest=false
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json url,tagName,isPrerelease,assets
