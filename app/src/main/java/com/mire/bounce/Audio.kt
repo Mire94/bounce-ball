@@ -12,6 +12,7 @@ class Audio(private val ctx: Context) {
     private val ids = HashMap<String, Int>()
     private var player: MediaPlayer? = null
     private var playingTrack = ""
+    private var musicPrepared = false
     private var track = ""
     private var dir: File = ctx.cacheDir
     private var musicOn = true
@@ -23,6 +24,12 @@ class Audio(private val ctx: Context) {
     fun start() {
         Thread {
             try {
+                // First-launch synthesis must not compete with the game thread.
+                try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                } catch (_: Exception) {
+                    // Audio still works if the device disallows changing priority.
+                }
                 val d = File(ctx.cacheDir, "snd1")
                 if (!d.exists()) d.mkdirs()
                 for (name in Synth.SFX_NAMES + Synth.MUSIC_NAMES) {
@@ -100,52 +107,76 @@ class Audio(private val ctx: Context) {
     }
 
     private fun stopPlayer() {
-        try {
-            player?.stop()
-        } catch (e: Exception) {
-            // ignore
-        }
-        try {
-            player?.release()
-        } catch (e: Exception) {
-            // ignore
-        }
+        val old = player
         player = null
         playingTrack = ""
+        musicPrepared = false
+        try {
+            old?.release()
+        } catch (_: Exception) {
+            // A stale preparation callback is ignored.
+        }
+    }
+
+    @Synchronized
+    private fun onMusicPrepared(mp: MediaPlayer) {
+        if (released || player !== mp) return
+        musicPrepared = true
+        if (musicOn && !paused && track == playingTrack) {
+            try {
+                mp.start()
+            } catch (_: Exception) {
+                stopPlayer()
+            }
+        }
+    }
+
+    @Synchronized
+    private fun onMusicError(mp: MediaPlayer) {
+        if (player === mp) stopPlayer()
     }
 
     private fun applyMusic() {
         if (released) return
         val want = musicOn && ready && !paused && track.isNotEmpty()
         if (!want) {
-            try {
-                player?.pause()
-            } catch (e: Exception) {
-                // ignore
+            if (musicPrepared) {
+                try {
+                    player?.pause()
+                } catch (_: Exception) {
+                    // Audio is optional.
+                }
             }
             return
         }
         if (player != null && playingTrack == track) {
-            try {
-                player?.start()
-            } catch (e: Exception) {
-                // ignore
+            // An existing asynchronous prepare will start the track when ready.
+            if (musicPrepared) {
+                try {
+                    player?.start()
+                } catch (_: Exception) {
+                    stopPlayer()
+                }
             }
             return
         }
         stopPlayer()
         try {
             val mp = MediaPlayer()
+            player = mp
+            playingTrack = track
             mp.setDataSource(File(dir, "music_$track.wav").path)
             mp.isLooping = true
             mp.setVolume(0.4f, 0.4f)
-            mp.prepare()
-            mp.start()
-            player = mp
-            playingTrack = track
-        } catch (e: Exception) {
-            player = null
-            playingTrack = ""
+            mp.setOnPreparedListener { prepared -> onMusicPrepared(prepared) }
+            mp.setOnErrorListener { failed, _, _ ->
+                onMusicError(failed)
+                true
+            }
+            // Avoid blocking the render thread when switching menu/game tracks.
+            mp.prepareAsync()
+        } catch (_: Exception) {
+            stopPlayer()
         }
     }
 }

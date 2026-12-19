@@ -1,0 +1,9 @@
+PASS 1280x720: Home, Settings, Level selection fit with no overlapping boxes.
+PASS 1920x1080: Home, Settings, Level selection fit with no overlapping boxes.
+PASS 2400x1080: Home, Settings, Level selection fit with no overlapping boxes.
+PASS 2340x1080: Home, Settings, Level selection fit with no overlapping boxes.
+PASS 1024x768: Home, Settings, Level selection fit with no overlapping boxes.
+PASS 800x480: Home, Settings, Level selection fit with no overlapping boxes.
+PASS 720x1280: Home, Settings, Level selection fit with no overlapping boxes.
+PASS 480x320: Home, Settings, Level selection fit with no overlapping boxes.
+Independent geometry model only; Android rendering has not been tested.

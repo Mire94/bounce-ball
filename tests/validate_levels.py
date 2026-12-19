@@ -21,20 +21,35 @@ def validate(levels):
     assert len(levels) == 30
     assert len({name for name, _, _ in levels}) == len(levels)
     assert len({tuple(rows) for _, rows, _ in levels}) == len(levels)
+    direct_traps = 0
+    max_safe_run = 0
     for name, rows, theme in levels:
         assert len(rows) == 12 and len(set(map(len, rows))) == 1, name
         assert 0 <= theme <= 5, name
         joined = "".join(rows)
-        assert set(joined) <= set(" #/\\=^v~xobCSG"), name
+        assert set(joined) <= set(" #/\\=^va~!xobCSG"), name
         assert joined.count("S") == joined.count("G") == 1, name
         assert joined.count("C") == 1, name
+        traps = sum(joined.count(ch) for ch in "^va")
+        assert traps >= 5, (name, "too few direct traps", traps)
+        direct_traps += traps
+        obstacle_columns = "".join(
+            "1" if any(row[c] in "^va~!x" for row in rows) else "0"
+            for c in range(len(rows[0]))
+        )
+        longest = max(map(len, obstacle_columns.split("1")))
+        assert longest <= 11, (name, "long hazard-free stretch", longest)
+        max_safe_run = max(max_safe_run, longest)
         for r, row in enumerate(rows):
             for c, tile in enumerate(row):
-                if tile in "SbC^G":
+                if tile in "SbC^Ga":
                     assert r+1 < len(rows) and rows[r+1][c] in "#=", (name, tile, c, r)
+                if tile == "v":
+                    assert r > 0 and rows[r-1][c] == "#", (name, "unsupported ceiling spike", c, r)
                 if tile in "/\\":
                     assert r+1 < len(rows) and rows[r+1][c] == "#", (name, "unsupported ramp", c, r)
     print(f"PASS: {len(levels)} unique, rectangular, supported level layouts.", flush=True)
+    print(f"PASS: {direct_traps} direct traps; longest hazard-free stretch {max_safe_run} tiles.", flush=True)
 
 def main():
     levels = read_levels()

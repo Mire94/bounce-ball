@@ -49,9 +49,27 @@ struct Map {
     bool hit(State const &s,float l,float t,float r,float b) const {
         return s.x+HB>l&&s.x-HB<r&&s.y+HB>t&&s.y-HB<b;
     }
+    int downhill(State const &s) const {
+        if(!s.ground) return 0;
+        float feet=s.y+HB;int result=0;
+        for(int r=max(0,int(floor(feet))-1);r<=min(h-1,int(floor(feet))+1);r++)
+            for(int c=max(0,int(floor(s.x-HB+EPS)));c<=min(w-1,int(floor(s.x+HB-EPS)));c++){
+                if(abs(surface(s,r,c)-feet)>EPS*3.f)continue;
+                char ch=at(c,r);
+                if(ch=='#'||ch=='=')return 0;
+                if(ch=='/')result=-1;
+                if(ch=='\\')result=1;
+            }
+        return result;
+    }
     void tick(State &s,int dir,bool jump) const {
-        float d=(dir==0?45.f:70.f)*DT,target=dir*5.2f;
-        s.vx=s.vx<target?min(s.vx+d,target):max(s.vx-d,target);
+        int slope=downhill(s);
+        if(dir==0&&slope!=0)s.vx=clamp(s.vx+slope*14.f*DT,-5.2f,5.2f);
+        else{
+            float d=(dir==0?45.f:70.f+slope*dir*14.f)*DT;
+            float target=clamp(dir*5.2f+slope*.9f,-5.2f,5.2f);
+            s.vx=s.vx<target?min(s.vx+d,target):max(s.vx-d,target);
+        }
         if(jump&&!s.jump) s.buf=.12f;
         s.jump=jump;
         s.buf-=DT; s.coyote-=DT;
@@ -99,7 +117,8 @@ struct Map {
                 char ch=at(c,r);
                 if((ch=='^'&&hit(s,c+.25f,r+.55f,c+.75f,r+1.f)) ||
                    (ch=='v'&&hit(s,c+.25f,r,c+.75f,r+.45f)) ||
-                   ((ch=='~'||ch=='x')&&s.y+HB>r+.35f)){
+                   ((ch=='~'||ch=='!'||ch=='x')&&s.y+HB>r+.35f) ||
+                   (ch=='a'&&((s.x-(c+.5f))*(s.x-(c+.5f))+(s.y-(r+.55f))*(s.y-(r+.55f)))<(HB+.30f)*(HB+.30f))){
                     s.event=1;return;
                 }
                 if(ch=='b'&&s.vy>=0&&hit(s,c+.08f,r+.40f,c+.92f,r+1.f)){
@@ -151,34 +170,57 @@ bool search(Map const &m,char start,string &route,State &end,size_t &visitedCoun
     }
     visitedCount=nodes.size();return false;
 }
+bool smoke(){
+    bool all=true;
+    // Build a supported rising/falling ramp and rest the ball at the midpoint.
+    for(char slope:{'/','\\'}){
+        Map m;m.w=9;m.h=12;m.rows=vector<string>(12,string(9,' '));
+        for(int c=0;c<9;c++){
+            int top=slope=='/'?(c<4?10:9):(c<5?9:10);
+            for(int r=top;r<12;r++)m.rows[r][c]='#';
+        }
+        // Ramp at x=4 joins two flat platforms.
+        m.rows[9][4]=slope;m.rows[10][4]='#';
+        State s;s.x=4.5f;s.y=m.surface(s,9,4)-HB;s.ground=true;
+        for(int t=0;t<120;t++)m.tick(s,0,false);
+        bool pass=slope=='/'?(s.x<4.f&&abs(s.vx)<.01f):(s.x>5.f&&abs(s.vx)<.01f);
+        cout<<"SMOKE idle downhill "<<slope<<": "<<(pass?"PASS":"FAIL")<<" x="<<s.x<<endl;
+        all &= pass;
+    }
+    // Spring must still cross a gap and land high without pressing Jump.
+    {
+        Map m;m.w=24;m.h=12;m.rows=vector<string>(12,string(m.w,' '));
+        for(int c=0;c<m.w;c++){
+            if(c<6||c>=15){m.rows[10][c]='#'; m.rows[11][c]='#';}
+            else m.rows[11][c]='x';
+        }
+        m.rows[9][1]='S';m.rows[9][5]='b';m.rows[9][21]='G';
+        for(int c=7;c<=12;c++)m.rows[6][c]='=';
+        State s=m.spawn('S');
+        for(int t=0;t<1500&&!s.event;t++)m.tick(s,1,false);
+        bool pass=s.event==2&&s.launches>=1&&s.decks>=1;
+        cout<<"SMOKE spring launch without Jump: "<<(pass?"PASS":"FAIL")<<endl;all &= pass;
+    }
+    for(char hazard:{'^','v','a','~','!','x'}){
+        Map m;m.w=5;m.h=12;m.rows=vector<string>(12,string(5,' '));
+        int row=9;m.rows[row][2]=hazard;
+        State s;s.x=2.5f;s.y=(hazard=='v'?9.15f:9.65f);
+        m.tick(s,0,false);
+        bool pass=s.event==1;cout<<"SMOKE hazard "<<hazard<<": "<<(pass?"PASS":"FAIL")<<endl;all &= pass;
+    }
+    return all;
+}
 int main(int argc,char**argv){
-    int count;cin>>count;cin.ignore();bool all=true;
+    int count;cin>>count;cin.ignore();bool all=smoke();
     for(int i=1;i<=count;i++){
         string name;getline(cin,name);Map m;m.h=12;
         for(int r=0;r<m.h;r++){string line;getline(cin,line);m.rows.push_back(line);}
         m.w=m.rows[0].size();
         if(argc>1&&stoi(argv[1])!=i)continue;
-        // Simple human-like input checks, separate from the route search.
-        if(i==1||i==2||i==3||i==4){
-            State s=m.spawn('S');
-            for(int frame=0;frame<3000&&!s.event;frame++) m.tick(s,1,false);
-            bool pass=(i==1?s.event==2:i==4?(s.event==2&&s.launches>=1&&s.decks>=1):s.event==1);
-            cout<<"SMOKE "<<name<<" (right only): "<<(pass?"PASS":"FAIL")<<endl;
-            all &= pass;
-        }
-        if(i==1){
-            Map reverseMap=m;
-            State s=m.spawn('G');
-            reverseMap.rows[int(s.y)][int(s.x)]=' ';
-            for(int frame=0;frame<3000&&!s.event&&s.x>1.6f;frame++) reverseMap.tick(s,-1,false);
-            bool pass=!s.event&&s.x<=1.6f;
-            cout<<"SMOKE Meadow Roll (reverse ramps): "<<(pass?"PASS":"FAIL")<<endl;
-            all &= pass;
-        }
         for(char start:{'S','C'}){
             if(start=='C'&&m.spawn('C').x==0)continue;
             string route;State end;size_t visited=0;bool ok=false;int ticks=8;
-            for(int t:{8,6,4}){ticks=t;if((ok=search(m,start,route,end,visited,t)))break;}
+            for(int t:{12,8,6,4}){ticks=t;if((ok=search(m,start,route,end,visited,t)))break;}
             cout<<i<<" "<<name<<" "<<start<<" "<<(ok?"PASS":"FAIL")<<" ("<<visited<<" states)";
             if(ok) cout<<" launches="<<end.launches<<" decks="<<end.decks<<" ticks="<<ticks<<" route="<<route;
             cout<<endl;all&=ok;

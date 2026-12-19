@@ -1,0 +1,4 @@
+PASS: 1744 viewports, no missing/extra solid blocks in the batch model.
+Ground drawing calls across viewports (model only): v1.3=553874, cached=77443, Low=18234
+Estimated call reduction for solid ground alone: cached=86.0%, Low=96.7%
+These are modeled draw-call counts, not measured FPS or whole-frame performance.

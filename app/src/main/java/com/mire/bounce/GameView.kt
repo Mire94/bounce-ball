@@ -1,6 +1,9 @@
 package com.mire.bounce
 
+import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -24,13 +27,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
     private companion object {
-        const val VERSION = "1.3"
         const val STEP = 1f / 120f
         const val HB = 0.4f            // ball radius / half box, in tiles
         const val EPS = 0.001f
         const val GRAVITY = 28f
         const val MAX_FALL = 22f
         const val MAX_VX = 5.2f
+        const val SLOPE_ACCEL = 14f
+        const val UPHILL_SPEED_PENALTY = 0.9f
+        const val SAW_HIT_RADIUS = 0.30f
         const val JUMP_V = 12f
         const val SPRING_V = 19f
 
@@ -48,6 +53,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_HAND = 12
         const val B_ALL = 13
         const val B_BACK = 14
+        const val B_GRAPHICS = 15
         const val B_LEVEL_BASE = 100
 
         val LIFE_OPTIONS = intArrayOf(3, 5, 2)
@@ -180,11 +186,43 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private var thread: Thread? = null
     @Volatile private var running = false
+    @Volatile private var activityPaused = false
 
+    private val performance = RenderPolicy(
+        Build.VERSION.SDK_INT < 26 ||
+            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+    )
+    private val lowGraphics: Boolean get() = performance.lowGraphics
+    private var hardwareCanvasEnabled = false
+    private var hardwareCanvasUsed = false
+
+    private val menuArt = MenuArt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val skyPaint = Paint()
     private val path = Path()
+    // Normalized saw outline: allocate and calculate the teeth once.
+    private val sawPath = Path().apply {
+        for (i in 0 until 24) {
+            val a = i * Math.PI / 12.0
+            val radius = if (i % 2 == 0) 1f else 0.70f
+            val sx = cos(a).toFloat() * radius
+            val sy = sin(a).toFloat() * radius
+            if (i == 0) moveTo(sx, sy) else lineTo(sx, sy)
+        }
+        close()
+    }
     private val rect = RectF()
+
+    // Four small static block sprites (top/no top, alternating brick pattern).
+    // This cache is bounded to 4 * 128 * 128 * 4 bytes (256 KiB of pixels).
+    private val blockPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val blockDst = RectF()
+    private val blockSprites = arrayOfNulls<Bitmap>(4)
+    private var blockSpriteSize = 0
+    private var blockSpriteTheme: Theme? = null
+    private var cachedScore = Int.MIN_VALUE
+    private var cachedScoreText = ""
+    private val levelLabels = Array(LEVELS.size) { "LEVEL ${it + 1}/${LEVELS.size}" }
 
     // cached drawing resources - created once, reused every frame (avoids GC stutter)
     private var glowW = -1
@@ -283,8 +321,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     // ---------------------------------------------------------------- lifecycle
 
     override fun surfaceCreated(h: SurfaceHolder) {
+        hardwareCanvasEnabled = Build.VERSION.SDK_INT >= 26
+        hardwareCanvasUsed = false
         running = true
-        thread = Thread(this).also { it.start() }
+        thread = Thread(this, "BounceRender").also { it.start() }
     }
 
     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) {}
@@ -299,8 +339,20 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         jump = false
     }
 
-    fun onActivityPause() = audio.pause()
-    fun onActivityResume() = audio.resume()
+    fun onActivityPause() {
+        activityPaused = true
+        left = false
+        right = false
+        jump = false
+        jumpPressed = false
+        tapPending = false
+        audio.pause()
+    }
+
+    fun onActivityResume() {
+        activityPaused = false
+        audio.resume()
+    }
     fun onActivityDestroy() = audio.release()
 
     /** Returns true if the back press was used by the game. */
@@ -386,37 +438,82 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         rebuildControlShades()
     }
 
+    /** Prefer GPU-backed drawing when the surface supports it; older devices use Canvas normally. */
+    private fun lockRenderCanvas(): Canvas? {
+        if (!running || !holder.surface.isValid) return null
+        if (Build.VERSION.SDK_INT >= 26 && hardwareCanvasEnabled) {
+            try {
+                val canvas = holder.lockHardwareCanvas()
+                hardwareCanvasUsed = true
+                return canvas
+            } catch (e: RuntimeException) {
+                // Do not switch producers on a surface already used by the GPU.
+                if (hardwareCanvasUsed || !holder.surface.isValid) return null
+                hardwareCanvasEnabled = false
+            }
+        }
+        return try {
+            holder.lockCanvas()
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    private fun sleepFor(ns: Long) {
+        if (ns <= 0L) return
+        try {
+            Thread.sleep(ns / 1_000_000L, (ns % 1_000_000L).toInt())
+        } catch (_: InterruptedException) {
+            // The surface lifecycle controls the running flag.
+        }
+    }
+
     override fun run() {
-        val frameNs = 16_666_666L // steady 60 fps
         var last = System.nanoTime()
         var acc = 0f
         while (running) {
+            if (activityPaused) {
+                if (screen == Screen.GAME && state == State.PLAYING) paused = true
+                sleepFor(50_000_000L)
+                last = System.nanoTime()
+                acc = 0f
+                continue
+            }
+
             val now = System.nanoTime()
-            var dt = (now - last) / 1e9f
+            val dt = ((now - last) / 1e9f).coerceIn(0f, 0.1f)
             last = now
-            if (dt > 0.1f) dt = 0.1f
             acc += dt
-            if (acc > 0.25f) acc = 0f // avoid catch-up spiral after a long stall
-            while (acc >= STEP) {
+            // Retain exactly the original 120 Hz physics step. Bound the work after
+            // a stall, rather than letting a slow frame cause a catch-up spiral.
+            var steps = 0
+            while (acc >= STEP && steps < 12) {
                 update(STEP)
                 acc -= STEP
+                steps++
             }
-            val canvas = holder.lockCanvas()
+            if (steps == 12 && acc >= STEP) acc %= STEP
+
+            val playing = screen == Screen.GAME && !paused && state == State.PLAYING
+            val frameNs = performance.frameIntervalNs(playing)
+            val canvas = lockRenderCanvas()
             if (canvas != null) {
                 try {
                     renderFrame(canvas)
                 } finally {
-                    holder.unlockCanvasAndPost(canvas)
+                    try {
+                        holder.unlockCanvasAndPost(canvas)
+                    } catch (_: RuntimeException) {
+                        // Surface can disappear during a lifecycle transition.
+                    }
                 }
+                if (playing) performance.observeFrame(System.nanoTime() - now)
             }
+
+            // Measure the complete frame including buffer acquisition and posting.
+            // The menu/overlay and low mode use 30 FPS. No busy waiting.
             val remain = frameNs - (System.nanoTime() - now)
-            if (remain > 0L) {
-                try {
-                    Thread.sleep(remain / 1_000_000L, (remain % 1_000_000L).toInt())
-                } catch (e: InterruptedException) {
-                    // ignore
-                }
-            }
+            sleepFor(if (canvas == null) max(remain, 8_000_000L) else remain)
         }
     }
 
@@ -425,6 +522,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun loadPrefs() {
         musicOn = prefs.getBoolean("music", true)
         sfxOn = prefs.getBoolean("sfx", true)
+        performance.setMode(prefs.getInt("graphics", 0))
         lifeSetting = prefs.getInt("lives", 3)
         ctlSize = prefs.getInt("ctl", 1).coerceIn(0, 3)
         lefty = prefs.getBoolean("lefty", false)
@@ -437,6 +535,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         prefs.edit()
             .putBoolean("music", musicOn)
             .putBoolean("sfx", sfxOn)
+            .putInt("graphics", performance.mode)
             .putInt("lives", lifeSetting)
             .putInt("ctl", ctlSize)
             .putBoolean("lefty", lefty)
@@ -496,17 +595,28 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         return Btn(id, label, RectF(l, t, l + bw, t + bh))
     }
 
+    private fun menuFrame(w: Float, h: Float): MenuLayout =
+        menuArt.frame(w, h, insetL, insetT, insetR, insetB, LEVELS.size)
+
+    private fun menuBtn(id: Int, label: String, box: MenuBox, enabled: Boolean = true): Btn =
+        Btn(id, label, RectF(box.left, box.top, box.right, box.bottom), enabled)
+
     private fun onOff(b: Boolean): String = if (b) "ON" else "OFF"
 
     private fun currentButtons(): List<Btn> {
         var sig = screen.ordinal
         sig = sig * 31 + width
         sig = sig * 31 + height
+        sig = sig * 31 + insetL.toInt()
+        sig = sig * 31 + insetT.toInt()
+        sig = sig * 31 + insetR.toInt()
+        sig = sig * 31 + insetB.toInt()
         sig = sig * 31 + ctlSize
         sig = sig * 31 + if (lefty) 1 else 0
         sig = sig * 31 + if (musicOn) 1 else 0
         sig = sig * 31 + if (sfxOn) 1 else 0
         sig = sig * 31 + lifeSetting
+        sig = sig * 31 + performance.mode
         sig = sig * 31 + if (unlockAll) 1 else 0
         sig = sig * 31 + unlocked
         sig = sig * 31 + best
@@ -529,55 +639,47 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             cachedButtons = out
             return out
         }
+        if (w <= 0f || h <= 0f) return emptyList()
+        val frame = menuFrame(w, h)
         when (screen) {
             Screen.MENU -> {
-                val bw = min(w * 0.5f, h * 1.1f)
-                out.add(colBtn(B_PLAY, "Play", 0, h * 0.34f, h * 0.13f, h * 0.155f, bw, w))
-                out.add(colBtn(B_LEVELS, "Levels", 1, h * 0.34f, h * 0.13f, h * 0.155f, bw, w))
-                out.add(colBtn(B_SETTINGS, "Settings", 2, h * 0.34f, h * 0.13f, h * 0.155f, bw, w))
-                out.add(colBtn(B_QUIT, "Quit", 3, h * 0.34f, h * 0.13f, h * 0.155f, bw, w))
+                out.add(menuBtn(B_PLAY, "Play", frame.play))
+                out.add(menuBtn(B_LEVELS, "Levels", frame.levels))
+                out.add(menuBtn(B_SETTINGS, "Settings", frame.settings))
+                out.add(menuBtn(B_QUIT, "Quit", frame.quit))
             }
             Screen.SETTINGS -> {
-                val bw = min(w * 0.6f, h * 1.4f)
-                val top = h * 0.17f
-                val bh = h * 0.095f
-                val st = h * 0.115f
                 val lifeName = when (lifeSetting) {
                     5 -> "Easy"
                     3 -> "Normal"
                     else -> "Hard"
                 }
-                out.add(colBtn(B_MUSIC, "Music: ${onOff(musicOn)}", 0, top, bh, st, bw, w))
-                out.add(colBtn(B_SFX, "Sound effects: ${onOff(sfxOn)}", 1, top, bh, st, bw, w))
-                out.add(colBtn(B_LIVES, "Lives: $lifeSetting ($lifeName)", 2, top, bh, st, bw, w))
                 val sizeName = when (ctlSize) {
                     0 -> "Small"
                     1 -> "Medium"
                     2 -> "Large"
                     else -> "XL"
                 }
-                out.add(colBtn(B_CTL, "Button size: $sizeName", 3, top, bh, st, bw, w))
-                out.add(colBtn(B_HAND, "Layout: ${if (lefty) "Left-handed" else "Right-handed"}", 4, top, bh, st, bw, w))
-                out.add(colBtn(B_ALL, "All levels: ${if (unlockAll) "Unlocked" else "Locked"}", 5, top, bh, st, bw, w))
-                out.add(colBtn(B_BACK, "Back", 6, top, bh, st, bw, w))
+                val graphics = when (performance.mode) {
+                    1 -> "Smooth (60 FPS)"
+                    2 -> "Low (30 FPS)"
+                    else -> "Auto"
+                }
+                val options = frame.options
+                out.add(menuBtn(B_MUSIC, "Music: ${onOff(musicOn)}", options[0]))
+                out.add(menuBtn(B_SFX, "Sound effects: ${onOff(sfxOn)}", options[1]))
+                out.add(menuBtn(B_LIVES, "Lives: $lifeSetting ($lifeName)", options[2]))
+                out.add(menuBtn(B_CTL, "Button size: $sizeName", options[3]))
+                out.add(menuBtn(B_HAND, "Layout: ${if (lefty) "Left-handed" else "Right-handed"}", options[4]))
+                out.add(menuBtn(B_ALL, "All levels: ${if (unlockAll) "Unlocked" else "Locked"}", options[5]))
+                out.add(menuBtn(B_GRAPHICS, "Graphics: $graphics", options[6]))
+                out.add(menuBtn(B_BACK, "Back", options[7]))
             }
             Screen.LEVELS -> {
-                val n = LEVELS.size
-                val cols = if (w > h) 10 else 6
-                val rowsCount = (n + cols - 1) / cols
-                val cell = min(w * 0.9f / cols, h * 0.64f / rowsCount)
-                val gap = cell * 0.12f
-                val left0 = (w - cols * cell) / 2f
-                val top0 = h * 0.17f
-                for (i in 0 until n) {
-                    val rr = i / cols
-                    val cc = i % cols
-                    val l = left0 + cc * cell + gap / 2f
-                    val t = top0 + rr * cell + gap / 2f
-                    out.add(Btn(B_LEVEL_BASE + i, "${i + 1}", RectF(l, t, l + cell - gap, t + cell - gap), isUnlocked(i)))
+                for (i in LEVELS.indices) {
+                    out.add(menuBtn(B_LEVEL_BASE + i, "${i + 1}", frame.levelCards[i], isUnlocked(i)))
                 }
-                val bw = min(w * 0.4f, h * 0.9f)
-                out.add(colBtn(B_BACK, "Back", 0, h * 0.84f, h * 0.11f, 0f, bw, w))
+                out.add(menuBtn(B_BACK, "Back", frame.levelBack))
             }
             else -> {}
         }
@@ -635,6 +737,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             B_ALL -> {
                 unlockAll = !unlockAll
+                savePrefs()
+            }
+            B_GRAPHICS -> {
+                performance.setMode((performance.mode + 1) % 3)
                 savePrefs()
             }
             B_BACK -> screen = Screen.MENU
@@ -823,6 +929,32 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         return result
     }
 
+    /**
+     * Return the direction of gravity along the current supporting ramp.
+     * Use the same collision surface as floorInBand: a neighboring flat tile
+     * wins a tie at the seam, so the ball rests normally on flat ground.
+     */
+    private fun downhillDirection(): Int {
+        if (!onGround) return 0
+        val feet = y + HB
+        val c0 = max(0, floor(x - HB + EPS).toInt())
+        val c1 = min(lw - 1, floor(x + HB - EPS).toInt())
+        val r0 = max(0, floor(feet).toInt() - 1)
+        val r1 = min(lh - 1, floor(feet).toInt() + 1)
+        var downhill = 0
+        for (row in r0..r1) {
+            for (col in c0..c1) {
+                val surface = floorSurface(row, col)
+                if (abs(surface - feet) > EPS * 3f) continue
+                val ch = tileAt(col, row)
+                if (ch == '#' || ch == '=') return 0
+                if (ch == '/') downhill = -1
+                if (ch == '\\') downhill = 1
+            }
+        }
+        return downhill
+    }
+
     private fun update(dt: Float) {
         time += dt
         val tap = tapPending
@@ -852,8 +984,16 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (introTime > 0f) introTime -= dt
 
         val dir = (if (right) 1 else 0) - (if (left) 1 else 0)
-        val accel = if (dir == 0) 45f else 70f
-        vx = approach(vx, dir * MAX_VX, accel * dt)
+        val slope = downhillDirection()
+        if (dir == 0 && slope != 0) {
+            // No input is required to roll: gravity accelerates toward the low end.
+            // The cap preserves the existing safe maximum collision speed.
+            vx = (vx + slope * SLOPE_ACCEL * dt).coerceIn(-MAX_VX, MAX_VX)
+        } else {
+            val accel = if (dir == 0) 45f else 70f + slope * dir * SLOPE_ACCEL
+            val target = (dir * MAX_VX + slope * UPHILL_SPEED_PENALTY).coerceIn(-MAX_VX, MAX_VX)
+            vx = approach(vx, target, accel * dt)
+        }
 
         if (jumpPressed) {
             jumpPressed = false
@@ -973,7 +1113,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 when (grid[r][c]) {
                     '^' -> if (hit(c + 0.25f, r + 0.55f, c + 0.75f, r + 1f)) { die(); return }
                     'v' -> if (hit(c + 0.25f, r.toFloat(), c + 0.75f, r + 0.45f)) { die(); return }
-                    '~', 'x' -> if (y + HB > r + 0.35f) { die(); return }
+                    '~', '!', 'x' -> if (y + HB > r + 0.35f) { die(); return }
+                    'a' -> {
+                        // Teeth are cosmetic; the forgiving circular hit area is fixed.
+                        val dx = x - (c + 0.5f)
+                        val dy = y - (r + 0.55f)
+                        val radius = HB + SAW_HIT_RADIUS
+                        if (dx * dx + dy * dy < radius * radius) { die(); return }
+                    }
                     'o' -> { grid[r][c] = ' '; score += 10; audio.sfx("ring") }
                     'C' -> {
                         grid[r][c] = 'c'
@@ -1009,6 +1156,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawSky(c: Canvas, w: Float, h: Float, theme: Theme, cam: Float) {
+        if (lowGraphics) {
+            drawLowSky(c, w, h, theme, cam)
+            return
+        }
         c.drawRect(0f, 0f, w, h, skyPaint)
 
         // sun / moon glow
@@ -1068,6 +1219,46 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
         // distant skyline / hills
         drawBackdrop(c, w, h, theme, cam)
+    }
+
+    /** Cheap, opaque backdrop with a single scenery layer and no animated effects. */
+    private fun drawLowSky(c: Canvas, w: Float, h: Float, theme: Theme, cam: Float) {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = theme.skyBot
+        c.drawRect(0f, 0f, w, h, paint)
+        paint.color = if (theme.deco == 3) Color.rgb(245, 246, 225) else Color.rgb(255, 225, 130)
+        c.drawCircle(w * 0.8f, h * 0.2f, h * 0.075f, paint)
+        val groundY = h * 0.88f
+        val spacing = h * 0.28f
+        val off = cam * 0.12f
+        val first = floor(off / spacing).toInt() - 1
+        val last = floor((off + w) / spacing).toInt() + 1
+        paint.color = theme.far
+        if (theme.deco == 1 || theme.deco == 3) {
+            for (k in first..last) {
+                val bx = k * spacing - off
+                val bh = h * (0.12f + (hash01(k + 3) % 5) * 0.035f)
+                c.drawRect(bx, groundY - bh, bx + spacing * 0.85f, groundY, paint)
+            }
+        } else if (theme.deco == 5) {
+            paint.color = theme.mid
+            c.drawRect(0f, groundY - h * 0.12f, w, groundY, paint)
+        } else {
+            path.reset()
+            path.moveTo(-spacing, groundY)
+            for (k in first..last) {
+                val bx = k * spacing - off
+                val peak = groundY - h * (0.12f + (hash01(k + 11) % 4) * 0.045f)
+                path.lineTo(bx, groundY - h * 0.04f)
+                path.lineTo(bx + spacing * 0.5f, peak)
+            }
+            path.lineTo(w + spacing, groundY)
+            path.close()
+            c.drawPath(path, paint)
+        }
+        paint.color = theme.near
+        c.drawRect(0f, groundY, w, h, paint)
     }
 
     private fun drawBackdrop(c: Canvas, w: Float, h: Float, theme: Theme, cam: Float) {
@@ -1349,64 +1540,27 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
     }
     private fun renderMenus(c: Canvas, w: Float, h: Float) {
-        val theme = themes[0]
-        // ensure menu sky
-        if (skyPaint.shader == null) updateSkyShader(w.toInt(), h.toInt())
-        drawSky(c, w, h, theme, time * 20f)
-
-        if (screen == Screen.MENU) {
-            // bouncing balls
-            val br = h * 0.07f
-            drawBallAt(c, w * 0.17f, h * 0.88f - br - abs(sin(time * 3.2f)) * h * 0.3f, br, time * 3f, h * 0.88f)
-            drawBallAt(c, w * 0.83f, h * 0.88f - br - abs(sin(time * 3.2f + 1.5f)) * h * 0.3f, br, -time * 3f, h * 0.88f)
-            // title plate
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = h * 0.15f
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = h * 0.018f
-            paint.color = Color.rgb(40, 10, 10)
-            c.drawText("BOUNCE BALL", w / 2f, h * 0.24f, paint)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(235, 45, 45)
-            c.drawText("BOUNCE BALL", w / 2f, h * 0.24f, paint)
-            // highlight
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb(90, 255, 255, 255)
-            paint.textSize = h * 0.15f
-            c.drawText("BOUNCE BALL", w / 2f, h * 0.235f, paint)
-
-            paint.style = Paint.Style.FILL
-            paint.textSize = h * 0.045f
-            paint.color = Color.rgb(20, 40, 70)
-            c.drawText("Best score: $best    Levels unlocked: ${if (unlockAll) LEVELS.size else unlocked}/${LEVELS.size}", w / 2f, h * 0.31f, paint)
-        } else {
-            // title panel
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb(70, 255, 255, 255)
-            val pw = w * 0.45f
-            val ph = h * 0.12f
-            rect.set((w - pw) / 2f, h * 0.04f, (w + pw) / 2f, h * 0.04f + ph)
-            c.drawRoundRect(rect, ph * 0.3f, ph * 0.3f, paint)
-            paint.textAlign = Paint.Align.CENTER
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(20, 35, 70)
-            paint.textSize = h * 0.085f
-            val title = if (screen == Screen.LEVELS) "Select Level" else "Settings"
-            c.drawText(title, w / 2f, h * (if (screen == Screen.LEVELS) 0.14f else 0.13f), paint)
+        val frame = menuFrame(w, h)
+        val visibleUnlocked = if (unlockAll) LEVELS.size else unlocked
+        when (screen) {
+            Screen.MENU -> menuArt.drawHome(c, frame, best, visibleUnlocked, LEVELS.size, time, lowGraphics)
+            Screen.LEVELS -> menuArt.drawSection(c, frame, "Select level", visibleUnlocked, LEVELS.size)
+            Screen.SETTINGS -> menuArt.drawSection(c, frame, "Settings")
+            else -> return
         }
-        for (b in currentButtons()) drawUiBtn(c, b)
-
-        if (screen == Screen.MENU) {
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb(180, 25, 35, 60)
-            paint.textAlign = Paint.Align.RIGHT
-            paint.textSize = h * 0.032f
-            val m = max(h * 0.02f, 10f)
-            c.drawText("Made by Mire", w - insetR - m, h - insetB - m, paint)
-            paint.textAlign = Paint.Align.LEFT
-            c.drawText("Version $VERSION", insetL + m, h - insetB - m, paint)
+        for (b in currentButtons()) {
+            val kind = when {
+                b.id >= B_LEVEL_BASE -> MenuButtonKind.LEVEL
+                b.id == B_PLAY -> MenuButtonKind.PLAY
+                b.id == B_LEVELS -> MenuButtonKind.LEVELS
+                b.id == B_SETTINGS -> MenuButtonKind.SETTINGS
+                b.id == B_QUIT -> MenuButtonKind.QUIT
+                b.id == B_BACK -> MenuButtonKind.BACK
+                else -> MenuButtonKind.OPTION
+            }
+            val accent = if (b.id >= B_LEVEL_BASE) themeForLevel(b.id - B_LEVEL_BASE).skyTop else Color.TRANSPARENT
+            menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, accent)
         }
-        paint.textAlign = Paint.Align.LEFT
     }
 
     private fun drawUiBtn(c: Canvas, b: Btn) {
@@ -1468,22 +1622,36 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val c0 = max(0, floor(camX / ts).toInt())
         val c1 = min(lw - 1, floor((camX + w) / ts).toInt())
 
-        // decorative background props behind tiles
-        drawBgProps(c, w, h, ts, camX, theme)
-
+        // Only visible objects are submitted. Low mode combines adjacent blocks
+        // into one ground strip; smooth mode uses four reusable block sprites.
+        if (!lowGraphics) {
+            drawBgProps(c, w, h, ts, camX, theme)
+            ensureBlockSprites(ts, theme)
+        }
         for (r in 0 until lh) {
-            for (col in c0..c1) {
+            var col = c0
+            while (col <= c1) {
                 val ch = grid[r][col]
-                if (ch == ' ' || ch == 'S') continue
-                drawTile(c, ch, col, r, col * ts - camX, r * ts, ts, theme)
+                if (lowGraphics && ch == '#') {
+                    val exposed = blockTopExposed(col, r)
+                    val start = col
+                    do {
+                        col++
+                    } while (col <= c1 && grid[r][col] == '#' && blockTopExposed(col, r) == exposed)
+                    drawGroundStrip(c, start * ts - camX, r * ts, col * ts - camX, ts, theme, exposed)
+                    continue
+                }
+                if (ch != ' ' && ch != 'S') {
+                    drawTile(c, ch, col, r, col * ts - camX, r * ts, ts, theme)
+                }
+                col++
             }
         }
 
-        // goal sparkle
-        drawGoalGlow(c, ts, camX)
+        if (!lowGraphics) drawGoalGlow(c, ts, camX)
 
         if (state != State.DEAD && state != State.GAME_OVER) {
-            val shadowY = findShadowSurfaceY(x, y, ts)
+            val shadowY = if (lowGraphics) null else findShadowSurfaceY(x, y, ts)
             drawBallAt(c, x * ts - camX, y * ts, HB * ts, angle, shadowY, shadowY != null)
         }
 
@@ -1495,11 +1663,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun drawBgProps(c: Canvas, w: Float, h: Float, ts: Float, camX: Float, theme: Theme) {
         // subtle distant props anchored to world for depth
         paint.style = Paint.Style.FILL
-        val worldW = lw * ts
-        // small bushes/props every few tiles near ground line
-        val groundRow = lh - 2
-        var i = 2
-        while (i < lw - 2) {
+        // Cull the decorative world columns before looping, not after.
+        val minWorldCol = max(2, floor((camX * 0.5f - w * 0.1f - 100f) / ts).toInt())
+        val maxWorldCol = min(lw - 3, floor((camX * 0.5f - w * 0.1f + w + 100f) / ts).toInt())
+        var i = 2 + ((minWorldCol - 2) / 7) * 7
+        while (i <= maxWorldCol) {
             val wx = i * ts - camX * 0.5f + w * 0.1f
             if (wx > -100f && wx < w + 100f) {
                 when (theme.deco) {
@@ -1549,6 +1717,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             '^' -> drawSpikeUp(c, l, t, ts)
             'v' -> drawSpikeDown(c, l, t, ts)
             '~' -> drawWater(c, col, r, l, t, ts)
+            '!' -> drawLava(c, col, r, l, t, ts)
+            'a' -> drawSaw(c, col, l, t, ts)
             'x' -> drawPit(c, col, r, l, t, ts)
             'o' -> drawRing(c, col, l, t, ts)
             'b' -> drawSpring(c, l, t, ts)
@@ -1558,7 +1728,53 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawBlock(c: Canvas, col: Int, r: Int, l: Float, t: Float, ts: Float, theme: Theme) {
-        val topExposed = r == 0 || !isTerrainTile(grid[r - 1][col])
+        val topExposed = blockTopExposed(col, r)
+        val alternate = (r + col) % 2 == 0
+        val index = (if (topExposed) 2 else 0) + (if (alternate) 1 else 0)
+        val sprite = blockSprites[index]
+        if (sprite != null) {
+            blockDst.set(l, t, l + ts + 0.5f, t + ts + 0.5f)
+            c.drawBitmap(sprite, null, blockDst, blockPaint)
+        } else {
+            drawBlockArt(c, l, t, ts, theme, topExposed, alternate)
+        }
+    }
+
+    private fun blockTopExposed(col: Int, row: Int): Boolean =
+        row == 0 || !isTerrainTile(grid[row - 1][col])
+
+    private fun ensureBlockSprites(ts: Float, theme: Theme) {
+        val size = ts.toInt().coerceIn(16, 128)
+        if (size == blockSpriteSize && theme == blockSpriteTheme) return
+        blockSpriteSize = size
+        blockSpriteTheme = theme
+        // Release references rather than recycling bitmaps still in a GPU display list.
+        blockSprites.fill(null)
+        try {
+            for (i in blockSprites.indices) {
+                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                bitmap.density = Bitmap.DENSITY_NONE
+                paint.shader = null
+                drawBlockArt(Canvas(bitmap), 0f, 0f, size.toFloat(), theme, i >= 2, i % 2 == 1)
+                blockSprites[i] = bitmap
+            }
+        } catch (_: OutOfMemoryError) {
+            // Tiny cache is optional; direct drawing remains available.
+            blockSprites.fill(null)
+        }
+    }
+
+    private fun drawGroundStrip(c: Canvas, l: Float, t: Float, right: Float, ts: Float, theme: Theme, exposed: Boolean) {
+        paint.style = Paint.Style.FILL
+        paint.color = theme.ground
+        c.drawRect(l, t, right + 1f, t + ts + 1f, paint)
+        if (exposed) {
+            paint.color = theme.groundTop
+            c.drawRect(l, t, right + 1f, t + ts * 0.20f, paint)
+        }
+    }
+
+    private fun drawBlockArt(c: Canvas, l: Float, t: Float, ts: Float, theme: Theme, topExposed: Boolean, alternate: Boolean) {
         // body
         paint.style = Paint.Style.FILL
         paint.color = theme.ground
@@ -1572,9 +1788,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.color = Color.argb(70, 0, 0, 0)
         c.drawRect(l, t, l + ts, t + ts, paint)
         c.drawLine(l, t + ts * 0.5f, l + ts, t + ts * 0.5f, paint)
-        val mid = if ((r + col) % 2 == 0) ts * 0.5f else ts * 0.25f
+        val mid = if (alternate) ts * 0.5f else ts * 0.25f
         c.drawLine(l + mid, t, l + mid, t + ts * 0.5f, paint)
-        val mid2 = if ((r + col) % 2 == 0) ts * 0.25f else ts * 0.5f
+        val mid2 = if (alternate) ts * 0.25f else ts * 0.5f
         c.drawLine(l + mid2, t + ts * 0.5f, l + mid2, t + ts, paint)
 
         if (topExposed) {
@@ -1692,15 +1908,51 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         c.drawRect(l, t + (if (surface) ts * 0.18f else 0f), l + ts + 1f, t + ts + 1f, paint)
         if (!surface) return
         // surface wave
-        val wob = sin(time * 3f + col * 0.8f) * ts * 0.06f
+        val wob = if (lowGraphics) 0f else sin(time * 3f + col * 0.8f) * ts * 0.06f
         paint.color = Color.argb(210, 90, 190, 245)
         c.drawRect(l, t + ts * 0.18f + wob, l + ts + 1f, t + ts * 0.36f + wob, paint)
         paint.color = Color.argb(120, 200, 240, 255)
         c.drawRect(l + ts * 0.1f, t + ts * 0.24f + wob, l + ts * 0.45f, t + ts * 0.3f + wob, paint)
+        if (lowGraphics) return
         // bubbles
         paint.color = Color.argb(80, 220, 245, 255)
         val by = t + ts * (0.6f - ((time * 0.4f + col * 0.2f) % 0.4f))
         c.drawCircle(l + ts * 0.6f, by, ts * 0.05f, paint)
+    }
+
+    private fun drawLava(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float) {
+        val surface = tileAt(col, row - 1) != '!'
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(184, 48, 20)
+        c.drawRect(l, t + (if (surface) ts * 0.18f else 0f), l + ts + 1f, t + ts + 1f, paint)
+        if (surface) {
+            paint.color = Color.rgb(255, 148, 34)
+            c.drawRect(l, t + ts * 0.18f, l + ts + 1f, t + ts * 0.36f, paint)
+            paint.color = Color.rgb(255, 218, 91)
+            val shimmer = if (lowGraphics) 0f else sin(time * 4f + col) * ts * 0.04f
+            c.drawRect(l + ts * 0.08f, t + ts * 0.23f + shimmer, l + ts * 0.63f, t + ts * 0.30f + shimmer, paint)
+        }
+    }
+
+    /** Stationary hazard with rotating teeth, not a physically moving enemy. */
+    private fun drawSaw(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
+        val cx = l + ts * 0.5f
+        val cy = t + ts * 0.55f
+        val radius = ts * 0.37f
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(70, 72, 81)
+        c.drawRect(cx - ts * 0.12f, cy, cx + ts * 0.12f, t + ts, paint)
+        c.save()
+        c.translate(cx, cy)
+        if (!lowGraphics) c.rotate(time * 180f + col * 29f)
+        c.scale(radius, radius)
+        paint.color = Color.rgb(218, 222, 230)
+        c.drawPath(sawPath, paint)
+        c.restore()
+        paint.color = Color.rgb(85, 89, 101)
+        c.drawCircle(cx, cy, radius * 0.60f, paint)
+        paint.color = Color.rgb(236, 102, 55)
+        c.drawCircle(cx, cy, radius * 0.25f, paint)
     }
 
     private fun drawPit(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float) {
@@ -1720,7 +1972,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawRing(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
-        val pulse = 1f + 0.12f * sin(time * 5f + col)
+        val pulse = if (lowGraphics) 1f else 1f + 0.12f * sin(time * 5f + col)
         val cx = l + ts / 2f
         val cy = t + ts / 2f
         val r = ts * 0.24f * pulse
@@ -1831,7 +2083,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 '#' -> return row * ts
                 '=' -> if (row >= ballY + HB - EPS) return row * ts
                 '/', '\\' -> return slopeSurface(row, col, tile, worldX) * ts
-                '~' -> return row * ts + ts * 0.18f // water surface
+                '~', '!' -> return row * ts + ts * 0.18f // water surface
                 'x' -> return null // no cast shadow over an open pit
             }
             row++
@@ -1844,7 +2096,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         shadowY: Float? = null, drawShadow: Boolean = true
     ) {
         // The shadow stays on the terrain below the ball and softens as the ball rises.
-        if (drawShadow) {
+        if (drawShadow && !lowGraphics) {
             val surfaceY = shadowY ?: (by + br)
             val height = max(0f, surfaceY - (by + br))
             val air = (height / (br * 7f)).coerceIn(0f, 1f)
@@ -1857,15 +2109,18 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
 
         // body
+        paint.style = Paint.Style.FILL
         paint.color = Color.rgb(225, 40, 40)
         c.drawCircle(bx, by, br, paint)
         // shading (cached shader positioned via canvas translate)
-        paint.shader = ballShader(br)
-        c.save()
-        c.translate(bx, by)
-        c.drawCircle(0f, 0f, br, paint)
-        c.restore()
-        paint.shader = null
+        if (!lowGraphics) {
+            paint.shader = ballShader(br)
+            c.save()
+            c.translate(bx, by)
+            c.drawCircle(0f, 0f, br, paint)
+            c.restore()
+            paint.shader = null
+        }
 
         c.save()
         c.rotate(Math.toDegrees(ang.toDouble()).toFloat(), bx, by)
@@ -1920,18 +2175,24 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             paint.style = Paint.Style.FILL
             paint.color = Color.rgb(235, 60, 70)
             c.drawCircle(lx, ly, lr, paint)
-            paint.shader = lifeShader(lr)
-            c.save()
-            c.translate(lx, ly)
-            c.drawCircle(0f, 0f, lr, paint)
-            c.restore()
-            paint.shader = null
+            if (!lowGraphics) {
+                paint.shader = lifeShader(lr)
+                c.save()
+                c.translate(lx, ly)
+                c.drawCircle(0f, 0f, lr, paint)
+                c.restore()
+                paint.shader = null
+            }
             paint.color = Color.argb(170, 255, 255, 255)
             c.drawCircle(lx - lr * 0.3f, ly - lr * 0.35f, lr * 0.32f, paint)
         }
 
         // score pill (left of pause)
-        val scoreText = "$score"
+        if (cachedScore != score) {
+            cachedScore = score
+            cachedScoreText = score.toString()
+        }
+        val scoreText = cachedScoreText
         paint.style = Paint.Style.FILL
         paint.textSize = ts * 0.36f
         paint.textAlign = Paint.Align.LEFT
@@ -1949,7 +2210,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         c.drawText(scoreText, scoreRect.left + ts * 0.28f + scoreLabelW, textY, paint)
 
         // level pill (center, clamped to available space)
-        val levelText = "LEVEL ${levelIndex + 1}/${LEVELS.size}"
+        val levelText = levelLabels[levelIndex]
         paint.textSize = ts * 0.34f
         val lw = paint.measureText(levelText) + ts * 0.7f
         val maxCenterW = max(ts * 1.8f, scoreRect.left - livesRect.right - m * 1.2f)
@@ -2030,7 +2291,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
         // body (glass/dark modern) - gradients cached by layoutControls()
         val shade = ctlShades[kind + if (pressed) 3 else 0]
-        if (shade != null) paint.shader = shade
+        if (!lowGraphics && shade != null) paint.shader = shade
         else paint.color = if (pressed) Color.argb(175, 70, 150, 255) else Color.argb(125, 28, 42, 68)
         if (kind == 2) c.drawCircle(cx, cy, r, paint) else c.drawRoundRect(b, rad, rad, paint)
         paint.shader = null
