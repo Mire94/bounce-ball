@@ -4,7 +4,7 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 
 ## Features
 
-- 30 levels with different obstacles and environments.
+- 30 levels with different obstacles and cinematic mountain, forest, city, rooftop, village and island backgrounds.
 - Gravity-driven rolling on slopes with gradual acceleration and momentum.
 - Floor and ceiling spikes, saws, water, lava and pits.
 - Springs and floating platforms.

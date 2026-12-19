@@ -12,7 +12,7 @@ SOURCE = ROOT / "app/src/main/java/com/mire/bounce/Levels.kt"
 def read_levels():
     source = SOURCE.read_text(encoding="utf-8")
     levels = []
-    for name, body, theme in re.findall(r'LevelDef\("([^"]+)", arrayOf\((.*?)\), (\d+)\)', source, flags=re.S):
+    for name, body, theme in re.findall(r'LevelDef\("([^"]+)", arrayOf\((.*?)\), (\d+)(?:, Backdrop\.[A-Z_]+)?\)', source, flags=re.S):
         rows = [json.loads(line) for line in re.findall(r'"(?:[^"\\]|\\.)*"', body)]
         levels.append((name, rows, int(theme)))
     return levels

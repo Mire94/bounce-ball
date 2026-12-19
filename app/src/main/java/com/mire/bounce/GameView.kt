@@ -72,7 +72,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private data class Theme(
         val skyTop: Int, val skyBot: Int,
-        val cloud: Int, val cloudAlpha: Int,
         val far: Int, val mid: Int, val near: Int,
         val groundTop: Int, val ground: Int, val groundDark: Int,
         val deco: Int // 0=hills,1=city,2=mountains,3=night city,4=canyon mesas,5=beach
@@ -81,64 +80,37 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val themes = arrayOf(
         Theme( // 0 meadow day
             Color.rgb(92, 186, 255), Color.rgb(214, 241, 255),
-            Color.WHITE, 230,
             Color.rgb(120, 190, 235), Color.rgb(86, 165, 120), Color.rgb(58, 140, 92),
             Color.rgb(108, 196, 72), Color.rgb(174, 112, 66), Color.rgb(120, 72, 40), 0
         ),
         Theme( // 1 city day
             Color.rgb(78, 165, 245), Color.rgb(205, 232, 255),
-            Color.WHITE, 225,
             Color.rgb(150, 185, 215), Color.rgb(120, 150, 185), Color.rgb(95, 125, 160),
             Color.rgb(100, 185, 75), Color.rgb(165, 105, 65), Color.rgb(112, 68, 40), 1
         ),
         Theme( // 2 sunset
             Color.rgb(255, 140, 95), Color.rgb(255, 220, 170),
-            Color.rgb(255, 235, 210), 200,
             Color.rgb(210, 130, 120), Color.rgb(170, 95, 110), Color.rgb(120, 70, 95),
             Color.rgb(120, 175, 80), Color.rgb(160, 95, 65), Color.rgb(105, 60, 42), 2
         ),
         Theme( // 3 night
             Color.rgb(18, 28, 72), Color.rgb(55, 55, 120),
-            Color.rgb(210, 220, 255), 90,
             Color.rgb(35, 45, 90), Color.rgb(28, 38, 78), Color.rgb(20, 28, 62),
             Color.rgb(70, 150, 75), Color.rgb(110, 78, 58), Color.rgb(75, 50, 38), 3
         ),
         Theme( // 4 canyon
             Color.rgb(120, 195, 245), Color.rgb(235, 225, 200),
-            Color.rgb(255, 250, 240), 210,
             Color.rgb(210, 170, 130), Color.rgb(195, 130, 90), Color.rgb(165, 95, 65),
             Color.rgb(125, 180, 75), Color.rgb(170, 105, 65), Color.rgb(120, 70, 42), 4
         ),
         Theme( // 5 beach
             Color.rgb(80, 190, 245), Color.rgb(210, 245, 255),
-            Color.WHITE, 235,
             Color.rgb(120, 200, 230), Color.rgb(70, 170, 200), Color.rgb(235, 210, 150),
             Color.rgb(110, 195, 85), Color.rgb(190, 150, 95), Color.rgb(140, 105, 65), 5
         )
     )
 
     private fun themeForLevel(i: Int): Theme = themes[LEVELS[i].theme.coerceIn(0, themes.size - 1)]
-
-    /** Glow shader is built once per screen size/theme and positioned with a canvas translate. */
-    private fun skyGlow(w: Float, h: Float, deco: Int): RadialGradient {
-        val wi = w.toInt()
-        val hi = h.toInt()
-        if (glowShader == null || glowW != wi || glowH != hi || glowDeco != deco) {
-            glowW = wi
-            glowH = hi
-            glowDeco = deco
-            val glow = when (deco) {
-                2 -> Color.argb(120, 255, 190, 120)
-                3 -> Color.argb(120, 220, 230, 255)
-                else -> Color.argb(100, 255, 245, 180)
-            }
-            val r = h * if (deco == 3) 0.198f else 0.204f
-            glowShader = RadialGradient(0f, 0f, r,
-                intArrayOf(glow, Color.argb(0, 255, 255, 255)),
-                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-        }
-        return glowShader!!
-    }
 
     private fun ballShader(r: Float): RadialGradient {
         if (ballShade == null || abs(ballShadeR - r) > 0.5f) {
@@ -171,11 +143,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         return v and 0x7fffffff
     }
 
-    private fun pmod(v: Float, m: Float): Float {
-        val r = v % m
-        return if (r < 0f) r + m else r
-    }
-
     private fun rebuildControlShades() {
         val buttons = arrayOf(leftBtn, rightBtn, jumpBtn)
         for (k in buttons.indices) {
@@ -204,7 +171,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private val menuArt = MenuArt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val skyPaint = Paint()
+    private val scenery = LevelScenery(context.resources)
     private val path = Path()
     // Normalized saw outline: allocate and calculate the teeth once.
     private val sawPath = Path().apply {
@@ -231,18 +198,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val levelLabels = Array(LEVELS.size) { "LEVEL ${it + 1}/${LEVELS.size}" }
 
     // cached drawing resources - created once, reused every frame (avoids GC stutter)
-    private var glowW = -1
-    private var glowH = -1
-    private var glowDeco = -1
-    private var glowShader: RadialGradient? = null
     private var ballShadeR = -1f
     private var ballShade: RadialGradient? = null
     private var lifeShadeR = -1f
     private var lifeShade: RadialGradient? = null
-    private val starPositions = floatArrayOf(
-        0.08f, 0.12f, 0.16f, 0.08f, 0.28f, 0.16f, 0.42f, 0.1f, 0.55f, 0.07f,
-        0.63f, 0.15f, 0.9f, 0.11f, 0.12f, 0.28f, 0.36f, 0.22f, 0.72f, 0.2f
-    )
     @Volatile private var ctlShades = arrayOfNulls<LinearGradient>(6)
     @Volatile private var goalCol = -1
     @Volatile private var goalRow = -1
@@ -340,6 +299,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         running = false
         thread?.join()
         thread = null
+        scenery.clear()
         if (screen == Screen.GAME && state == State.PLAYING) paused = true
         left = false
         right = false
@@ -371,7 +331,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        updateSkyShader(w, h)
         updateInsets()
         val ts = h / 12f
         val m = max(ts * 0.18f, h * 0.02f)
@@ -404,14 +363,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         insetT = max(insetT, minPad)
         insetR = max(insetR, minPad)
         insetB = max(insetB, minPad)
-    }
-
-    private fun updateSkyShader(w: Int, h: Int) {
-        val t = if (screen == Screen.GAME) themeForLevel(levelIndex) else themes[0]
-        skyPaint.shader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            t.skyTop, t.skyBot, Shader.TileMode.CLAMP
-        )
     }
 
     private fun layoutControls() {
@@ -503,6 +454,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
             val playing = screen == Screen.GAME && !paused && state == State.PLAYING
             val frameNs = performance.frameIntervalNs(playing)
+            // Decode only at scene/quality transitions, before locking the surface.
+            if (screen == Screen.GAME) scenery.prepare(LEVELS[levelIndex].backdrop, lowGraphics)
             val canvas = lockRenderCanvas()
             if (canvas != null) {
                 try {
@@ -785,16 +738,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         jump = false
         loadLevel()
         audio.setTrack("game")
-        if (width > 0 && height > 0) updateSkyShader(width, height)
     }
 
     private fun goMenu() {
         best = max(best, score)
         savePrefs()
         screen = Screen.MENU
+        scenery.clear()
         paused = false
         audio.setTrack("menu")
-        if (width > 0 && height > 0) updateSkyShader(width, height)
     }
 
     private fun loadLevel() = loadLevelData(levelIndex)
@@ -833,7 +785,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         state = State.PLAYING
         stateTime = 0f
         introTime = 2.4f
-        if (width > 0 && height > 0) updateSkyShader(width, height)
     }
 
     private fun respawnAtCheckpoint() {
@@ -1186,72 +1137,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
     }
 
-    private fun drawSky(c: Canvas, w: Float, h: Float, theme: Theme, cam: Float) {
-        if (lowGraphics) {
-            drawLowSky(c, w, h, theme, cam)
-            return
-        }
-        c.drawRect(0f, 0f, w, h, skyPaint)
-
-        // sun / moon glow
-        if (theme.deco == 3) {
-            val mx = w * 0.78f
-            val my = h * 0.18f
-            val mr = h * 0.09f
-            paint.shader = skyGlow(w, h, 3)
-            paint.style = Paint.Style.FILL
-            c.save()
-            c.translate(mx, my)
-            c.drawCircle(0f, 0f, mr * 2.2f, paint)
-            c.restore()
-            paint.shader = null
-            paint.color = Color.rgb(245, 246, 225)
-            c.drawCircle(mx, my, mr, paint)
-            paint.color = theme.skyTop
-            c.drawCircle(mx + mr * 0.35f, my - mr * 0.15f, mr * 0.82f, paint)
-            // stars
-            paint.color = Color.argb(200, 255, 255, 255)
-            var i = 0
-            while (i < starPositions.size) {
-                c.drawCircle(w * starPositions[i], h * starPositions[i + 1], h * 0.006f, paint)
-                i += 2
-            }
-        } else {
-            val sx = w * 0.8f
-            val sy = h * 0.2f
-            val sr = h * 0.085f
-            paint.shader = skyGlow(w, h, theme.deco)
-            paint.style = Paint.Style.FILL
-            c.save()
-            c.translate(sx, sy)
-            c.drawCircle(0f, 0f, sr * 2.4f, paint)
-            c.restore()
-            paint.shader = null
-            paint.color = if (theme.deco == 2) Color.rgb(255, 210, 120) else Color.rgb(255, 235, 130)
-            c.drawCircle(sx, sy, sr, paint)
-        }
-
-        // clouds (parallax)
-        paint.style = Paint.Style.FILL
-        val cloudColor = theme.cloud
-        val baseA = theme.cloudAlpha
-        for (i in 0 until 6) {
-            val speed = 10f + i * 6f
-            val cx = pmod(i * 0.27f * w - cam * (0.05f + i * 0.01f) + time * speed, w + 500f) - 250f
-            val cy = h * (0.08f + (i % 3) * 0.09f)
-            val r = h * (0.04f + (i % 2) * 0.012f)
-            val a = (baseA - (i % 3) * 18).coerceIn(40, 255)
-            paint.color = Color.argb(a, Color.red(cloudColor), Color.green(cloudColor), Color.blue(cloudColor))
-            c.drawCircle(cx, cy, r, paint)
-            c.drawCircle(cx + r * 1.1f, cy + r * 0.15f, r * 1.25f, paint)
-            c.drawCircle(cx + r * 2.3f, cy - r * 0.05f, r * 0.95f, paint)
-            c.drawCircle(cx + r * 3.1f, cy + r * 0.1f, r * 0.75f, paint)
-        }
-
-        // distant skyline / hills
-        drawBackdrop(c, w, h, theme, cam)
-    }
-
     /** Cheap, opaque backdrop with a single scenery layer and no animated effects. */
     private fun drawLowSky(c: Canvas, w: Float, h: Float, theme: Theme, cam: Float) {
         paint.shader = null
@@ -1292,284 +1177,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         c.drawRect(0f, groundY, w, h, paint)
     }
 
-    private fun drawBackdrop(c: Canvas, w: Float, h: Float, theme: Theme, cam: Float) {
-        val groundY = h * 0.88f
-        when (theme.deco) {
-            1, 3 -> drawCity(c, w, h, groundY, theme, cam)      // city / night city
-            4 -> drawCanyon(c, w, h, groundY, theme, cam)
-            5 -> drawBeach(c, w, h, groundY, theme, cam)
-            else -> drawHills(c, w, h, groundY, theme, cam)      // hills / mountains (sunset)
-        }
-    }
-
-    private fun drawHills(c: Canvas, w: Float, h: Float, groundY: Float, theme: Theme, cam: Float) {
-        // Far/mid hills are anchored to world columns: a hill keeps its shape while
-        // it scrolls, instead of being re-seeded from zero whenever the camera wraps.
-        paint.style = Paint.Style.FILL
-        paint.color = theme.far
-        path.reset()
-        path.moveTo(-50f, groundY)
-        val farStep = h * 0.36f
-        val farOff = cam * 0.08f
-        val farFirst = floor(farOff / farStep).toInt() - 1
-        val farLast = floor((farOff + w) / farStep).toInt() + 2
-        for (k in farFirst..farLast) {
-            val mid = k * farStep - farOff + farStep * 0.5f
-            val peak = groundY - h * (0.18f + (hash01(k + 11) % 3) * 0.07f)
-            path.quadTo(mid - h * 0.09f, peak, mid + h * 0.09f, groundY - h * 0.08f)
-        }
-        path.lineTo(w + 50f, groundY)
-        path.close()
-        c.drawPath(path, paint)
-
-        // mid hills
-        paint.color = theme.mid
-        path.reset()
-        path.moveTo(-50f, groundY)
-        val midStep = h * 0.44f
-        val midOff = cam * 0.16f
-        val midFirst = floor(midOff / midStep).toInt() - 1
-        val midLast = floor((midOff + w) / midStep).toInt() + 2
-        for (k in midFirst..midLast) {
-            val mx = k * midStep - midOff + midStep * 0.5f
-            val peak = groundY - h * (0.1f + (hash01(k + 29) % 2) * 0.06f)
-            path.quadTo(mx - h * 0.11f, peak, mx + h * 0.11f, groundY - h * 0.04f)
-        }
-        path.lineTo(w + 50f, groundY)
-        path.close()
-        c.drawPath(path, paint)
-
-        // near trees/bushes
-        val nearOff = cam * 0.28f
-        val spacing = h * 0.18f
-        val nearFirst = floor(nearOff / spacing).toInt() - 1
-        val nearLast = floor((nearOff + w) / spacing).toInt() + 2
-        for (k in nearFirst..nearLast) {
-            val x = k * spacing - nearOff
-            val bh = h * (0.05f + (hash01(k + 47) % 3) * 0.018f)
-            val bw = h * 0.06f
-            paint.color = theme.near
-            c.drawCircle(x, groundY - bh * 0.4f, bw, paint)
-            c.drawCircle(x + bw * 0.7f, groundY - bh * 0.2f, bw * 0.8f, paint)
-            c.drawCircle(x - bw * 0.7f, groundY - bh * 0.2f, bw * 0.8f, paint)
-            // trunk
-            paint.color = Color.rgb(110, 75, 45)
-            c.drawRect(x - bw * 0.12f, groundY - bh * 0.2f, x + bw * 0.12f, groundY, paint)
-        }
-
-        // ground strip
-        paint.style = Paint.Style.FILL
-        paint.color = theme.ground
-        c.drawRect(0f, groundY, w, h, paint)
-        paint.color = theme.groundTop
-        c.drawRect(0f, groundY, w, groundY + h * 0.025f, paint)
-    }
-
-    private fun drawCity(c: Canvas, w: Float, h: Float, groundY: Float, theme: Theme, cam: Float) {
-        paint.style = Paint.Style.FILL
-        // far buildings
-        drawBuildingRow(c, w, h, groundY, theme.far, cam * 0.1f, h * 0.22f, h * 0.14f, 0, theme.deco == 3)
-        // mid buildings
-        drawBuildingRow(c, w, h, groundY, theme.mid, cam * 0.2f, h * 0.28f, h * 0.11f, 1, theme.deco == 3)
-        // near buildings
-        drawBuildingRow(c, w, h, groundY, theme.near, cam * 0.32f, h * 0.2f, h * 0.09f, 2, theme.deco == 3)
-
-        // road/ground
-        paint.color = theme.ground
-        c.drawRect(0f, groundY, w, h, paint)
-        paint.color = Color.rgb(90, 90, 100)
-        c.drawRect(0f, groundY, w, groundY + h * 0.035f, paint)
-        // road dashes
-        paint.color = Color.rgb(240, 210, 80)
-        val dashStep = h * 0.18f
-        val dashOff = cam * 0.5f
-        val dashFirst = floor(dashOff / dashStep).toInt() - 1
-        val dashLast = floor((dashOff + w) / dashStep).toInt() + 2
-        for (k in dashFirst..dashLast) {
-            val dx = k * dashStep - dashOff
-            c.drawRect(dx, groundY + h * 0.06f, dx + h * 0.08f, groundY + h * 0.075f, paint)
-        }
-    }
-
-    private fun drawBuildingRow(c: Canvas, w: Float, h: Float, groundY: Float, color: Int,
-                                offset: Float, maxH: Float, baseW: Float, seed: Int, lit: Boolean) {
-        // Each building's size and window pattern come from its world column, so
-        // scrolling reveals new buildings instead of reshuffling the current row.
-        val spacing = baseW * 1.15f
-        val first = floor(offset / spacing).toInt() - 1
-        val last = floor((offset + w) / spacing).toInt() + 2
-        val salt = seed * 997
-        for (k in first..last) {
-            val x = k * spacing - offset
-            val h1 = hash01(k * 3 + salt)
-            val h2 = hash01(k * 3 + salt + 1)
-            val bh = maxH * (0.45f + (h1 % 60) / 100f)
-            val bw = baseW * (0.7f + (h2 % 50) / 100f)
-            paint.style = Paint.Style.FILL
-            paint.color = color
-            c.drawRect(x, groundY - bh, x + bw, groundY, paint)
-            // windows
-            if (lit) {
-                val win = Color.rgb(255, 235, 140)
-                val winOff = Color.rgb(60, 70, 110)
-                val cols = max(1, (bw / (h * 0.03f)).toInt())
-                val rows = max(1, (bh / (h * 0.04f)).toInt())
-                val ww = bw / (cols * 2f + 1f)
-                val wh = bh / (rows * 2.5f + 1f)
-                for (rr in 0 until rows) {
-                    for (cc in 0 until cols) {
-                        val on = ((h1 + rr * 13 + cc * 7) % 3) != 0
-                        paint.color = if (on) win else winOff
-                        val wx = x + ww + cc * ww * 2f
-                        val wy = groundY - bh + wh + rr * wh * 2.2f
-                        c.drawRect(wx, wy, wx + ww, wy + wh, paint)
-                    }
-                }
-            } else {
-                paint.color = Color.argb(60, 255, 255, 255)
-                val cols = max(1, (bw / (h * 0.03f)).toInt())
-                val rows = max(1, (bh / (h * 0.04f)).toInt())
-                val ww = bw / (cols * 2f + 1f)
-                val wh = bh / (rows * 2.5f + 1f)
-                for (rr in 0 until rows) {
-                    for (cc in 0 until cols) {
-                        val wx = x + ww + cc * ww * 2f
-                        val wy = groundY - bh + wh + rr * wh * 2.2f
-                        c.drawRect(wx, wy, wx + ww, wy + wh, paint)
-                    }
-                }
-            }
-            // roof detail for some
-            if (h2 % 3 == 0) {
-                paint.color = color
-                c.drawRect(x + bw * 0.35f, groundY - bh - h * 0.03f, x + bw * 0.65f, groundY - bh, paint)
-            }
-        }
-    }
-
-    private fun drawCanyon(c: Canvas, w: Float, h: Float, groundY: Float, theme: Theme, cam: Float) {
-        paint.style = Paint.Style.FILL
-        // far mesas
-        drawMesaRow(c, w, h, groundY, theme.far, cam * 0.08f, h * 0.25f, h * 0.28f, 0)
-        drawMesaRow(c, w, h, groundY, theme.mid, cam * 0.18f, h * 0.18f, h * 0.22f, 3)
-        // ground
-        paint.color = theme.ground
-        c.drawRect(0f, groundY, w, h, paint)
-        paint.color = theme.groundTop
-        c.drawRect(0f, groundY, w, groundY + h * 0.025f, paint)
-        // cacti
-        val nearOff = cam * 0.3f
-        val spacing = h * 0.25f
-        val first = floor(nearOff / spacing).toInt() - 1
-        val last = floor((nearOff + w) / spacing).toInt() + 2
-        for (k in first..last) {
-            val x = k * spacing - nearOff
-            drawCactus(c, x, groundY, h * (0.07f + (hash01(k + 71) % 2) * 0.02f), theme.near)
-        }
-    }
-
-    private fun drawMesaRow(c: Canvas, w: Float, h: Float, groundY: Float, color: Int, offset: Float, maxH: Float, baseW: Float, seed: Int) {
-        val spacing = baseW * 1.3f
-        val first = floor(offset / spacing).toInt() - 1
-        val last = floor((offset + w) / spacing).toInt() + 2
-        val salt = seed * 313
-        for (k in first..last) {
-            val x = k * spacing - offset
-            val h1 = hash01(k * 2 + salt)
-            val h2 = hash01(k * 2 + salt + 1)
-            val mh = maxH * (0.5f + (h1 % 50) / 100f)
-            val mw = baseW * (0.6f + (h2 % 50) / 100f)
-            val topW = mw * 0.55f
-            val cx = x + mw / 2f
-            path.reset()
-            path.moveTo(x, groundY)
-            path.lineTo(cx - topW / 2f, groundY - mh)
-            path.lineTo(cx + topW / 2f, groundY - mh)
-            path.lineTo(x + mw, groundY)
-            path.close()
-            paint.color = color
-            c.drawPath(path, paint)
-            // flat top highlight
-            paint.color = Color.argb(40, 255, 255, 255)
-            c.drawRect(cx - topW / 2f, groundY - mh, cx + topW / 2f, groundY - mh + h * 0.015f, paint)
-        }
-    }
-
-    private fun drawCactus(c: Canvas, x: Float, groundY: Float, size: Float, color: Int) {
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(60, 130, 70)
-        val sw = size * 0.22f
-        c.drawRoundRect(x - sw / 2f, groundY - size, x + sw / 2f, groundY, sw / 2f, sw / 2f, paint)
-        // arms
-        c.drawRoundRect(x - sw * 1.8f, groundY - size * 0.65f, x - sw / 2f, groundY - size * 0.5f, sw / 3f, sw / 3f, paint)
-        c.drawRoundRect(x - sw * 1.8f, groundY - size * 0.85f, x - sw * 1.3f, groundY - size * 0.5f, sw / 3f, sw / 3f, paint)
-        c.drawRoundRect(x + sw / 2f, groundY - size * 0.55f, x + sw * 1.8f, groundY - size * 0.4f, sw / 3f, sw / 3f, paint)
-        c.drawRoundRect(x + sw * 1.3f, groundY - size * 0.75f, x + sw * 1.8f, groundY - size * 0.4f, sw / 3f, sw / 3f, paint)
-    }
-
-    private fun drawBeach(c: Canvas, w: Float, h: Float, groundY: Float, theme: Theme, cam: Float) {
-        paint.style = Paint.Style.FILL
-        // distant water band
-        paint.color = theme.mid
-        c.drawRect(0f, groundY - h * 0.12f, w, groundY, paint)
-        // waves
-        paint.color = Color.argb(120, 255, 255, 255)
-        val waveStep = h * 0.3f
-        val waveOff = cam * 0.2f
-        val waveFirst = floor(waveOff / waveStep).toInt() - 1
-        val waveLast = floor((waveOff + w) / waveStep).toInt() + 2
-        for (k in waveFirst..waveLast) {
-            val wx = k * waveStep - waveOff
-            c.drawRect(wx, groundY - h * 0.06f, wx + h * 0.12f, groundY - h * 0.05f, paint)
-        }
-        // far hills/island
-        paint.color = theme.far
-        path.reset()
-        path.moveTo(w * 0.55f, groundY - h * 0.1f)
-        path.quadTo(w * 0.7f, groundY - h * 0.28f, w * 0.85f, groundY - h * 0.1f)
-        path.close()
-        c.drawPath(path, paint)
-
-        // sand ground
-        paint.color = theme.near
-        c.drawRect(0f, groundY, w, h, paint)
-        paint.color = theme.groundTop
-        c.drawRect(0f, groundY, w, groundY + h * 0.02f, paint)
-
-        // palms (anchored to world columns so they never re-seed while scrolling)
-        val nearOff = cam * 0.3f
-        val spacing = h * 0.35f
-        val first = floor(nearOff / spacing).toInt() - 1
-        val last = floor((nearOff + w) / spacing).toInt() + 2
-        for (k in first..last) {
-            val x = k * spacing - nearOff
-            drawPalm(c, x, groundY, h * (0.16f + (hash01(k + 89) % 2) * 0.03f))
-        }
-    }
-
-    private fun drawPalm(c: Canvas, x: Float, groundY: Float, size: Float) {
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = size * 0.08f
-        paint.color = Color.rgb(140, 100, 55)
-        path.reset()
-        path.moveTo(x, groundY)
-        path.quadTo(x + size * 0.08f, groundY - size * 0.5f, x - size * 0.05f, groundY - size)
-        c.drawPath(path, paint)
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(55, 150, 70)
-        val topX = x - size * 0.05f
-        val topY = groundY - size
-        for (k in 0 until 5) {
-            val ang = -2.2f + k * 1.1f
-            val lx = topX + kotlin.math.cos(ang) * size * 0.55f
-            val ly = topY + kotlin.math.sin(ang) * size * 0.28f + size * 0.1f
-            path.reset()
-            path.moveTo(topX, topY)
-            path.quadTo((topX + lx) / 2f, (topY + ly) / 2f - size * 0.08f, lx, ly)
-            path.quadTo((topX + lx) / 2f, (topY + ly) / 2f + size * 0.04f, topX, topY)
-            c.drawPath(path, paint)
-        }
-    }
     private fun renderMenus(c: Canvas, w: Float, h: Float) {
         val frame = menuFrame(w, h)
         val visibleUnlocked = if (unlockAll) LEVELS.size else unlocked
@@ -1646,9 +1253,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun renderGame(c: Canvas, w: Float, h: Float) {
         val ts = h / lh
         val theme = themeForLevel(levelIndex)
-        val camX = (x * ts - w / 2f).coerceIn(0f, max(0f, lw * ts - w))
+        val camMax = max(0f, lw * ts - w)
+        val camX = (x * ts - w / 2f).coerceIn(0f, camMax)
 
-        drawSky(c, w, h, theme, camX)
+        if (!scenery.draw(c, w, h, camX, camMax, lowGraphics)) {
+            drawLowSky(c, w, h, theme, camX)
+        }
 
         val c0 = max(0, floor(camX / ts).toInt())
         val c1 = min(lw - 1, floor((camX + w) / ts).toInt())
@@ -1656,7 +1266,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // Only visible objects are submitted. Low mode combines adjacent blocks
         // into one ground strip; smooth mode uses four reusable block sprites.
         if (!lowGraphics) {
-            drawBgProps(c, w, h, ts, camX, theme)
             ensureBlockSprites(ts, theme)
         }
         for (r in 0 until lh) {
@@ -1689,44 +1298,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         drawHud(c, w, h, ts, theme)
         drawControls(c)
         drawOverlay(c, w, h, ts)
-    }
-
-    private fun drawBgProps(c: Canvas, w: Float, h: Float, ts: Float, camX: Float, theme: Theme) {
-        // subtle distant props anchored to world for depth
-        paint.style = Paint.Style.FILL
-        // Cull the decorative world columns before looping, not after.
-        val minWorldCol = max(2, floor((camX * 0.5f - w * 0.1f - 100f) / ts).toInt())
-        val maxWorldCol = min(lw - 3, floor((camX * 0.5f - w * 0.1f + w + 100f) / ts).toInt())
-        var i = 2 + ((minWorldCol - 2) / 7) * 7
-        while (i <= maxWorldCol) {
-            val wx = i * ts - camX * 0.5f + w * 0.1f
-            if (wx > -100f && wx < w + 100f) {
-                when (theme.deco) {
-                    1, 3 -> {
-                        // small streetlight
-                        paint.color = Color.argb(60, 60, 70, 90)
-                        c.drawRect(wx - ts * 0.04f, h * 0.55f, wx + ts * 0.04f, h * 0.88f, paint)
-                        paint.color = if (theme.deco == 3) Color.argb(120, 255, 240, 160) else Color.argb(50, 255, 255, 200)
-                        c.drawCircle(wx, h * 0.54f, ts * 0.12f, paint)
-                    }
-                    4 -> {
-                        paint.color = Color.argb(70, 120, 85, 50)
-                        c.drawCircle(wx, h * 0.82f, ts * 0.25f, paint)
-                    }
-                    5 -> {
-                        // small buoy/post
-                        paint.color = Color.argb(70, 180, 120, 80)
-                        c.drawRect(wx - ts * 0.05f, h * 0.72f, wx + ts * 0.05f, h * 0.88f, paint)
-                    }
-                    else -> {
-                        paint.color = Color.argb(55, 40, 120, 50)
-                        c.drawCircle(wx, h * 0.84f, ts * 0.3f, paint)
-                        c.drawCircle(wx + ts * 0.2f, h * 0.86f, ts * 0.22f, paint)
-                    }
-                }
-            }
-            i += 7
-        }
     }
 
     private fun drawGoalGlow(c: Canvas, ts: Float, camX: Float) {
