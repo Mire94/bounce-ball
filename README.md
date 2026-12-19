@@ -5,9 +5,11 @@ The main menu shows **Version 1.2** in the bottom-left corner and **Made by Mire
 
 ## What's new in v1.2
 
-- **Progressive level challenge:** levels 3–30 ramp up in length and hazard density, with water traps,
-  lethal pits, grounded spike runs, spring sections, and staggered jump platforms. Later stages are longer
-  gauntlets with multiple hazards per section; all 30 layouts are unique.
+- **Modernized opening:** levels 1–3 now introduce the rolling-terrain style gradually, from gentle meadow
+  hills to a more demanding checkpointed climb.
+- **Rolling-hill levels:** levels 3–30 replace most floating platforms with continuous, stepped hills and
+  valleys. Hazard sections grow denser as you progress, combining water traps, lethal pits, and spike runs;
+  springs are much rarer. All 30 layouts are unique.
 - **Checkpoint placement:** each level from 3 onward has one safe checkpoint around 62% of the route,
   leaving a substantial final section instead of placing it beside the goal.
 - **Stable backgrounds:** skyline buildings, hills, canyon mesas and cacti, beach palms, waves and road
@@ -47,4 +49,4 @@ Android SDK + Gradle 8.7: `gradle assembleDebug`
 `app/src/main/java/com/mire/bounce/Levels.kt` holds the text grids:
 `#` solid, `^` spike, `~` water, `x` lethal pit, `o` ring, `b` spring, `C` checkpoint, `S` start, `G` goal.
 (`v` ceiling spike is still understood by the engine, but no current level uses it.)
-Each level has exactly one `G` at the far-right end on solid ground; keep spikes on row 9 above ground.
+Each level has exactly one `G` at the far-right end on solid ground. For hilly levels, place spikes and markers immediately above the local ground surface (with `#` directly below safe markers and spikes).

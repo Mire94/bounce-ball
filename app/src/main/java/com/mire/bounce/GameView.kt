@@ -1290,8 +1290,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (screen == Screen.MENU) {
             // bouncing balls
             val br = h * 0.07f
-            drawBallAt(c, w * 0.17f, h * 0.88f - br - abs(sin(time * 3.2f)) * h * 0.3f, br, time * 3f)
-            drawBallAt(c, w * 0.83f, h * 0.88f - br - abs(sin(time * 3.2f + 1.5f)) * h * 0.3f, br, -time * 3f)
+            drawBallAt(c, w * 0.17f, h * 0.88f - br - abs(sin(time * 3.2f)) * h * 0.3f, br, time * 3f, h * 0.88f)
+            drawBallAt(c, w * 0.83f, h * 0.88f - br - abs(sin(time * 3.2f + 1.5f)) * h * 0.3f, br, -time * 3f, h * 0.88f)
             // title plate
             paint.textAlign = Paint.Align.CENTER
             paint.textSize = h * 0.15f
@@ -1416,7 +1416,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         drawGoalGlow(c, ts, camX)
 
         if (state != State.DEAD && state != State.GAME_OVER) {
-            drawBallAt(c, x * ts - camX, y * ts, HB * ts, angle)
+            val shadowY = findShadowSurfaceY(x, y, ts)
+            drawBallAt(c, x * ts - camX, y * ts, HB * ts, angle, shadowY, shadowY != null)
         }
 
         drawHud(c, w, h, ts, theme)
@@ -1703,11 +1704,37 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.color = Color.rgb(120, 120, 130)
         c.drawRect(l + ts * 0.25f, t + ts * 0.9f, l + ts * 0.75f, t + ts + 1f, paint)
     }
-    private fun drawBallAt(c: Canvas, bx: Float, by: Float, br: Float, ang: Float) {
-        // shadow
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(50, 0, 0, 0)
-        c.drawOval(bx - br * 0.9f, by + br * 0.65f, bx + br * 0.9f, by + br * 1.05f, paint)
+    private fun findShadowSurfaceY(worldX: Float, ballY: Float, ts: Float): Float? {
+        val col = floor(worldX).toInt()
+        if (col !in 0 until lw) return null
+        var row = max(0, floor(ballY + HB).toInt())
+        while (row < lh) {
+            when (grid[row][col]) {
+                '#' -> return row * ts
+                '~' -> return row * ts + ts * 0.18f // water surface
+                'x' -> return null // no cast shadow over an open pit
+            }
+            row++
+        }
+        return null
+    }
+
+    private fun drawBallAt(
+        c: Canvas, bx: Float, by: Float, br: Float, ang: Float,
+        shadowY: Float? = null, drawShadow: Boolean = true
+    ) {
+        // The shadow stays on the terrain below the ball and softens as the ball rises.
+        if (drawShadow) {
+            val surfaceY = shadowY ?: (by + br)
+            val height = max(0f, surfaceY - (by + br))
+            val air = (height / (br * 7f)).coerceIn(0f, 1f)
+            val rx = br * (0.82f + air * 0.28f)
+            val ry = br * (0.16f + air * 0.08f)
+            val alpha = (72f - air * 48f).toInt()
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(alpha, 0, 0, 0)
+            c.drawOval(bx - rx, surfaceY - ry, bx + rx, surfaceY + ry, paint)
+        }
 
         // body
         paint.color = Color.rgb(225, 40, 40)
