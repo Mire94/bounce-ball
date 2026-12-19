@@ -121,7 +121,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             val canvas = holder.lockCanvas()
             if (canvas != null) {
                 try {
-                    draw(canvas)
+                    renderFrame(canvas)
                 } finally {
                     holder.unlockCanvasAndPost(canvas)
                 }
@@ -366,7 +366,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     // ---------------------------------------------------------------- drawing
 
-    private fun draw(c: Canvas) {
+    private fun renderFrame(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
