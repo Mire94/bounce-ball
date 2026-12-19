@@ -24,6 +24,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
     private companion object {
+        const val VERSION = "1.2"
         const val STEP = 1f / 120f
         const val HB = 0.4f            // ball radius / half box, in tiles
         const val EPS = 0.001f
@@ -145,6 +146,22 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
         }
         return lifeShade!!
+    }
+
+    /** Stable pseudo-random value for a world column (never changes as the camera moves). */
+    private fun hash01(n: Int): Int {
+        var v = n
+        v = v xor (v shr 16)
+        v *= 0x7feb352d
+        v = v xor (v shr 15)
+        v *= 0x846ca68b
+        v = v xor (v shr 16)
+        return v and 0x7fffffff
+    }
+
+    private fun pmod(v: Float, m: Float): Float {
+        val r = v % m
+        return if (r < 0f) r + m else r
     }
 
     private fun rebuildControlShades() {
@@ -971,7 +988,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val baseA = theme.cloudAlpha
         for (i in 0 until 6) {
             val speed = 10f + i * 6f
-            val cx = ((i * 0.27f * w - cam * (0.05f + i * 0.01f) + time * speed) % (w + 500f)) - 250f
+            val cx = pmod(i * 0.27f * w - cam * (0.05f + i * 0.01f) + time * speed, w + 500f) - 250f
             val cy = h * (0.08f + (i % 3) * 0.09f)
             val r = h * (0.04f + (i % 2) * 0.012f)
             val a = (baseA - (i % 3) * 18).coerceIn(40, 255)
@@ -997,20 +1014,20 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawHills(c: Canvas, w: Float, h: Float, groundY: Float, theme: Theme, cam: Float) {
-        // far hills
+        // Far/mid hills are anchored to world columns: a hill keeps its shape while
+        // it scrolls, instead of being re-seeded from zero whenever the camera wraps.
         paint.style = Paint.Style.FILL
         paint.color = theme.far
         path.reset()
         path.moveTo(-50f, groundY)
+        val farStep = h * 0.36f
         val farOff = cam * 0.08f
-        var x = -100f
-        var i = 0
-        while (x <= w + 120f) {
-            val peak = groundY - h * (0.18f + (i % 3) * 0.07f)
-            val mid = x + h * 0.18f - (farOff % (h * 0.36f))
+        val farFirst = floor(farOff / farStep).toInt() - 1
+        val farLast = floor((farOff + w) / farStep).toInt() + 2
+        for (k in farFirst..farLast) {
+            val mid = k * farStep - farOff + farStep * 0.5f
+            val peak = groundY - h * (0.18f + (hash01(k + 11) % 3) * 0.07f)
             path.quadTo(mid - h * 0.09f, peak, mid + h * 0.09f, groundY - h * 0.08f)
-            x += h * 0.36f
-            i++
         }
         path.lineTo(w + 50f, groundY)
         path.close()
@@ -1020,14 +1037,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.color = theme.mid
         path.reset()
         path.moveTo(-50f, groundY)
+        val midStep = h * 0.44f
         val midOff = cam * 0.16f
-        x = -120f; i = 0
-        while (x <= w + 140f) {
-            val peak = groundY - h * (0.1f + (i % 2) * 0.06f)
-            val mx = x + h * 0.22f - (midOff % (h * 0.44f))
+        val midFirst = floor(midOff / midStep).toInt() - 1
+        val midLast = floor((midOff + w) / midStep).toInt() + 2
+        for (k in midFirst..midLast) {
+            val mx = k * midStep - midOff + midStep * 0.5f
+            val peak = groundY - h * (0.1f + (hash01(k + 29) % 2) * 0.06f)
             path.quadTo(mx - h * 0.11f, peak, mx + h * 0.11f, groundY - h * 0.04f)
-            x += h * 0.44f
-            i++
         }
         path.lineTo(w + 50f, groundY)
         path.close()
@@ -1036,11 +1053,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // near trees/bushes
         val nearOff = cam * 0.28f
         val spacing = h * 0.18f
-        val start = -((nearOff % spacing) + spacing)
-        x = start
-        i = 0
-        while (x < w + spacing) {
-            val bh = h * (0.05f + (i % 3) * 0.018f)
+        val nearFirst = floor(nearOff / spacing).toInt() - 1
+        val nearLast = floor((nearOff + w) / spacing).toInt() + 2
+        for (k in nearFirst..nearLast) {
+            val x = k * spacing - nearOff
+            val bh = h * (0.05f + (hash01(k + 47) % 3) * 0.018f)
             val bw = h * 0.06f
             paint.color = theme.near
             c.drawCircle(x, groundY - bh * 0.4f, bw, paint)
@@ -1049,8 +1066,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             // trunk
             paint.color = Color.rgb(110, 75, 45)
             c.drawRect(x - bw * 0.12f, groundY - bh * 0.2f, x + bw * 0.12f, groundY, paint)
-            x += spacing
-            i++
         }
 
         // ground strip
@@ -1077,22 +1092,30 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         c.drawRect(0f, groundY, w, groundY + h * 0.035f, paint)
         // road dashes
         paint.color = Color.rgb(240, 210, 80)
+        val dashStep = h * 0.18f
         val dashOff = cam * 0.5f
-        var dx = -((dashOff % (h * 0.18f)) + h * 0.18f)
-        while (dx < w + h * 0.2f) {
+        val dashFirst = floor(dashOff / dashStep).toInt() - 1
+        val dashLast = floor((dashOff + w) / dashStep).toInt() + 2
+        for (k in dashFirst..dashLast) {
+            val dx = k * dashStep - dashOff
             c.drawRect(dx, groundY + h * 0.06f, dx + h * 0.08f, groundY + h * 0.075f, paint)
-            dx += h * 0.18f
         }
     }
 
     private fun drawBuildingRow(c: Canvas, w: Float, h: Float, groundY: Float, color: Int,
                                 offset: Float, maxH: Float, baseW: Float, seed: Int, lit: Boolean) {
+        // Each building's size and window pattern come from its world column, so
+        // scrolling reveals new buildings instead of reshuffling the current row.
         val spacing = baseW * 1.15f
-        var x = -((offset % spacing) + spacing)
-        var i = seed * 7
-        while (x < w + spacing) {
-            val bh = maxH * (0.45f + ((i * 37) % 60) / 100f)
-            val bw = baseW * (0.7f + ((i * 53) % 50) / 100f)
+        val first = floor(offset / spacing).toInt() - 1
+        val last = floor((offset + w) / spacing).toInt() + 2
+        val salt = seed * 997
+        for (k in first..last) {
+            val x = k * spacing - offset
+            val h1 = hash01(k * 3 + salt)
+            val h2 = hash01(k * 3 + salt + 1)
+            val bh = maxH * (0.45f + (h1 % 60) / 100f)
+            val bw = baseW * (0.7f + (h2 % 50) / 100f)
             paint.style = Paint.Style.FILL
             paint.color = color
             c.drawRect(x, groundY - bh, x + bw, groundY, paint)
@@ -1106,7 +1129,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 val wh = bh / (rows * 2.5f + 1f)
                 for (rr in 0 until rows) {
                     for (cc in 0 until cols) {
-                        val on = ((i + rr * 13 + cc * 7) % 3) != 0
+                        val on = ((h1 + rr * 13 + cc * 7) % 3) != 0
                         paint.color = if (on) win else winOff
                         val wx = x + ww + cc * ww * 2f
                         val wy = groundY - bh + wh + rr * wh * 2.2f
@@ -1128,12 +1151,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 }
             }
             // roof detail for some
-            if (i % 3 == 0) {
+            if (h2 % 3 == 0) {
                 paint.color = color
                 c.drawRect(x + bw * 0.35f, groundY - bh - h * 0.03f, x + bw * 0.65f, groundY - bh, paint)
             }
-            x += spacing
-            i++
         }
     }
 
@@ -1150,22 +1171,25 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // cacti
         val nearOff = cam * 0.3f
         val spacing = h * 0.25f
-        var x = -((nearOff % spacing) + spacing)
-        var i = 0
-        while (x < w + spacing) {
-            drawCactus(c, x, groundY, h * (0.07f + (i % 2) * 0.02f), theme.near)
-            x += spacing
-            i++
+        val first = floor(nearOff / spacing).toInt() - 1
+        val last = floor((nearOff + w) / spacing).toInt() + 2
+        for (k in first..last) {
+            val x = k * spacing - nearOff
+            drawCactus(c, x, groundY, h * (0.07f + (hash01(k + 71) % 2) * 0.02f), theme.near)
         }
     }
 
     private fun drawMesaRow(c: Canvas, w: Float, h: Float, groundY: Float, color: Int, offset: Float, maxH: Float, baseW: Float, seed: Int) {
         val spacing = baseW * 1.3f
-        var x = -((offset % spacing) + spacing)
-        var i = seed
-        while (x < w + spacing) {
-            val mh = maxH * (0.5f + ((i * 41) % 50) / 100f)
-            val mw = baseW * (0.6f + ((i * 29) % 50) / 100f)
+        val first = floor(offset / spacing).toInt() - 1
+        val last = floor((offset + w) / spacing).toInt() + 2
+        val salt = seed * 313
+        for (k in first..last) {
+            val x = k * spacing - offset
+            val h1 = hash01(k * 2 + salt)
+            val h2 = hash01(k * 2 + salt + 1)
+            val mh = maxH * (0.5f + (h1 % 50) / 100f)
+            val mw = baseW * (0.6f + (h2 % 50) / 100f)
             val topW = mw * 0.55f
             val cx = x + mw / 2f
             path.reset()
@@ -1179,8 +1203,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             // flat top highlight
             paint.color = Color.argb(40, 255, 255, 255)
             c.drawRect(cx - topW / 2f, groundY - mh, cx + topW / 2f, groundY - mh + h * 0.015f, paint)
-            x += spacing
-            i++
         }
     }
 
@@ -1203,11 +1225,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         c.drawRect(0f, groundY - h * 0.12f, w, groundY, paint)
         // waves
         paint.color = Color.argb(120, 255, 255, 255)
+        val waveStep = h * 0.3f
         val waveOff = cam * 0.2f
-        var wx = -((waveOff % (h * 0.3f)) + h * 0.3f)
-        while (wx < w + h * 0.3f) {
+        val waveFirst = floor(waveOff / waveStep).toInt() - 1
+        val waveLast = floor((waveOff + w) / waveStep).toInt() + 2
+        for (k in waveFirst..waveLast) {
+            val wx = k * waveStep - waveOff
             c.drawRect(wx, groundY - h * 0.06f, wx + h * 0.12f, groundY - h * 0.05f, paint)
-            wx += h * 0.3f
         }
         // far hills/island
         paint.color = theme.far
@@ -1223,15 +1247,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.color = theme.groundTop
         c.drawRect(0f, groundY, w, groundY + h * 0.02f, paint)
 
-        // palms
+        // palms (anchored to world columns so they never re-seed while scrolling)
         val nearOff = cam * 0.3f
         val spacing = h * 0.35f
-        var x = -((nearOff % spacing) + spacing)
-        var i = 0
-        while (x < w + spacing) {
-            drawPalm(c, x, groundY, h * (0.16f + (i % 2) * 0.03f))
-            x += spacing
-            i++
+        val first = floor(nearOff / spacing).toInt() - 1
+        val last = floor((nearOff + w) / spacing).toInt() + 2
+        for (k in first..last) {
+            val x = k * spacing - nearOff
+            drawPalm(c, x, groundY, h * (0.16f + (hash01(k + 89) % 2) * 0.03f))
         }
     }
 
@@ -1313,6 +1336,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             paint.textSize = h * 0.032f
             val m = max(h * 0.02f, 10f)
             c.drawText("Made by Mire", w - insetR - m, h - insetB - m, paint)
+            paint.textAlign = Paint.Align.LEFT
+            c.drawText("Version $VERSION", insetL + m, h - insetB - m, paint)
         }
         paint.textAlign = Paint.Align.LEFT
     }
