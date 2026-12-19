@@ -3,23 +3,6 @@
 Nokia-Bounce-style platformer: main menu, 30 varied levels, six animated themes, music + sound effects, custom icon.
 The main menu shows **Version 1.2** in the bottom-left corner and **Made by Mire** in the bottom-right.
 
-## What's new in v1.2
-
-- **Modernized opening:** levels 1–3 now introduce the rolling-terrain style gradually, from gentle meadow
-  hills to a more demanding checkpointed climb.
-- **Rolling-hill levels:** all 30 maps use continuous, stepped hills and valleys instead of floating platform
-  courses. Hazard sections grow denser as you progress, combining water traps, lethal pits, and spike runs;
-  gaps sit in low, flat valleys, and springs are rare. All layouts have unique names and terrain.
-- **Checkpoint placement:** every level has one safe mid-route checkpoint, well before the finish.
-- **Stable backgrounds:** skyline buildings, hills, canyon mesas and cacti, beach palms, waves and road
-  dashes are anchored to fixed world positions. They no longer flicker or reshuffle when the camera scrolls.
-- **Smoother performance:** shaders/gradients and menu buttons are cached instead of rebuilt every frame,
-  the goal glow no longer scans the whole grid, and the game loop uses precise 60 fps pacing with a
-  catch-up guard to prevent stutter.
-- **Control-size fix:** the resize button now cycles Small → Medium → Large → XL correctly.
-- **Cleaner hazards:** all spikes sit on solid ground; the floating/ceiling spikes were removed.
-- **Version label:** `Version 1.2` added to the main menu, and the app's `versionName` bumped to 1.2.
-
 ## Features
 
 - Main menu: Play, Levels (level select, progress is saved), Settings, Quit
