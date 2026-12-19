@@ -2,7 +2,6 @@ package com.mire.bounce
 
 import android.app.ActivityManager
 import android.content.Context
-import android.graphics.Bitmap
 import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
@@ -74,7 +73,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private data class Theme(
         val skyTop: Int, val skyBot: Int,
         val far: Int, val mid: Int, val near: Int,
-        val groundTop: Int, val ground: Int, val groundDark: Int,
         val deco: Int // 0=hills,1=city,2=mountains,3=night city,4=canyon mesas,5=beach
     )
 
@@ -82,32 +80,32 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         Theme( // 0 meadow day
             Color.rgb(92, 186, 255), Color.rgb(214, 241, 255),
             Color.rgb(120, 190, 235), Color.rgb(86, 165, 120), Color.rgb(58, 140, 92),
-            Color.rgb(108, 196, 72), Color.rgb(174, 112, 66), Color.rgb(120, 72, 40), 0
+            0
         ),
         Theme( // 1 city day
             Color.rgb(78, 165, 245), Color.rgb(205, 232, 255),
             Color.rgb(150, 185, 215), Color.rgb(120, 150, 185), Color.rgb(95, 125, 160),
-            Color.rgb(100, 185, 75), Color.rgb(165, 105, 65), Color.rgb(112, 68, 40), 1
+            1
         ),
         Theme( // 2 sunset
             Color.rgb(255, 140, 95), Color.rgb(255, 220, 170),
             Color.rgb(210, 130, 120), Color.rgb(170, 95, 110), Color.rgb(120, 70, 95),
-            Color.rgb(120, 175, 80), Color.rgb(160, 95, 65), Color.rgb(105, 60, 42), 2
+            2
         ),
         Theme( // 3 night
             Color.rgb(18, 28, 72), Color.rgb(55, 55, 120),
             Color.rgb(35, 45, 90), Color.rgb(28, 38, 78), Color.rgb(20, 28, 62),
-            Color.rgb(70, 150, 75), Color.rgb(110, 78, 58), Color.rgb(75, 50, 38), 3
+            3
         ),
         Theme( // 4 canyon
             Color.rgb(120, 195, 245), Color.rgb(235, 225, 200),
             Color.rgb(210, 170, 130), Color.rgb(195, 130, 90), Color.rgb(165, 95, 65),
-            Color.rgb(125, 180, 75), Color.rgb(170, 105, 65), Color.rgb(120, 70, 42), 4
+            4
         ),
         Theme( // 5 beach
             Color.rgb(80, 190, 245), Color.rgb(210, 245, 255),
             Color.rgb(120, 200, 230), Color.rgb(70, 170, 200), Color.rgb(235, 210, 150),
-            Color.rgb(110, 195, 85), Color.rgb(190, 150, 95), Color.rgb(140, 105, 65), 5
+            5
         )
     )
 
@@ -173,6 +171,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val menuArt = MenuArt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scenery = LevelScenery(context.resources)
+    private val mapArt = MapArt(context.resources)
     private val path = Path()
     // Normalized saw outline: allocate and calculate the teeth once.
     private val sawPath = Path().apply {
@@ -187,13 +186,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
     private val rect = RectF()
 
-    // Four small static block sprites (top/no top, alternating brick pattern).
-    // This cache is bounded to 4 * 128 * 128 * 4 bytes (256 KiB of pixels).
-    private val blockPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val blockDst = RectF()
-    private val blockSprites = arrayOfNulls<Bitmap>(4)
-    private var blockSpriteSize = 0
-    private var blockSpriteTheme: Theme? = null
     private var cachedScore = Int.MIN_VALUE
     private var cachedScoreText = ""
     private val levelLabels = Array(LEVELS.size) { "LEVEL ${it + 1}/${LEVELS.size}" }
@@ -301,6 +293,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         thread?.join()
         thread = null
         scenery.clear()
+        mapArt.clear()
         if (screen == Screen.GAME && state == State.PLAYING) paused = true
         left = false
         right = false
@@ -456,7 +449,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             val playing = screen == Screen.GAME && !paused && state == State.PLAYING
             val frameNs = performance.frameIntervalNs(playing)
             // Decode only at scene/quality transitions, before locking the surface.
-            if (screen == Screen.GAME) scenery.prepare(LEVELS[levelIndex].backdrop, lowGraphics)
+            if (screen == Screen.GAME) {
+                val backdrop = LEVELS[levelIndex].backdrop
+                scenery.prepare(backdrop, lowGraphics)
+                mapArt.prepare(backdrop, lowGraphics)
+            }
             val canvas = lockRenderCanvas()
             if (canvas != null) {
                 try {
@@ -746,6 +743,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         savePrefs()
         screen = Screen.MENU
         scenery.clear()
+        mapArt.clear()
         paused = false
         audio.setTrack("menu")
     }
@@ -1303,26 +1301,29 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val c0 = max(0, floor(camX / ts).toInt())
         val c1 = min(lw - 1, floor((camX + w) / ts).toInt())
 
-        // Only visible objects are submitted. Low mode combines adjacent blocks
-        // into one ground strip; smooth mode uses four reusable block sprites.
-        if (!lowGraphics) {
-            ensureBlockSprites(ts, theme)
-        }
+        // Batch solid strips in both graphics modes. Their texture coordinates
+        // are continuous in world space, so tiles no longer form a brick grid.
+        mapArt.beginFrame(ts, camX, time, lowGraphics)
         for (r in 0 until lh) {
             var col = c0
             while (col <= c1) {
                 val ch = grid[r][col]
-                if (lowGraphics && ch == '#') {
-                    val exposed = blockTopExposed(col, r)
+                if (ch == '#') {
+                    val top = blockTopExposed(col, r)
+                    val bottom = !lowGraphics && blockBottomExposed(col, r)
                     val start = col
                     do {
                         col++
-                    } while (col <= c1 && grid[r][col] == '#' && blockTopExposed(col, r) == exposed)
-                    drawGroundStrip(c, start * ts - camX, r * ts, col * ts - camX, ts, theme, exposed)
+                    } while (col <= c1 && grid[r][col] == '#' &&
+                        blockTopExposed(col, r) == top &&
+                        (!lowGraphics && blockBottomExposed(col, r)) == bottom)
+                    mapArt.drawStrip(c, start * ts - camX, r * ts, col * ts - camX,
+                        top, bottom, !isTerrainTile(tileAt(start - 1, r)),
+                        !isTerrainTile(tileAt(col, r)))
                     continue
                 }
                 if (ch != ' ' && ch != 'S') {
-                    drawTile(c, ch, col, r, col * ts - camX, r * ts, ts, theme)
+                    drawTile(c, ch, col, r, col * ts - camX, r * ts, ts)
                 }
                 col++
             }
@@ -1354,282 +1355,28 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         c.drawCircle(gx, gy, ts * (0.8f + 0.15f * pulse), paint)
     }
 
-    private fun drawTile(c: Canvas, ch: Char, col: Int, r: Int, l: Float, t: Float, ts: Float, theme: Theme) {
+    private fun drawTile(c: Canvas, ch: Char, col: Int, r: Int, l: Float, t: Float, ts: Float) {
         when (ch) {
-            '#' -> drawBlock(c, col, r, l, t, ts, theme)
-            '=' -> drawPlatform(c, col, r, l, t, ts, theme)
-            '/' , '\\' -> drawSlope(c, ch, l, t, ts, theme)
-            '^' -> drawSpikeUp(c, l, t, ts)
-            'v' -> drawSpikeDown(c, l, t, ts)
-            '~' -> drawWater(c, col, r, l, t, ts)
-            '!' -> drawLava(c, col, r, l, t, ts)
-            'a' -> drawSaw(c, col, l, t, ts)
-            'x' -> drawPit(c, col, r, l, t, ts)
+            '=' -> mapArt.drawPlatform(c, l, t, tileAt(col - 1, r) != '=', tileAt(col + 1, r) != '=')
+            '/', '\\' -> mapArt.drawSlope(c, ch, col, l, t)
+            '^' -> mapArt.drawSpikes(c, l, t, false)
+            'v' -> mapArt.drawSpikes(c, l, t, true)
+            '~' -> mapArt.drawLiquid(c, l, t, tileAt(col, r - 1) != '~', false, col, time)
+            '!' -> mapArt.drawLiquid(c, l, t, tileAt(col, r - 1) != '!', true, col, time)
+            'a' -> mapArt.drawSaw(c, sawPath, col, l, t, time)
+            'x' -> mapArt.drawPit(c, l, t, tileAt(col, r - 1) != 'x')
             'o' -> drawRing(c, col, l, t, ts)
-            'b' -> drawSpring(c, l, t, ts)
+            'b' -> mapArt.drawSpring(c, l, t)
             'G' -> drawGoal(c, col, r, l, t, ts)
             'C', 'c' -> drawCheckpoint(c, ch, l, t, ts)
-        }
-    }
-
-    private fun drawBlock(c: Canvas, col: Int, r: Int, l: Float, t: Float, ts: Float, theme: Theme) {
-        val topExposed = blockTopExposed(col, r)
-        val alternate = (r + col) % 2 == 0
-        val index = (if (topExposed) 2 else 0) + (if (alternate) 1 else 0)
-        val sprite = blockSprites[index]
-        if (sprite != null) {
-            blockDst.set(l, t, l + ts + 0.5f, t + ts + 0.5f)
-            c.drawBitmap(sprite, null, blockDst, blockPaint)
-        } else {
-            drawBlockArt(c, l, t, ts, theme, topExposed, alternate)
         }
     }
 
     private fun blockTopExposed(col: Int, row: Int): Boolean =
         row == 0 || !isTerrainTile(grid[row - 1][col])
 
-    private fun ensureBlockSprites(ts: Float, theme: Theme) {
-        val size = ts.toInt().coerceIn(16, 128)
-        if (size == blockSpriteSize && theme == blockSpriteTheme) return
-        blockSpriteSize = size
-        blockSpriteTheme = theme
-        // Release references rather than recycling bitmaps still in a GPU display list.
-        blockSprites.fill(null)
-        try {
-            for (i in blockSprites.indices) {
-                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                bitmap.density = Bitmap.DENSITY_NONE
-                paint.shader = null
-                drawBlockArt(Canvas(bitmap), 0f, 0f, size.toFloat(), theme, i >= 2, i % 2 == 1)
-                blockSprites[i] = bitmap
-            }
-        } catch (_: OutOfMemoryError) {
-            // Tiny cache is optional; direct drawing remains available.
-            blockSprites.fill(null)
-        }
-    }
-
-    private fun drawGroundStrip(c: Canvas, l: Float, t: Float, right: Float, ts: Float, theme: Theme, exposed: Boolean) {
-        paint.style = Paint.Style.FILL
-        paint.color = theme.ground
-        c.drawRect(l, t, right + 1f, t + ts + 1f, paint)
-        if (exposed) {
-            paint.color = theme.groundTop
-            c.drawRect(l, t, right + 1f, t + ts * 0.20f, paint)
-        }
-    }
-
-    private fun drawBlockArt(c: Canvas, l: Float, t: Float, ts: Float, theme: Theme, topExposed: Boolean, alternate: Boolean) {
-        // body
-        paint.style = Paint.Style.FILL
-        paint.color = theme.ground
-        c.drawRect(l, t, l + ts + 1f, t + ts + 1f, paint)
-        // darker bottom shading
-        paint.color = theme.groundDark
-        c.drawRect(l, t + ts * 0.65f, l + ts + 1f, t + ts + 1f, paint)
-        // brick lines
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1f, ts * 0.04f)
-        paint.color = Color.argb(70, 0, 0, 0)
-        c.drawRect(l, t, l + ts, t + ts, paint)
-        c.drawLine(l, t + ts * 0.5f, l + ts, t + ts * 0.5f, paint)
-        val mid = if (alternate) ts * 0.5f else ts * 0.25f
-        c.drawLine(l + mid, t, l + mid, t + ts * 0.5f, paint)
-        val mid2 = if (alternate) ts * 0.25f else ts * 0.5f
-        c.drawLine(l + mid2, t + ts * 0.5f, l + mid2, t + ts, paint)
-
-        if (topExposed) {
-            // grass cap
-            paint.style = Paint.Style.FILL
-            paint.color = theme.groundTop
-            c.drawRect(l - 1f, t, l + ts + 2f, t + ts * 0.22f, paint)
-            // grass tufts
-            paint.color = Color.argb(120, 255, 255, 255)
-            c.drawRect(l + ts * 0.1f, t + ts * 0.04f, l + ts * 0.35f, t + ts * 0.1f, paint)
-            c.drawRect(l + ts * 0.6f, t + ts * 0.05f, l + ts * 0.82f, t + ts * 0.11f, paint)
-            // grass edge highlight
-            paint.color = Color.argb(90, 0, 0, 0)
-            c.drawRect(l, t + ts * 0.2f, l + ts + 1f, t + ts * 0.26f, paint)
-        }
-    }
-
-    /** Thin, distinct ledges communicate that these platforms can be jumped through. */
-    private fun drawPlatform(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float, theme: Theme) {
-        paint.style = Paint.Style.FILL
-        paint.color = theme.groundDark
-        c.drawRect(l, t, l + ts + 1f, t + ts * 0.26f, paint)
-        paint.color = theme.groundTop
-        c.drawRect(l, t, l + ts + 1f, t + ts * 0.09f, paint)
-        paint.color = Color.rgb(218, 220, 224)
-        c.drawCircle(l + ts * 0.5f, t + ts * 0.17f, ts * 0.045f, paint)
-        paint.color = theme.groundDark
-        if (tileAt(col - 1, row) != '=') {
-            c.drawRect(l, t, l + ts * 0.10f, t + ts * 0.33f, paint)
-        }
-        if (tileAt(col + 1, row) != '=') {
-            c.drawRect(l + ts * 0.90f, t, l + ts, t + ts * 0.33f, paint)
-        }
-    }
-
-    private fun drawSlope(c: Canvas, ch: Char, l: Float, t: Float, ts: Float, theme: Theme) {
-        path.reset()
-        if (ch == '/') {
-            // Ramp rises from left to right.
-            path.moveTo(l, t + ts)
-            path.lineTo(l + ts, t)
-            path.lineTo(l + ts, t + ts)
-        } else {
-            // Ramp falls from left to right.
-            path.moveTo(l, t)
-            path.lineTo(l, t + ts)
-            path.lineTo(l + ts, t + ts)
-        }
-        path.close()
-        paint.style = Paint.Style.FILL
-        paint.color = theme.ground
-        c.drawPath(path, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1f, ts * 0.035f)
-        paint.color = theme.groundDark
-        c.drawPath(path, paint)
-        // Keep the grass cap inside the solid ramp, just like flat terrain.
-        // Its upper edge is now exactly the circular collision boundary.
-        val cap = ts * 0.14f
-        path.reset()
-        if (ch == '/') {
-            path.moveTo(l, t + ts)
-            path.lineTo(l + ts, t)
-            path.lineTo(l + ts, t + cap)
-            path.lineTo(l + cap, t + ts)
-        } else {
-            path.moveTo(l, t)
-            path.lineTo(l + ts, t + ts)
-            path.lineTo(l + ts - cap, t + ts)
-            path.lineTo(l, t + cap)
-        }
-        path.close()
-        paint.style = Paint.Style.FILL
-        paint.color = theme.groundTop
-        c.drawPath(path, paint)
-    }
-
-    private fun drawSpikeUp(c: Canvas, l: Float, t: Float, ts: Float) {
-        // base
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(130, 130, 140)
-        c.drawRect(l + ts * 0.05f, t + ts * 0.85f, l + ts * 0.95f, t + ts, paint)
-        // spikes
-        val spikes = 3
-        val sw = ts * 0.8f / spikes
-        for (i in 0 until spikes) {
-            val sx = l + ts * 0.1f + i * sw
-            path.reset()
-            path.moveTo(sx, t + ts * 0.86f)
-            path.lineTo(sx + sw / 2f, t + ts * 0.28f)
-            path.lineTo(sx + sw, t + ts * 0.86f)
-            path.close()
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(210, 215, 225)
-            c.drawPath(path, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = max(1f, ts * 0.03f)
-            paint.color = Color.rgb(90, 95, 110)
-            c.drawPath(path, paint)
-        }
-    }
-
-    private fun drawSpikeDown(c: Canvas, l: Float, t: Float, ts: Float) {
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(130, 130, 140)
-        c.drawRect(l + ts * 0.05f, t, l + ts * 0.95f, t + ts * 0.15f, paint)
-        val spikes = 3
-        val sw = ts * 0.8f / spikes
-        for (i in 0 until spikes) {
-            val sx = l + ts * 0.1f + i * sw
-            path.reset()
-            path.moveTo(sx, t + ts * 0.14f)
-            path.lineTo(sx + sw / 2f, t + ts * 0.72f)
-            path.lineTo(sx + sw, t + ts * 0.14f)
-            path.close()
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(210, 215, 225)
-            c.drawPath(path, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = max(1f, ts * 0.03f)
-            paint.color = Color.rgb(90, 95, 110)
-            c.drawPath(path, paint)
-        }
-    }
-
-    private fun drawWater(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float) {
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(190, 30, 140, 220)
-        val surface = tileAt(col, row - 1) != '~'
-        c.drawRect(l, t + (if (surface) ts * 0.18f else 0f), l + ts + 1f, t + ts + 1f, paint)
-        if (!surface) return
-        // surface wave
-        val wob = if (lowGraphics) 0f else sin(time * 3f + col * 0.8f) * ts * 0.06f
-        paint.color = Color.argb(210, 90, 190, 245)
-        c.drawRect(l, t + ts * 0.18f + wob, l + ts + 1f, t + ts * 0.36f + wob, paint)
-        paint.color = Color.argb(120, 200, 240, 255)
-        c.drawRect(l + ts * 0.1f, t + ts * 0.24f + wob, l + ts * 0.45f, t + ts * 0.3f + wob, paint)
-        if (lowGraphics) return
-        // bubbles
-        paint.color = Color.argb(80, 220, 245, 255)
-        val by = t + ts * (0.6f - ((time * 0.4f + col * 0.2f) % 0.4f))
-        c.drawCircle(l + ts * 0.6f, by, ts * 0.05f, paint)
-    }
-
-    private fun drawLava(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float) {
-        val surface = tileAt(col, row - 1) != '!'
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(184, 48, 20)
-        c.drawRect(l, t + (if (surface) ts * 0.18f else 0f), l + ts + 1f, t + ts + 1f, paint)
-        if (surface) {
-            paint.color = Color.rgb(255, 148, 34)
-            c.drawRect(l, t + ts * 0.18f, l + ts + 1f, t + ts * 0.36f, paint)
-            paint.color = Color.rgb(255, 218, 91)
-            val shimmer = if (lowGraphics) 0f else sin(time * 4f + col) * ts * 0.04f
-            c.drawRect(l + ts * 0.08f, t + ts * 0.23f + shimmer, l + ts * 0.63f, t + ts * 0.30f + shimmer, paint)
-        }
-    }
-
-    /** Stationary hazard with rotating teeth, not a physically moving enemy. */
-    private fun drawSaw(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
-        val cx = l + ts * 0.5f
-        val cy = t + ts * 0.55f
-        val radius = ts * 0.37f
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(70, 72, 81)
-        c.drawRect(cx - ts * 0.12f, cy, cx + ts * 0.12f, t + ts, paint)
-        c.save()
-        c.translate(cx, cy)
-        if (!lowGraphics) c.rotate(time * 180f + col * 29f)
-        c.scale(radius, radius)
-        paint.color = Color.rgb(218, 222, 230)
-        c.drawPath(sawPath, paint)
-        c.restore()
-        paint.color = Color.rgb(85, 89, 101)
-        c.drawCircle(cx, cy, radius * 0.60f, paint)
-        paint.color = Color.rgb(236, 102, 55)
-        c.drawCircle(cx, cy, radius * 0.25f, paint)
-    }
-
-    private fun drawPit(c: Canvas, col: Int, row: Int, l: Float, t: Float, ts: Float) {
-        // Dark, clearly visible lethal pit tile used for open voids between platforms.
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(18, 24, 42)
-        c.drawRect(l, t, l + ts + 1f, t + ts + 1f, paint)
-        paint.color = Color.rgb(35, 44, 68)
-        c.drawRect(l + ts * 0.12f, t + ts * 0.2f, l + ts * 0.88f, t + ts, paint)
-        if (tileAt(col, row - 1) != 'x') {
-            paint.color = Color.argb(120, 105, 115, 140)
-            c.drawRect(l, t, l + ts + 1f, t + ts * 0.08f, paint)
-        }
-        paint.color = Color.argb(150, 8, 12, 24)
-        val notch = if (col % 2 == 0) 0.28f else 0.72f
-        c.drawRect(l + ts * notch, t + ts * 0.25f, l + ts * (notch + 0.08f), t + ts * 0.86f, paint)
-    }
+    private fun blockBottomExposed(col: Int, row: Int): Boolean =
+        row + 1 < lh && !isTerrainTile(grid[row + 1][col])
 
     private fun drawRing(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
         val pulse = if (lowGraphics) 1f else 1f + 0.12f * sin(time * 5f + col)
@@ -1652,30 +1399,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(200, 255, 255, 255)
         c.drawCircle(cx - r * 0.35f, cy - r * 0.35f, ts * 0.04f, paint)
-    }
-
-    private fun drawSpring(c: Canvas, l: Float, t: Float, ts: Float) {
-        // base
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(80, 80, 90)
-        c.drawRoundRect(l + ts * 0.1f, t + ts * 0.82f, l + ts * 0.9f, t + ts + 1f, ts * 0.05f, ts * 0.05f, paint)
-        // coil
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = ts * 0.07f
-        paint.color = Color.rgb(255, 170, 30)
-        val left = l + ts * 0.28f
-        val right = l + ts * 0.72f
-        for (i in 0..2) {
-            val yy = t + ts * (0.78f - i * 0.12f)
-            c.drawLine(left, yy, right, yy - ts * 0.06f, paint)
-            c.drawLine(right, yy - ts * 0.06f, left, yy - ts * 0.12f, paint)
-        }
-        // cap
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(230, 50, 50)
-        c.drawRoundRect(l + ts * 0.08f, t + ts * 0.4f, l + ts * 0.92f, t + ts * 0.56f, ts * 0.06f, ts * 0.06f, paint)
-        paint.color = Color.rgb(255, 120, 120)
-        c.drawRect(l + ts * 0.15f, t + ts * 0.43f, l + ts * 0.55f, t + ts * 0.48f, paint)
     }
 
     private fun drawGoal(c: Canvas, col: Int, r: Int, l: Float, t: Float, ts: Float) {
