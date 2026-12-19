@@ -25,6 +25,26 @@ Back up the keystore file and password separately. The script refuses to
 replace an existing pinned certificate with a different key. The key never
 belongs in Git or a release asset.
 
+## First-time setup on Android (Termux)
+
+Install Termux from its official F-Droid or GitHub distribution. In Termux:
+
+```bash
+pkg update
+pkg install gh openjdk-17
+gh auth login --hostname github.com --web
+gh api -H 'Accept: application/vnd.github.raw+json' \
+  'repos/Mire94/bounce-ball/contents/scripts/setup-test-signing.sh?ref=test' > setup-test-signing.sh
+bash setup-test-signing.sh
+```
+
+Review the script before running it. It uses the same certificate alias, secret
+names, repository pin and test-only build request as the Windows script.
+Choose **one** device to create the key. If a key has already been pinned, restore
+that same encrypted key instead of generating another. Back up
+`$HOME/BounceBallSigning/bounce-ball-test.p12` privately before uninstalling
+Termux or resetting its app data. Keep the password in your password manager.
+
 ## Updates
 
 Install the new consistently signed APK once. An APK signed by an old unrelated
