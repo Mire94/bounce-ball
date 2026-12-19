@@ -1,26 +1,27 @@
 name: Build and publish test APK
 
-# This release request is intentionally limited to test and this workflow file.
-# Ordinary game-code pushes do not publish releases.
+# Deliberate test-only release requests. Changing ordinary code or the workflow
+# does not publish an APK. The setup script creates the first request after
+# the permanent key is configured; later requests reuse the same credentials.
 on:
   push:
     branches: [test]
     paths:
-      - .github/workflows/publish-test-apk.yml
+      - .github/test-release-request.txt
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: bounce-test-release-${{ github.sha }}
+  group: bounce-test-release
   cancel-in-progress: false
 
 jobs:
   build:
     if: github.ref == 'refs/heads/test'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,19 +33,78 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Build debug-signed test APK
-        run: gradle --no-daemon assembleDebug
-      - name: Check package and APK signature
+      - name: Build and verify persistent test signing
         shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.BOUNCE_TEST_KEYSTORE_B64 }}
+          BOUNCE_TEST_STORE_PASSWORD: ${{ secrets.BOUNCE_TEST_STORE_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.BOUNCE_TEST_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          apk="$RUNNER_TEMP/release/BounceBall.apk"
-          install -D -m 644 app/build/outputs/apk/debug/app-debug.apk "$apk"
-          test -s "$apk"
-          unzip -tq "$apk"
+          if [[ -z "$KEYSTORE_B64" || -z "$BOUNCE_TEST_STORE_PASSWORD" || -z "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::Permanent signing not configured. Run scripts/setup-test-signing.ps1 on your own PC."
+            exit 1
+          fi
+          umask 077
+          keydir="$(mktemp -d "$RUNNER_TEMP/bounce-signing.XXXXXX")"
+          trap 'rm -rf "$keydir"' EXIT
+          export BOUNCE_TEST_KEYSTORE_PATH="$keydir/bounce-ball-test.p12"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$BOUNCE_TEST_KEYSTORE_PATH"
+          unset KEYSTORE_B64
+          test -s "$BOUNCE_TEST_KEYSTORE_PATH"
+          # PowerShell input may append CR/LF to a secret. The setup script
+          # explicitly disallows line breaks within the actual password.
+          export BOUNCE_TEST_STORE_PASSWORD="$(printf '%s' "$BOUNCE_TEST_STORE_PASSWORD" | tr -d '\r\n')"
+          masked="${BOUNCE_TEST_STORE_PASSWORD//%/%25}"
+          printf '::add-mask::%s\n' "$masked"
+          unset masked
+          expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          keytool -exportcert -alias bounce-ball-test -keystore "$BOUNCE_TEST_KEYSTORE_PATH" \
+            -storetype PKCS12 -storepass:env BOUNCE_TEST_STORE_PASSWORD -file "$keydir/cert.der"
+          actual="$(sha256sum "$keydir/cert.der" | cut -d' ' -f1)"
+          test "$actual" = "$expected" || { echo "::error::Signing key differs from pinned certificate. Restore original key."; exit 1; }
+          echo "Verified pinned signer: $actual"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$apksigner"
-          "$apksigner" verify --verbose "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$apksigner" && test -n "$aapt"
+          verify_apk() {
+            local apk="$1" info cert
+            test -s "$apk"
+            unzip -tq "$apk"
+            info="$("$apksigner" verify --verbose --print-certs "$apk")"
+            printf '%s\n' "$info"
+            cert="$(printf '%s\n' "$info" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+            test "$cert" = "$expected" || { echo "::error::APK signer differs from pinned certificate"; exit 1; }
+          }
+          package_info() { "$aapt" dump badging "$1" | sed -n '1p'; }
+          package_id() { printf '%s\n' "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"; }
+          version_code() { printf '%s\n' "$1" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"; }
+
+          # Build the actual downloadable APK, then independently build a
+          # higher-version test candidate to check signing/upgrade compatibility.
+          # The run number is monotonic for this workflow. Reserve a range above
+          # all historical debug releases, keeping the in-game name untouched.
+          release_code="$((100 + GITHUB_RUN_NUMBER))"
+          gradle --no-daemon --no-scan "-PbounceTestVersionCode=$release_code" assembleRelease
+          apk="$RUNNER_TEMP/release/BounceBall.apk"
+          install -D -m 644 app/build/outputs/apk/release/app-release.apk "$apk"
+          verify_apk "$apk"
+          info="$(package_info "$apk")"
+          code="$(version_code "$info")"
+          test "$(package_id "$info")" = 'com.mire.bounce'
+          [[ "$code" =~ ^[0-9]+$ ]]
+          test "$code" = "$release_code"
+          test "$code" -gt 11
+          next="$((code + 1))"
+          gradle --no-daemon --no-scan "-PbounceTestVersionCode=$next" assembleRelease
+          candidate="app/build/outputs/apk/release/app-release.apk"
+          verify_apk "$candidate"
+          candidate_info="$(package_info "$candidate")"
+          test "$(package_id "$candidate_info")" = 'com.mire.bounce'
+          test "$(version_code "$candidate_info")" = "$next"
+          echo "Verified two APKs: package com.mire.bounce, version codes $code and $next, same pinned signing certificate."
+          echo 'Only the original release APK will be published.'
           sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
@@ -65,7 +125,7 @@ jobs:
         with:
           name: bounce-ball-test-apk
           path: release
-      - name: Publish test prerelease
+      - name: Publish verified signed test APK
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -74,12 +134,34 @@ jobs:
           apk="release/BounceBall.apk"
           test -s "$apk"
           tag="test-${GITHUB_SHA:0:7}"
-          notes="$(printf 'Debug-signed test APK built from commit %s on the test branch.\n\nIncludes sculpted terrain across all 30 levels, shallow hills and dips, six themed cliff-edge trims, cinematic backgrounds and circular slope contact.\n\nDownload BounceBall.apk to test on Android. This is a test build, not a production-signed release.' "$GITHUB_SHA")"
+          notes="$(printf 'Consistently signed test APK built from commit %s on the test branch.\n\nIncludes the latest terrain polish. Both the release APK and an independent higher-version build were verified against the same pinned signing certificate.\n\nIf you still have an old debug-signed copy of Bounce Ball, a one-time reinstall is necessary. Subsequent signed test updates use the same key. Uninstalling erases local game progress.' "$GITHUB_SHA")"
           gh release create "$tag" "$apk#BounceBall.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Bounce Ball (Test)" \
             --notes "$notes" \
             --prerelease --latest=false
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
-            --json url,tagName,isPrerelease,assets
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isPrerelease,assets
+      - name: Remove explicitly obsolete debug-signed prereleases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="test-${GITHUB_SHA:0:7}"
+          # Confirm the replacement contains the expected downloadable APK before
+          # deleting anything. Only these three user-approved obsolete releases
+          # are removed; their Git tags and all other releases remain unchanged.
+          verified="$(gh release view "$current" --repo "$GITHUB_REPOSITORY" --json isPrerelease,assets --jq '.isPrerelease and any(.assets[]; .name == "BounceBall.apk" and .size > 0)')"
+          test "$verified" = true
+          releases="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isPrerelease,isDraft)"
+          for tag in test-b4fd3f3 test-4ad6879 test-2aac9fa; do
+            if ! jq -e --arg tag "$tag" 'any(.[]; .tagName == $tag)' <<< "$releases" >/dev/null; then
+              echo "Already removed: $tag"
+              continue
+            fi
+            valid="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,name,assets --jq '.isPrerelease and (.isDraft | not) and .name == "Bounce Ball (Test)" and (.assets | length == 1) and .assets[0].name == "BounceBall.apk"')"
+            test "$valid" = true || { echo "::error::Unexpected release contents for $tag; refusing deletion."; exit 1; }
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+            echo "Removed obsolete prerelease: $tag (source tag retained)"
+          done
