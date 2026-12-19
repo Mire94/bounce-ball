@@ -786,6 +786,23 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         return grid[r][c] == '#'
     }
 
+    private fun isTerrainTile(ch: Char): Boolean = ch == '#' || ch == '/' || ch == '\\'
+
+    /** World-space top edge of a diagonal tile at the requested horizontal position. */
+    private fun slopeSurface(row: Int, col: Int, ch: Char, atX: Float): Float {
+        val localX = (atX - col).coerceIn(0f, 1f)
+        return if (ch == '/') row + 1f - localX else row + localX
+    }
+
+    /** Ball-center height that keeps its downhill/uphill edge resting on a slope. */
+    private fun slopeSupportY(row: Int, col: Int, ch: Char): Float {
+        val contactX = if (ch == '/') x + HB else x - HB
+        return slopeSurface(row, col, ch, contactX) - HB
+    }
+
+    private fun isSlopeTileAbove(col: Int, row: Int): Boolean =
+        col in 0 until lw && row in 1 until lh && (grid[row - 1][col] == '/' || grid[row - 1][col] == '\\')
+
     private fun update(dt: Float) {
         time += dt
         val tap = tapPending
@@ -853,7 +870,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (vx > 0f) {
             val c = floor(x + HB).toInt()
             for (r in r0..r1) {
-                if (solid(c, r)) {
+                if (solid(c, r) && !isSlopeTileAbove(c, r)) {
                     x = c - HB
                     vx = 0f
                     break
@@ -862,7 +879,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         } else if (vx < 0f) {
             val c = floor(x - HB).toInt()
             for (r in r0..r1) {
-                if (solid(c, r)) {
+                if (solid(c, r) && !isSlopeTileAbove(c, r)) {
                     x = c + 1 + HB
                     vx = 0f
                     break
@@ -872,17 +889,36 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun collideY() {
-        val c0 = floor(x - HB + EPS).toInt()
-        val c1 = floor(x + HB - EPS).toInt()
+        val c0 = max(0, floor(x - HB + EPS).toInt())
+        val c1 = min(lw - 1, floor(x + HB - EPS).toInt())
+        if (c0 > c1) return
         if (vy > 0f) {
             val r = floor(y + HB).toInt()
             for (c in c0..c1) {
-                if (solid(c, r)) {
+                if (solid(c, r) && !isSlopeTileAbove(c, r)) {
                     y = r - HB
                     vy = 0f
                     onGround = true
-                    break
+                    return
                 }
+            }
+
+            // Diagonal ground: use the high edge under the ball as its contact point.
+            val r0 = max(0, floor(y - HB).toInt() - 1)
+            val r1 = min(lh - 1, floor(y + HB).toInt())
+            var landingY = Float.POSITIVE_INFINITY
+            for (row in r0..r1) {
+                for (col in c0..c1) {
+                    val ch = grid[row][col]
+                    if (ch != '/' && ch != '\\') continue
+                    val supportY = slopeSupportY(row, col, ch)
+                    if (y >= supportY - EPS && supportY < landingY) landingY = supportY
+                }
+            }
+            if (landingY.isFinite()) {
+                y = landingY
+                vy = 0f
+                onGround = true
             }
         } else if (vy < 0f) {
             val r = floor(y - HB).toInt()
@@ -890,7 +926,22 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 if (solid(c, r)) {
                     y = r + 1 + HB
                     vy = 0f
-                    break
+                    return
+                }
+            }
+            // Stop a jump if the ball's head reaches the solid underside of a ramp.
+            val r0 = max(0, floor(y - HB).toInt() - 1)
+            val r1 = min(lh - 1, floor(y + HB).toInt())
+            for (row in r0..r1) {
+                for (col in c0..c1) {
+                    val ch = grid[row][col]
+                    if (ch != '/' && ch != '\\') continue
+                    val surfaceY = slopeSurface(row, col, ch, x)
+                    if (y > surfaceY && y - HB < surfaceY) {
+                        y = surfaceY + HB
+                        vy = 0f
+                        return
+                    }
                 }
             }
         }
@@ -1477,6 +1528,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun drawTile(c: Canvas, ch: Char, col: Int, r: Int, l: Float, t: Float, ts: Float, theme: Theme) {
         when (ch) {
             '#' -> drawBlock(c, col, r, l, t, ts, theme)
+            '/' , '\\' -> drawSlope(c, ch, l, t, ts, theme)
             '^' -> drawSpikeUp(c, l, t, ts)
             'v' -> drawSpikeDown(c, l, t, ts)
             '~' -> drawWater(c, col, l, t, ts)
@@ -1489,7 +1541,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawBlock(c: Canvas, col: Int, r: Int, l: Float, t: Float, ts: Float, theme: Theme) {
-        val topExposed = r == 0 || grid[r - 1][col] != '#'
+        val topExposed = r == 0 || !isTerrainTile(grid[r - 1][col])
         // body
         paint.style = Paint.Style.FILL
         paint.color = theme.ground
@@ -1521,6 +1573,33 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             paint.color = Color.argb(90, 0, 0, 0)
             c.drawRect(l, t + ts * 0.2f, l + ts + 1f, t + ts * 0.26f, paint)
         }
+    }
+
+    private fun drawSlope(c: Canvas, ch: Char, l: Float, t: Float, ts: Float, theme: Theme) {
+        path.reset()
+        if (ch == '/') {
+            // Ramp rises from left to right.
+            path.moveTo(l, t + ts)
+            path.lineTo(l + ts, t)
+            path.lineTo(l + ts, t + ts)
+        } else {
+            // Ramp falls from left to right.
+            path.moveTo(l, t)
+            path.lineTo(l, t + ts)
+            path.lineTo(l + ts, t + ts)
+        }
+        path.close()
+        paint.style = Paint.Style.FILL
+        paint.color = theme.ground
+        c.drawPath(path, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = max(1f, ts * 0.035f)
+        paint.color = theme.groundDark
+        c.drawPath(path, paint)
+        paint.strokeWidth = max(2f, ts * 0.12f)
+        paint.color = theme.groundTop
+        if (ch == '/') c.drawLine(l, t + ts, l + ts, t, paint)
+        else c.drawLine(l, t, l + ts, t + ts, paint)
     }
 
     private fun drawSpikeUp(c: Canvas, l: Float, t: Float, ts: Float) {
@@ -1707,10 +1786,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun findShadowSurfaceY(worldX: Float, ballY: Float, ts: Float): Float? {
         val col = floor(worldX).toInt()
         if (col !in 0 until lw) return null
-        var row = max(0, floor(ballY + HB).toInt())
+        var row = max(0, floor(ballY + HB).toInt() - 1)
         while (row < lh) {
-            when (grid[row][col]) {
+            when (val tile = grid[row][col]) {
                 '#' -> return row * ts
+                '/', '\\' -> return slopeSurface(row, col, tile, worldX) * ts
                 '~' -> return row * ts + ts * 0.18f // water surface
                 'x' -> return null // no cast shadow over an open pit
             }
