@@ -7,11 +7,10 @@ The main menu shows **Version 1.2** in the bottom-left corner and **Made by Mire
 
 - **Modernized opening:** levels 1–3 now introduce the rolling-terrain style gradually, from gentle meadow
   hills to a more demanding checkpointed climb.
-- **Rolling-hill levels:** levels 3–30 replace most floating platforms with continuous, stepped hills and
-  valleys. Hazard sections grow denser as you progress, combining water traps, lethal pits, and spike runs;
-  springs are much rarer. All 30 layouts are unique.
-- **Checkpoint placement:** each level from 3 onward has one safe checkpoint around 62% of the route,
-  leaving a substantial final section instead of placing it beside the goal.
+- **Rolling-hill levels:** all 30 maps use continuous, stepped hills and valleys instead of floating platform
+  courses. Hazard sections grow denser as you progress, combining water traps, lethal pits, and spike runs;
+  gaps sit in low, flat valleys, and springs are rare. All layouts have unique names and terrain.
+- **Checkpoint placement:** every level has one safe mid-route checkpoint, well before the finish.
 - **Stable backgrounds:** skyline buildings, hills, canyon mesas and cacti, beach palms, waves and road
   dashes are anchored to fixed world positions. They no longer flicker or reshuffle when the camera scrolls.
 - **Smoother performance:** shaders/gradients and menu buttons are cached instead of rebuilt every frame,
