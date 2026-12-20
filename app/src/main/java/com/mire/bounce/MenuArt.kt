@@ -161,7 +161,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         c.drawRect(s.left, y, s.right, y + max(1f, s.height * 0.004f), paint)
     }
 
-    fun drawPause(c: Canvas, layout: PauseLayout, editing: Boolean, level: String) {
+    fun drawPause(c: Canvas, layout: PauseLayout, level: String) {
         val p = layout.panel
         val t = layout.title
         val radius = p.height * 0.065f
@@ -170,9 +170,9 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             radius, Color.argb(100, 0, 0, 0))
         rounded(c, p.left, p.top, p.right, p.bottom, radius, shade)
         rim(c, p.left, p.top, p.right, p.bottom, radius, border, max(1f, p.height * 0.005f))
-        text(c, if (editing) "Controls" else "Paused", t.left, t.top + t.height * 0.38f,
+        text(c, "Paused", t.left, t.top + t.height * 0.38f,
             t.height * 0.65f, t.width * 0.64f, ivory, true)
-        text(c, if (editing) "Live preview below" else level, t.right, t.top + t.height * 0.45f,
+        text(c, level, t.right, t.top + t.height * 0.45f,
             t.height * 0.26f, t.width * 0.36f, azure, align = Paint.Align.RIGHT)
         flat(border)
         c.drawRect(t.left, t.bottom, t.right, t.bottom + max(1f, p.height * 0.004f), paint)

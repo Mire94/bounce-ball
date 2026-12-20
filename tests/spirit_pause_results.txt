@@ -1,5 +1,5 @@
 PASS: alpha orb sprite, 23.1 KiB compressed; 256 KiB decoded (ARGB).
-PASS: 128 pause/controls layouts across screen sizes, cutouts, all 4 button sizes and both handedness settings; live controls unobstructed.
+PASS: 8 compact pause menu layouts across screen sizes and cutouts; full-width Resume and four equally sized secondary buttons.
 PASS: bounded wind follows motion, fades after stopping, freezes on pause, resets on teleport and limits curved fall streaks.
 PASS: wind root equals the ball diameter, curved edges taper to a point, sharp reversals do not fold; 4 paths Smooth / 2 Low.
 PASS: wind body opacity reduced 28%, highlights reduced 35%, paint opacity restored after drawing.

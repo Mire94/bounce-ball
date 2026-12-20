@@ -20,24 +20,20 @@ def safe(w,h,il,it,ir,ib):
     l,t,r,b=il,it,w-ir,h-ib
     margin=min(r-l,b-t)*.044
     return l+margin,t+margin,r-margin,b-margin
-def control_boxes(w,h,il,it,ir,ib,size,lefty):
-    s=max(h*.14,min(min(h*.23,w*.16)*[.82,1,1.18,1.35][size],min(h*.32,w*.26)))
-    gap=s*.28;m=max(h*.035,s*.22)
-    b=h-ib-m;l=il+m;r=w-ir-m;j=s*1.25
-    return [(l,b-j,l+j,b),(r-s*2-gap,b-s,r-s-gap,b),(r-s,b-s,r,b)] if lefty else [(l,b-s,l+s,b),(l+s+gap,b-s,l+2*s+gap,b),(r-j,b-j,r,b)]
-def pause(safe_box,control_top,editing):
+def pause(safe_box):
     l,t,r,b=safe_box;sh=b-t
-    width=min((r-l)*.96,sh*(1.8 if editing else 1.85))
-    ptop=t if editing else t+sh*.08
-    pbot=max(t+sh*.30,min(t+sh*.56,control_top-sh*.025)) if editing else t+sh*.92
+    width=min((r-l)*.94,sh*1.48)
+    ptop=t+sh*.15; pbot=t+sh*.85
     pl=(l+r-width)/2;pr=pl+width
-    pad=min((pbot-ptop)*.09,width*.04);gap=pad*.65
-    start=ptop+(pbot-ptop)*(.34 if editing else .25);end=pbot-pad
-    rows=2 if editing else 4
-    bh=(end-start-gap*(rows-1))/rows;bw=(pr-pl-pad*2-gap)/2
-    title=(pl+pad,ptop+pad*.6,pr-pad,ptop+(pbot-ptop)*(.28 if editing else .20))
-    boxes=[(pl+pad+i%2*(bw+gap),start+i//2*(bh+gap),
-            pl+pad+i%2*(bw+gap)+bw,start+i//2*(bh+gap)+bh) for i in range(rows*2)]
+    pad=min((pbot-ptop)*.08,width*.045);gap=pad*.65
+    left=pl+pad;right=pr-pad
+    start=ptop+(pbot-ptop)*.29;end=pbot-pad
+    bh=(end-start-gap*2)/3;bw=(right-left-gap)/2
+    title=(left,ptop+pad*.6,right,ptop+(pbot-ptop)*.23)
+    boxes=[(left,start,right,start+bh)]
+    for i in range(4):
+        x=left+i%2*(bw+gap);y=start+(1+i//2)*(bh+gap)
+        boxes.append((x,y,x+bw,y+bh))
     return (pl,ptop,pr,pbot),[title]+boxes
 def inside(a,b):
     return a[2]>a[0] and a[3]>a[1] and a[0]>=b[0]-1e-6 and a[1]>=b[1]-1e-6 and a[2]<=b[2]+1e-6 and a[3]<=b[3]+1e-6
@@ -50,21 +46,15 @@ sizes=[(1280,720,20,20,20,20),(1920,1080,30,30,30,30),
        (720,1280,20,20,20,20),(480,320,10,10,10,10)]
 cases=0
 for size in sizes:
-    for ctl in range(4):
-        for lefty in (False,True):
-            controls=control_boxes(*size,ctl,lefty)
-            top=min(a[1] for a in controls)
-            bounds=safe(*size)
-            for editing in (False,True):
-                panel,boxes=pause(bounds,top,editing)
-                assert inside(panel,bounds)
-                assert all(inside(a,panel) for a in boxes)
-                assert not any(overlap(a,b) for a,b in combinations(boxes,2))
-                if editing:
-                    assert panel[3]<top
-                    assert not any(overlap(panel,b) for b in controls)
-                cases+=1
-print(f'PASS: {cases} pause/controls layouts across screen sizes, cutouts, all 4 button sizes and both handedness settings; live controls unobstructed.')
+    bounds=safe(*size)
+    panel,boxes=pause(bounds)
+    assert len(boxes)==6 and inside(panel,bounds)
+    assert all(inside(a,panel) for a in boxes)
+    assert not any(overlap(a,b) for a,b in combinations(boxes,2))
+    assert boxes[1][2]-boxes[1][0]>2*(boxes[2][2]-boxes[2][0])
+    assert all(b[3]-b[1]>=size[1]*.095 for b in boxes[1:])
+    cases+=1
+print(f'PASS: {cases} compact pause menu layouts across screen sizes and cutouts; full-width Resume and four equally sized secondary buttons.')
 
 # Equivalent bounded history model: positions advance solely in playing steps.
 trail_code=(SRC/'SpiritTrail.kt').read_text()
@@ -155,12 +145,14 @@ print('PASS: wind body opacity reduced 28%, highlights reduced 35%, paint opacit
 game=(SRC/'GameView.kt').read_text(); menu=(SRC/'MenuArt.kt').read_text()
 assert 'MenuArt(spiritArt, context.resources)' in game and 'spiritArt.draw(c, bx, by, br' in game and 'spiritArt.draw(c, bx, by, br' in menu
 assert 'spiritArt.draw(c, lx, ly, lr)' in game
-assert 'B_PAUSE_CONTROLS -> {' in game and 'B_PAUSE_BACK -> pauseControls = false' in game
-assert 'if (paused && pauseControls) pauseControls = false' in game
+assert 'B_PAUSE_CONTROLS' not in game and 'B_PAUSE_BACK' not in game and 'pauseControls' not in game
+assert 'if (paused) resumeGame()' in game
 assert 'if (screen != Screen.GAME || paused)' in game
-# Same menus/actions in a paused session, without replacing the live level.
-for label in ('B_RESUME', 'B_RESTART', 'B_SETTINGS', 'B_PAUSE_CONTROLS', 'B_LEVELS', 'B_NEW_GAME', 'B_MENU', 'B_QUIT'):
-    assert re.search(r'out.add\(menuBtn\('+label+r',.*?boxes\[\d\]',game)
+# Exactly five pause actions; controls remain editable in the shared Settings page.
+paused_buttons=game.split('private fun currentButtons()',1)[1].split('cachedButtons = out',1)[0]
+assert re.findall(r'out.add\(menuBtn\((B_\w+),.*?boxes\[\d\]',paused_buttons)==['B_RESUME','B_RESTART','B_SETTINGS','B_MENU','B_QUIT']
+settings=game.split('Screen.SETTINGS -> {',1)[1].split('Screen.RESET_CONFIRM ->',1)[0]
+assert 'menuBtn(B_CTL,' in settings and 'menuBtn(B_HAND,' in settings
 for label in ('B_SETTINGS', 'B_LEVELS', 'B_NEW_GAME'):
     assert label+' -> openMenuPage(' in game
 assert 'if (screen == Screen.GAME && paused) menuFromPause = true' in game

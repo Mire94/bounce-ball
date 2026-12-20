@@ -15,7 +15,7 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 - Blue magical spirit ball with a flowing, full-width wind trail.
 - 15–30 collectible rings per level (675 total), with saved unique per-stage collection progress, checkpoints and spare lives.
 - Simple main menu and settings. Continue from your latest unlocked level, choose a stage by world, or start a new game in Easy (5), Normal (3), Hard (1), or Hardcore (0 spare lives).
-- Music, sound effects and adjustable touch controls, with live preview in the pause menu. Pause, restart, open all settings, choose a level or difficulty, or return to the main menu.
+- Music, sound effects and adjustable touch controls, available in Settings. In-game pause menu has Resume, Restart Level, Settings, Main Menu and Quit.
 - Auto, Smooth and Low graphics settings and an optional live gameplay FPS counter. Reset progress from Settings with confirmation.
 
 ## How to play

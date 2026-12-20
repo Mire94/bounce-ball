@@ -59,8 +59,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_ALL = 13
         const val B_BACK = 14
         const val B_GRAPHICS = 15
-        const val B_PAUSE_CONTROLS = 16
-        const val B_PAUSE_BACK = 17
         const val B_NEW_GAME = 18
         const val B_CHAPTER_BACK = 19
         const val B_RESET_PROGRESS = 20
@@ -208,12 +206,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var screen = Screen.MENU
     private var selectedChapter = 0
     @Volatile private var paused = false
-    private var pauseControls = false
     private var menuFromPause = false
     private var cachedPauseLayout: PauseLayout? = null
     private var cachedPauseSafe: MenuBox? = null
-    private var cachedPauseTop = -1f
-    private var cachedPauseEditing = false
     private var state = State.PLAYING
     private var levelIndex = 0
     private var lives = Difficulty.NORMAL.lives
@@ -606,13 +601,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun pauseFrame(w: Float, h: Float): PauseLayout {
         val safe = menuFrame(w, h).safe
-        val controlsTop = minOf(leftBtn.top, rightBtn.top, jumpBtn.top)
-        if (cachedPauseLayout == null || safe != cachedPauseSafe ||
-            controlsTop != cachedPauseTop || pauseControls != cachedPauseEditing) {
+        if (cachedPauseLayout == null || safe != cachedPauseSafe) {
             cachedPauseSafe = safe
-            cachedPauseTop = controlsTop
-            cachedPauseEditing = pauseControls
-            cachedPauseLayout = PauseGeometry.calculate(safe, controlsTop, pauseControls)
+            cachedPauseLayout = PauseGeometry.calculate(safe)
         }
         return cachedPauseLayout!!
     }
@@ -626,13 +617,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun pauseGame() {
-        if (!paused) pauseControls = false
         paused = true
         clearInput()
     }
 
     private fun resumeGame() {
-        pauseControls = false
         clearInput()
         paused = false
     }
@@ -655,7 +644,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + if (unlockAll) 1 else 0
         sig = sig * 31 + unlocked
         sig = sig * 31 + if (paused) 1 else 0
-        sig = sig * 31 + if (pauseControls) 1 else 0
         sig = sig * 31 + if (menuFromPause) 1 else 0
         sig = sig * 31 + state.ordinal
         sig = sig * 31 + levelIndex
@@ -669,21 +657,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (screen == Screen.GAME) {
             if (paused && w > 0f && h > 0f) {
                 val boxes = pauseFrame(w, h).buttons
-                if (pauseControls) {
-                    out.add(menuBtn(B_CTL, "Button size: ${controlSizeName()}", boxes[0]))
-                    out.add(menuBtn(B_HAND, "Layout: ${controlLayoutName()}", boxes[1]))
-                    out.add(menuBtn(B_PAUSE_BACK, "Back", boxes[2]))
-                    out.add(menuBtn(B_RESUME, "Resume", boxes[3]))
-                } else {
-                    out.add(menuBtn(B_RESUME, "Resume", boxes[0]))
-                    out.add(menuBtn(B_RESTART, "Restart level", boxes[1]))
-                    out.add(menuBtn(B_SETTINGS, "Settings", boxes[2]))
-                    out.add(menuBtn(B_PAUSE_CONTROLS, "Controls", boxes[3]))
-                    out.add(menuBtn(B_LEVELS, "Levels", boxes[4]))
-                    out.add(menuBtn(B_NEW_GAME, "New Game", boxes[5]))
-                    out.add(menuBtn(B_MENU, "Main menu", boxes[6]))
-                    out.add(menuBtn(B_QUIT, "Quit", boxes[7]))
-                }
+                out.add(menuBtn(B_RESUME, "Resume", boxes[0]))
+                out.add(menuBtn(B_RESTART, "Restart level", boxes[1]))
+                out.add(menuBtn(B_SETTINGS, "Settings", boxes[2]))
+                out.add(menuBtn(B_MENU, "Main menu", boxes[3]))
+                out.add(menuBtn(B_QUIT, "Quit", boxes[4]))
             }
             cachedButtons = out
             return out
@@ -778,11 +756,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             B_SETTINGS -> openMenuPage(Screen.SETTINGS)
             B_QUIT -> onQuit()
             B_RESUME -> resumeGame()
-            B_PAUSE_CONTROLS -> {
-                clearInput()
-                pauseControls = true
-            }
-            B_PAUSE_BACK -> pauseControls = false
             B_RESTART -> {
                 resumeGame()
                 loadLevel()
@@ -850,8 +823,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun processBack() {
         when (screen) {
             Screen.GAME -> {
-                if (paused && pauseControls) pauseControls = false
-                else if (paused) resumeGame()
+                if (paused) resumeGame()
                 else if (state == State.PLAYING) pauseGame()
                 else goMenu()
             }
@@ -1995,17 +1967,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(160, 7, 17, 32)
             c.drawRect(0f, 0f, w, h, paint)
-            if (pauseControls) drawControls(c)
-            menuArt.drawPause(c, pauseFrame(w, h), pauseControls, levelLabels[levelIndex])
+            menuArt.drawPause(c, pauseFrame(w, h), levelLabels[levelIndex])
             for (b in currentButtons()) {
                 val kind = when (b.id) {
                     B_RESUME -> MenuButtonKind.PLAY
-                    B_PAUSE_CONTROLS, B_SETTINGS -> MenuButtonKind.SETTINGS
-                    B_RESTART, B_NEW_GAME -> MenuButtonKind.RESTART
-                    B_LEVELS -> MenuButtonKind.LEVELS
+                    B_SETTINGS -> MenuButtonKind.SETTINGS
+                    B_RESTART -> MenuButtonKind.RESTART
                     B_MENU -> MenuButtonKind.BACK
                     B_QUIT -> MenuButtonKind.QUIT
-                    B_PAUSE_BACK -> MenuButtonKind.BACK
                     else -> MenuButtonKind.OPTION
                 }
                 menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, Color.TRANSPARENT)
