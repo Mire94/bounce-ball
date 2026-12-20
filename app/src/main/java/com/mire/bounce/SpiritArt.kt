@@ -14,23 +14,50 @@ import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.math.sqrt
 
-/** One shared, resolution-independent circular blue spirit for game, menu and HUD. */
-internal class SpiritArt(resources: Resources) {
-    private val orb: Bitmap? = try {
-        BitmapFactory.decodeResource(resources, R.drawable.spirit_ball,
-            BitmapFactory.Options().apply { inScaled = false })
-    } catch (_: OutOfMemoryError) {
-        null
+/** Shared circular cosmetic artwork for gameplay, menus and HUD. */
+internal class SpiritArt(private val resources: Resources) {
+    private val skins = arrayOfNulls<Bitmap>(BallSkin.ALL.size)
+    private val attempted = BooleanArray(BallSkin.ALL.size)
+    private fun sprite(skin: BallSkin): Bitmap? {
+        val i = skin.ordinal
+        if (!attempted[i]) {
+            attempted[i] = true
+            val resource = when (skin) {
+                BallSkin.BLUE_SPIRIT -> R.drawable.spirit_ball
+                BallSkin.TIDE_PEARL -> R.drawable.skin_island
+                BallSkin.LANTERN_HEART -> R.drawable.skin_village
+                BallSkin.FROST_QUARTZ -> R.drawable.skin_mountain
+                BallSkin.FOUNDRY_CORE -> R.drawable.skin_city
+                BallSkin.SKYLINE_PULSE -> R.drawable.skin_rooftop
+            }
+            skins[i] = try {
+                BitmapFactory.decodeResource(resources, resource, BitmapFactory.Options().apply { inScaled = false })
+            } catch (_: RuntimeException) { null }
+              catch (_: OutOfMemoryError) { null }
+        }
+        return skins[i]
+    }
+
+    /** Drop wardrobe previews when entering gameplay, retaining only the
+     * equipped image. A released reference is not recycled while Canvas uses it. */
+    fun retain(skin: BallSkin) {
+        for (i in skins.indices) if (i != skin.ordinal) {
+            skins[i] = null
+            attempted[i] = false
+        }
     }
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val dest = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val fallback = RadialGradient(-0.22f, -0.30f, 1.25f,
-        intArrayOf(0xFFDFFFFF.toInt(), 0xFF27CBFF.toInt(), 0xFF06368F.toInt()),
-        floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
+    private val fallbacks = BallSkin.ALL.map { skin ->
+        RadialGradient(-0.22f, -0.30f, 1.25f,
+            if (skin == BallSkin.BLUE_SPIRIT) intArrayOf(0xFFDFFFFF.toInt(), 0xFF27CBFF.toInt(), 0xFF06368F.toInt())
+            else intArrayOf(skin.trailLight, skin.trail, skin.shadow),
+            floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
+    }
 
-    fun draw(c: Canvas, x: Float, y: Float, r: Float, angleDegrees: Float = 0f) {
-        val bitmap = orb
+    fun draw(c: Canvas, x: Float, y: Float, r: Float, angleDegrees: Float = 0f, skin: BallSkin = BallSkin.BLUE_SPIRIT) {
+        val bitmap = sprite(skin)
         if (bitmap != null) {
             dest.set(x - r, y - r, x + r, y + r)
             val rotate = angleDegrees != 0f
@@ -45,10 +72,10 @@ internal class SpiritArt(resources: Resources) {
             c.translate(x, y)
             c.scale(r, r)
             paint.style = Paint.Style.FILL
-            paint.shader = fallback
+            paint.shader = fallbacks[skin.ordinal]
             c.drawCircle(0f, 0f, 1f, paint)
             paint.shader = null
-            paint.color = 0xFF99F7FF.toInt()
+            paint.color = if (skin == BallSkin.BLUE_SPIRIT) 0xFF99F7FF.toInt() else skin.accent
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 0.045f
             c.drawCircle(0f, 0f, 0.97f, paint)
@@ -73,6 +100,18 @@ internal class SpiritArt(resources: Resources) {
         intArrayOf(0xFFF0FFFF.toInt(), 0xF27BEFFF.toInt(), 0xBB3DDFFF.toInt(), 0x0069E9FF),
         floatArrayOf(0f, 0.28f, 0.75f, 1f), Shader.TileMode.CLAMP)
 
+    private fun alpha(color: Int, value: Int): Int = (color and 0x00ffffff) or (value shl 24)
+    private val bodyColors = BallSkin.ALL.map { skin ->
+        if (skin == BallSkin.BLUE_SPIRIT) windBody else LinearGradient(0f, 0f, 1f, 0f,
+            intArrayOf(alpha(skin.trail, 221), alpha(skin.trailLight, 192), alpha(skin.trail, 121), alpha(skin.trail, 0)),
+            floatArrayOf(0f, 0.32f, 0.76f, 1f), Shader.TileMode.CLAMP)
+    }
+    private val lightColors = BallSkin.ALL.map { skin ->
+        if (skin == BallSkin.BLUE_SPIRIT) windLight else LinearGradient(0f, 0f, 1f, 0f,
+            intArrayOf(alpha(skin.accent, 255), alpha(skin.trailLight, 242), alpha(skin.accent, 187), alpha(skin.trailLight, 0)),
+            floatArrayOf(0f, 0.28f, 0.75f, 1f), Shader.TileMode.CLAMP)
+    }
+
     /**
      * A full-diameter wind wake, animated by the ball's sampled world path.
      * The base has exactly the ball's radius on each side of its centerline;
@@ -80,7 +119,7 @@ internal class SpiritArt(resources: Resources) {
      * No particle allocations, blur layers, or per-frame shader creation.
      */
     fun drawTrail(c: Canvas, trail: SpiritTrail, x: Float, y: Float,
-                  ts: Float, camera: Float, radius: Float, low: Boolean) {
+                  ts: Float, camera: Float, radius: Float, low: Boolean, skin: BallSkin = BallSkin.BLUE_SPIRIT) {
         if (!wind.prepare(trail, x, y)) return
         // Very slow movement creates a short wake hidden naturally behind the
         // circle. Smooth and Low share the same silhouette and actual diameter.
@@ -104,8 +143,10 @@ internal class SpiritArt(resources: Resources) {
         windMatrixValues[7] = 0f
         windMatrixValues[8] = 1f
         windMatrix.setValues(windMatrixValues)
-        windBody.setLocalMatrix(windMatrix)
-        windLight.setLocalMatrix(windMatrix)
+        val body = bodyColors[skin.ordinal]
+        val light = lightColors[skin.ordinal]
+        body.setLocalMatrix(windMatrix)
+        light.setLocalMatrix(windMatrix)
 
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
@@ -113,10 +154,10 @@ internal class SpiritArt(resources: Resources) {
         // Let background scenery show through the full-width wake. Reduce
         // the bright inner streams a little further to avoid a white core.
         paint.alpha = (255f * 0.72f * wakeFade).toInt()
-        paint.shader = windBody
+        paint.shader = body
         // Outer silhouette still starts at exactly the ball diameter.
         ribbon(c, ts, camera, radius, 0f, 1f, 0f)
-        paint.shader = windLight
+        paint.shader = light
         paint.alpha = (255f * 0.65f * wakeFade).toInt()
         ribbon(c, ts, camera, radius, 0.03f, 0.24f, -0.16f)
         if (!low) {

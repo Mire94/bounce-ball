@@ -67,13 +67,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_RESET_PROGRESS = 20
         const val B_RESET_CANCEL = 21
         const val B_RESET_CONFIRM = 22
+        const val B_SKINS = 23
+        const val B_SKIN_BASE = 400
         const val B_CHAPTER_BASE = 200
         const val B_LEVEL_BASE = 100
 
         const val B_DIFFICULTY_BASE = 300
     }
 
-    private enum class Screen { MENU, LEVELS, CHAPTER, SETTINGS, DIFFICULTY, RESET_CONFIRM, GAME }
+    private enum class Screen { MENU, LEVELS, CHAPTER, SKINS, SETTINGS, DIFFICULTY, RESET_CONFIRM, GAME }
     private enum class State { PLAYING, DEAD, LEVEL_DONE, GAME_OVER, WON }
 
     private class Btn(val id: Int, val label: String, val rect: RectF, val enabled: Boolean = true)
@@ -204,6 +206,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val stageRingLabels = Array(LEVELS.size) { "RINGS 0/${LEVELS[it].ringTotal}" }
     private val allRingTotal = LEVELS.sumOf { it.ringTotal }
     private var albumRings = 0
+    private val skinAlbum = SkinAlbum(LEVELS.map { it.ringTotal }.toIntArray(), LEVELS_PER_CHAPTER)
+    private var equippedSkin = BallSkin.BLUE_SPIRIT
+    private var newlyUnlockedSkin: BallSkin? = null
 
     // screen / game state
     private var screen = Screen.MENU
@@ -503,6 +508,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             stageRingLabels[i] = "RINGS $collected/${LEVELS[i].ringTotal}"
         }
         albumRings = savedRingMasks.sumOf { Integer.bitCount(it) }
+        skinAlbum.update(savedRingMasks)
+        equippedSkin = skinAlbum.restore(prefs.getString("ball_skin_v1", null))
     }
 
     private fun savePrefs() {
@@ -517,6 +524,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             .putBoolean("lefty", lefty)
             .putBoolean("all", unlockAll)
             .putInt("unlocked", unlocked)
+            .putString("ball_skin_v1", equippedSkin.key)
             .remove("best") // obsolete point total; retain unlocks and settings
             .apply()
     }
@@ -529,12 +537,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         unlockAll = false
         albumRings = 0
         savedRingMasks.fill(0)
+        skinAlbum.update(savedRingMasks)
+        equippedSkin = BallSkin.BLUE_SPIRIT
+        newlyUnlockedSkin = null
         val edit = prefs.edit()
         for (i in LEVELS.indices) {
             stageRingLabels[i] = "RINGS 0/${LEVELS[i].ringTotal}"
             edit.remove("ring_mask_v1_$i")
         }
-        edit.putInt("unlocked", 1).putBoolean("all", false).remove("best").apply()
+        edit.putInt("unlocked", 1).putBoolean("all", false).remove("ball_skin_v1").remove("best").apply()
         selectedChapter = 0
         levelIndex = 0
         rings = 0
@@ -653,6 +664,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + state.ordinal
         sig = sig * 31 + levelIndex
         sig = sig * 31 + selectedChapter
+        sig = sig * 31 + albumRings
+        sig = sig * 31 + equippedSkin.ordinal
         if (sig == buttonsSig) return cachedButtons
         buttonsSig = sig
 
@@ -679,7 +692,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_NEW_GAME, "New Game", frame.newGame))
                 out.add(menuBtn(B_LEVELS, "Levels", frame.levels))
                 out.add(menuBtn(B_SETTINGS, "Settings", frame.settings))
+                out.add(menuBtn(B_SKINS, "Skins", frame.skins))
                 out.add(menuBtn(B_QUIT, "Quit", frame.quit))
+            }
+            Screen.SKINS -> {
+                for (skin in BallSkin.ALL) {
+                    out.add(menuBtn(B_SKIN_BASE + skin.ordinal, skin.title, frame.skinCards[skin.ordinal],
+                        skinAlbum.isUnlocked(skin)))
+                }
+                out.add(menuBtn(B_BACK, "Back", frame.levelBack))
             }
             Screen.DIFFICULTY -> {
                 for (mode in Difficulty.MODES) {
@@ -757,6 +778,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             B_PLAY -> startGame(unlocked - 1)
             B_NEW_GAME -> openMenuPage(Screen.DIFFICULTY)
             B_LEVELS -> openMenuPage(Screen.LEVELS)
+            B_SKINS -> openMenuPage(Screen.SKINS)
             B_CHAPTER_BACK -> screen = Screen.LEVELS
             B_SETTINGS -> openMenuPage(Screen.SETTINGS)
             B_QUIT -> onQuit()
@@ -804,6 +826,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             B_RESET_CONFIRM -> if (screen == Screen.RESET_CONFIRM) resetProgress()
             B_BACK -> backFromMenuPage()
             else -> when (id) {
+                in B_SKIN_BASE until B_SKIN_BASE + BallSkin.ALL.size -> {
+                    val skin = BallSkin.ALL[id - B_SKIN_BASE]
+                    if (screen == Screen.SKINS && skinAlbum.isUnlocked(skin)) {
+                        equippedSkin = skin
+                        savePrefs()
+                    }
+                }
                 in B_DIFFICULTY_BASE until B_DIFFICULTY_BASE + Difficulty.MODES.size -> {
                     if (screen == Screen.DIFFICULTY) {
                         difficulty = Difficulty.MODES[id - B_DIFFICULTY_BASE]
@@ -834,7 +863,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             Screen.CHAPTER -> screen = Screen.LEVELS
             Screen.RESET_CONFIRM -> screen = Screen.SETTINGS
-            Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> backFromMenuPage()
+            Screen.LEVELS, Screen.SKINS, Screen.SETTINGS, Screen.DIFFICULTY -> backFromMenuPage()
             Screen.MENU -> {}
         }
     }
@@ -847,6 +876,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         lives = difficulty.lives
         screen = Screen.GAME
         menuArt.clearArtwork()
+        spiritArt.retain(equippedSkin)
         resumeGame()
         loadLevel()
         audio.setTrack("game")
@@ -867,6 +897,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun loadLevel() = loadLevelData(levelIndex)
 
     private fun loadLevelData(index: Int) {
+        newlyUnlockedSkin = null
         val def = LEVELS[index]
         ringTotal = def.ringTotal
         rings = 0
@@ -993,6 +1024,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         unlocked = max(unlocked, min(LEVELS.size, levelIndex + 2))
         // A completed attempt adds unique ring identities to this stage's
         // saved album; the same ring can never inflate the persistent total.
+        val worldSkin = BallSkin.ALL[chapterOf(levelIndex)]
+        val wasUnlocked = skinAlbum.isUnlocked(worldSkin)
+        newlyUnlockedSkin = null
         val previous = savedRingMasks[levelIndex]
         val combined = previous or runRingMask
         if (combined != previous) {
@@ -1001,6 +1035,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             savedRingMasks[levelIndex] = combined
             stageRingLabels[levelIndex] = "RINGS $collected/$ringTotal"
             prefs.edit().putInt("ring_mask_v1_$levelIndex", combined).apply()
+            skinAlbum.update(savedRingMasks)
+            if (!wasUnlocked && skinAlbum.isUnlocked(worldSkin)) newlyUnlockedSkin = worldSkin
         }
         savePrefs()
     }
@@ -1461,18 +1497,24 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val frame = menuFrame(w, h)
         val visibleUnlocked = if (unlockAll) LEVELS.size else unlocked
         when (screen) {
-            Screen.MENU -> menuArt.drawHome(c, frame, albumRings, allRingTotal, visibleUnlocked, LEVELS.size, time, lowGraphics)
+            Screen.MENU -> menuArt.drawHome(c, frame, albumRings, allRingTotal, visibleUnlocked, LEVELS.size, time, lowGraphics, equippedSkin)
             Screen.LEVELS -> menuArt.drawSection(c, frame, "Select world", visibleUnlocked, LEVELS.size)
             Screen.CHAPTER -> {
                 menuArt.drawSection(c, frame, CHAPTERS[selectedChapter].name)
                 menuArt.drawChapterBanner(c, frame.stageBanner, selectedChapter)
             }
+            Screen.SKINS -> menuArt.drawSkinSection(c, frame)
             Screen.SETTINGS -> menuArt.drawSection(c, frame, "Settings")
             Screen.DIFFICULTY -> menuArt.drawSection(c, frame, "Choose difficulty")
             Screen.RESET_CONFIRM -> menuArt.drawResetConfirmation(c, frame)
             else -> return
         }
         for (b in currentButtons()) {
+            if (b.id in B_SKIN_BASE until B_SKIN_BASE + BallSkin.ALL.size) {
+                val skin = BallSkin.ALL[b.id - B_SKIN_BASE]
+                menuArt.drawSkinCard(c, b.rect, skin, skinAlbum, skin == equippedSkin)
+                continue
+            }
             if (b.id in B_DIFFICULTY_BASE until B_DIFFICULTY_BASE + Difficulty.MODES.size) {
                 val mode = Difficulty.MODES[b.id - B_DIFFICULTY_BASE]
                 menuArt.drawDifficulty(c, b.rect, mode, mode == difficulty)
@@ -1491,6 +1533,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 b.id == B_PLAY -> MenuButtonKind.PLAY
                 b.id == B_NEW_GAME -> MenuButtonKind.RESTART
                 b.id == B_LEVELS -> MenuButtonKind.LEVELS
+                b.id == B_SKINS -> MenuButtonKind.SKINS
                 b.id == B_SETTINGS -> MenuButtonKind.SETTINGS
                 b.id == B_QUIT -> MenuButtonKind.QUIT
                 b.id == B_RESET_PROGRESS || b.id == B_RESET_CONFIRM -> MenuButtonKind.DANGER
@@ -1584,7 +1627,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             // below the center of a ball resting on a diagonal.
             val contactShadow = !lowGraphics && onGround && drawGroundContactShadow(c, ts, camX)
             val shadowY = if (lowGraphics || contactShadow) null else findShadowSurfaceY(x, y, ts)
-            spiritArt.drawTrail(c, spiritTrail, x, y, ts, camX, HB * ts, lowGraphics)
+            spiritArt.drawTrail(c, spiritTrail, x, y, ts, camX, HB * ts, lowGraphics, equippedSkin)
             drawBallAt(c, x * ts - camX, y * ts, HB * ts, angle, shadowY, shadowY != null)
         }
 
@@ -1790,7 +1833,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             c.drawOval(bx - rx, surfaceY - ry, bx + rx, surfaceY + ry, paint)
         }
 
-        spiritArt.draw(c, bx, by, br, Math.toDegrees(ang.toDouble()).toFloat())
+        spiritArt.draw(c, bx, by, br, Math.toDegrees(ang.toDouble()).toFloat(), equippedSkin)
     }
 
     private fun drawHud(c: Canvas, w: Float, h: Float, ts: Float, theme: Theme) {
@@ -1820,7 +1863,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             val lx = livesRect.left + ts * 0.42f + i * ts * 0.46f
             val ly = livesRect.centerY()
             val lr = ts * 0.15f
-            spiritArt.draw(c, lx, ly, lr)
+            spiritArt.draw(c, lx, ly, lr, skin = equippedSkin)
         }
 
         if (lives == 0) {
@@ -2062,6 +2105,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.color = Color.WHITE
         paint.textSize = ts * 0.42f
         c.drawText(sub, w / 2f, h * 0.46f + ts * 0.8f, paint)
+        val reward = newlyUnlockedSkin
+        if (state == State.LEVEL_DONE && reward != null) {
+            paint.color = reward.accent
+            fitText(c, "Skin unlocked: ${reward.title}  •  Equip in Skins", w / 2f,
+                h * .615f, pw * .88f, ts * .35f)
+        }
         paint.textAlign = Paint.Align.LEFT
     }
 }

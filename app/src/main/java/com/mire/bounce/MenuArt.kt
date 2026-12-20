@@ -17,7 +17,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-internal enum class MenuButtonKind { PLAY, LEVELS, SETTINGS, QUIT, BACK, OPTION, LEVEL, RESTART, DANGER }
+internal enum class MenuButtonKind { PLAY, LEVELS, SETTINGS, SKINS, QUIT, BACK, OPTION, LEVEL, RESTART, DANGER }
 
 /** Original, lightweight illustrated menu. Its landscape is rasterized once per layout. */
 internal class MenuArt(private val spiritArt: SpiritArt, private val resources: Resources) {
@@ -69,6 +69,13 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
     private val spiritGlow = RadialGradient(0f, 0f, 1f,
         intArrayOf(0x8032baff.toInt(), 0x3032a6ff, 0x0032a6ff),
         floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
+    private val skinGlows = BallSkin.ALL.map { skin ->
+        if (skin == BallSkin.BLUE_SPIRIT) spiritGlow else {
+            val rgb = skin.accent and 0x00ffffff
+            RadialGradient(0f, 0f, 1f, intArrayOf(rgb or 0x80000000.toInt(), rgb or 0x30000000, rgb),
+                floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
+        }
+    }
 
     private var lastRings = -1
     private var lastRingTotal = -1
@@ -126,11 +133,11 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         }
     }
 
-    fun drawHome(c: Canvas, frame: MenuLayout, collected: Int, ringTotal: Int, unlocked: Int, total: Int, time: Float, low: Boolean) {
+    fun drawHome(c: Canvas, frame: MenuLayout, collected: Int, ringTotal: Int, unlocked: Int, total: Int, time: Float, low: Boolean, equipped: BallSkin) {
         drawBackground(c)
         val t = frame.title
         text(c, "Bounce Ball", t.left, t.cy, t.height * .67f, t.width, ivory, true)
-        drawHero(c, frame.hero, time, low)
+        drawHero(c, frame.hero, time, low, equipped)
         updateProgress(unlocked, total)
         if (lastRings != collected || lastRingTotal != ringTotal) {
             lastRings = collected
@@ -161,6 +168,47 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         c.drawRect(s.left, y, s.right, y + max(1f, s.height * 0.004f), paint)
     }
 
+    fun drawSkinSection(c: Canvas, frame: MenuLayout) {
+        drawSection(c, frame, "Ball skins")
+        val s = frame.safe
+        text(c, "Collect every ring in a world to unlock its skin.", s.left,
+            s.top + s.height * .177f, s.height * .040f, s.width, muted)
+    }
+
+    fun drawSkinCard(c: Canvas, b: RectF, skin: BallSkin, album: SkinAlbum, equipped: Boolean) {
+        val h = b.height()
+        val w = b.width()
+        val radius = min(w, h) * .10f
+        val unlocked = album.isUnlocked(skin)
+        val accent = if (unlocked) skin.accent else muted
+        rounded(c, b.left, b.top, b.right, b.bottom, radius, if (unlocked) panel else navy)
+        rim(c, b.left, b.top, b.right, b.bottom, radius, if (equipped) skin.accent else border,
+            max(1f, h * (if (equipped) .022f else .008f)))
+        val br = min(h * .34f, w * .205f)
+        val bx = b.left + br + min(h, w) * .07f
+        val by = b.centerY()
+        // Show the real sprite even while locked. Never silently equip a preview.
+        spiritArt.draw(c, bx, by, br, skin = skin)
+        val x = bx + br + min(h, w) * .07f
+        val right = b.right - min(h, w) * .07f
+        val available = (right - x).coerceAtLeast(1f)
+        text(c, skin.title, x, b.top + h * .23f, h * .17f, available, ivory, true)
+        val world = if (skin == BallSkin.BLUE_SPIRIT) "Default skin" else CHAPTERS[skin.chapter].name
+        text(c, world, x, b.top + h * .42f, h * .125f, available, skin.accent)
+        if (skin != BallSkin.BLUE_SPIRIT) {
+            text(c, album.ringLabel(skin), x, b.top + h * .61f, h * .12f, available, gold)
+            val trackY = b.top + h * .72f
+            val barH = h * .037f
+            rounded(c, x, trackY, right, trackY + barH, barH * .5f, border)
+            val fraction = album.fraction(skin)
+            if (fraction > 0f) rounded(c, x, trackY, x + available * fraction, trackY + barH,
+                barH * .5f, skin.accent)
+        }
+        val status = if (equipped) "Equipped" else if (unlocked) "Tap to equip" else "Locked"
+        text(c, status, x, b.top + h * (if (skin == BallSkin.BLUE_SPIRIT) .68f else .88f),
+            h * .11f, available, accent, true)
+    }
+
     fun drawPause(c: Canvas, layout: PauseLayout, level: String) {
         val p = layout.panel
         val t = layout.title
@@ -181,7 +229,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
     fun drawResetConfirmation(c: Canvas, frame: MenuLayout) {
         drawSection(c, frame, "Reset progress?")
         val b = frame.safe
-        text(c, "Erase all unlocked levels and collected rings?", b.cx,
+        text(c, "Erase unlocked levels, collected rings and skins?", b.cx,
             b.top + b.height * .32f, b.height * .065f, b.width * .90f, ivory, true, Paint.Align.CENTER)
         text(c, "You will return to Level 1. This cannot be undone.", b.cx,
             b.top + b.height * .43f, b.height * .047f, b.width * .90f, muted, align = Paint.Align.CENTER)
@@ -301,6 +349,12 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
                     val t = y - s + row * (s + g * 0.5f)
                     c.drawRoundRect(l, t, l + s - g, t + s - g, g * 0.5f, g * 0.5f, paint)
                 }
+            }
+            MenuButtonKind.SKINS -> {
+                paint.style = Paint.Style.STROKE
+                c.drawCircle(x, y, s * .91f, paint)
+                c.drawArc(x-s*.65f,y-s*.90f,x+s*.65f,y+s*.90f,-68f,170f,false,paint)
+                c.drawLine(x-s*.70f,y+s*.38f,x+s*.73f,y-s*.29f,paint)
             }
             MenuButtonKind.SETTINGS -> {
                 paint.style = Paint.Style.STROKE
@@ -457,7 +511,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         }
     }
 
-    private fun drawHero(c: Canvas, box: MenuBox, time: Float, low: Boolean) {
+    private fun drawHero(c: Canvas, box: MenuBox, time: Float, low: Boolean, equipped: BallSkin) {
         if (!heroAttempted) {
             heroAttempted = true
             heroBitmap = decode(R.drawable.menu_moonlit, if (low) 2 else 1)
@@ -473,12 +527,12 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             c.translate(bx, by)
             c.scale(br * 1.9f, br * 1.9f)
             flat(Color.WHITE)
-            paint.shader = spiritGlow
+            paint.shader = skinGlows[equipped.ordinal]
             c.drawCircle(0f, 0f, 1f, paint)
             paint.shader = null
             c.restore()
         }
-        spiritArt.draw(c, bx, by, br, if (low) 0f else time * 15f)
+        spiritArt.draw(c, bx, by, br, if (low) 0f else time * 15f, equipped)
 
     }
 }

@@ -14,7 +14,7 @@ assert 'B_PLAY -> startGame(unlocked - 1)' in game
 assert '.putString("difficulty", difficulty.name)' in game
 assert 'Difficulty.restore(prefs.getString("difficulty", null)' in game
 assert '.remove("lives")' in game and 'B_LIVES' not in game and 'lifeSetting' not in game
-assert 'Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> backFromMenuPage()' in game
+assert 'Screen.LEVELS, Screen.SKINS, Screen.SETTINGS, Screen.DIFFICULTY -> backFromMenuPage()' in game
 assert "menuArt.drawDifficulty(c, b.rect, mode, mode == difficulty)" in game
 assert "mode.description" in art
 death=game[game.index("private fun die()"):game.index("private fun updateRingText()")]

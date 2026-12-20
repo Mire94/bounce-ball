@@ -12,6 +12,23 @@ Use the left and right buttons to roll, and the jump button to jump. Hold jump f
 
 Regenerate maps with `python scripts/design_levels.py` and verify them with `python tests/validate_levels.py --routes`.
 
+## World ball skins
+
+[Preview all six ball designs](docs/ball-skins.jpg). The original Blue Spirit is available from the beginning. Each of the other five skins unlocks by collecting every unique ring in its own five-level world and finishing the relevant levels.
+
+| Skin | World | Required unique rings |
+| --- | --- | ---: |
+| Blue Spirit | Forest / default | 0 (always available) |
+| Tide Pearl | Island Coast (6–10) | 90 |
+| Lantern Heart | Lantern Village (11–15) | 105 |
+| Frost Quartz | Mountain Peaks (16–20) | 120 |
+| Foundry Core | Steel City (21–25) | 135 |
+| Skyline Pulse | Skyline Rooftops (26–30) | 150 |
+
+Open **Skins** on the main menu to preview every design, inspect your world progress and equip an unlocked skin. Existing saved ring masks count automatically; duplicate pickups do not count twice. Ring progress is saved at the finish flag, so completed replays can collect missed rings. The selected skin is saved and changes the rolling ball, trail, menu hero and life icons only. Unlock All Levels does not grant unearned skins; Reset Progress clears skin rewards too.
+
+The skins are original offline-generated sprite assets (reproduce with `python scripts/generate_ball_skins.py`) with no gameplay-stat changes. The 256px WebP files are only decoded on demand.
+
 ## Build
 
 Open the project in Android Studio, sync Gradle and build the APK. You can also use the included GitHub Actions APK build workflow.

@@ -18,14 +18,14 @@ def model(w,h,il,it,ir,ib):
         gap=sh*.06/sw
         home=[box(0,.025,rail,.20),box(0,.205,rail,.31),box(0,.37,rail,.51),
               box(0,.535,rail,.655),box(0,.68,(rail-gap*.42)/2,.79),
-              box((rail+gap*.42)/2,.68,rail,.79),box(0,.81,rail,.91),
+              box((rail+gap*.42)/2,.68,rail,.79),box(0,.81,(rail-gap*.42)/2,.91),box((rail+gap*.42)/2,.81,rail,.91),
               box(0,.94,rail,.995),box(rail+gap,.02,1,.98)]
         options=[box((.035,.52)[i%2],.18+(i//2)*.166,
                      (.035,.52)[i%2]+.445,.18+(i//2)*.166+.145) for i in range(8)]
     else:
         home=[box(0,.005,1,.12),box(0,.13,1,.395),box(0,.41,1,.49),
               box(0,.52,1,.64),box(0,.66,1,.76),box(0,.78,.485,.86),
-              box(.515,.78,1,.86),box(0,.88,1,.95),box(0,.965,1,.997)]
+              box(.515,.78,1,.86),box(0,.88,.485,.95),box(.515,.88,1,.95),box(0,.965,1,.997)]
         options=[box(.015,.17+i*.084,.985,.17+i*.084+.073) for i in range(8)]
     chapter_cols=3 if landscape else 2;chapter_rows=6//chapter_cols
     gx=.024;gy=.028
@@ -34,6 +34,11 @@ def model(w,h,il,it,ir,ib):
     for i in range(6):
         x=i%chapter_cols*(cw+gx);y=.17+i//chapter_cols*(ch+gy)
         chapters.append(box(x,y,x+cw,y+ch))
+    skin_ch=(.62-gy*(chapter_rows-1))/chapter_rows
+    skins=[]
+    for i in range(6):
+        x=i%chapter_cols*(cw+gx);y=.21+i//chapter_cols*(skin_ch+gy)
+        skins.append(box(x,y,x+cw,y+skin_ch))
     banner=box(0,.17,1,.53 if landscape else .35)
     cols=5 if landscape else 2;rows=(5+cols-1)//cols
     sy=.57 if landscape else .38
@@ -50,7 +55,7 @@ def model(w,h,il,it,ir,ib):
     else:
         difficulty=[box(.035,.18+i*.163,.965,.18+i*.163+.14) for i in range(4)]
     reset=[box(.12,.66,.475,.83),box(.525,.66,.88,.83)] if landscape else [box(.075,.64,.925,.76),box(.075,.79,.925,.91)]
-    return (l,t,r,b),home,options+[back],chapters+[back],[banner]+cards+[back],difficulty+[back],reset
+    return (l,t,r,b),home,options+[back],chapters+[back],[banner]+cards+[back],difficulty+[back],reset,skins+[back]
 
 def check(bounds, boxes):
     l,t,r,b=bounds
@@ -62,6 +67,6 @@ def check(bounds, boxes):
 for size in SCREENS:
     bounds,*screens=model(*size)
     for boxes in screens: check(bounds,boxes)
-    assert len(screens[1])==9 and len(screens[2])==7 and len(screens[3])==7 and len(screens[4])==5 and len(screens[5])==2
-    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Difficulty, Reset confirmation, Worlds and Stages fit with no overlapping boxes.")
+    assert len(screens[0])==10 and len(screens[1])==9 and len(screens[2])==7 and len(screens[3])==7 and len(screens[4])==5 and len(screens[5])==2 and len(screens[6])==7
+    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.")
 print("Independent geometry model only; Android rendering has not been tested.")

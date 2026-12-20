@@ -20,12 +20,14 @@ internal data class MenuLayout(
     val newGame: MenuBox,
     val levels: MenuBox,
     val settings: MenuBox,
+    val skins: MenuBox,
     val quit: MenuBox,
     val credit: MenuBox,
     val options: List<MenuBox>,
     val difficultyCards: List<MenuBox>,
     val resetActions: List<MenuBox>,
     val chapterCards: List<MenuBox>,
+    val skinCards: List<MenuBox>,
     val stageBanner: MenuBox,
     val levelCards: List<MenuBox>,
     val levelBack: MenuBox
@@ -53,6 +55,7 @@ internal object MenuGeometry {
         val newGame: MenuBox
         val levels: MenuBox
         val settings: MenuBox
+        val skins: MenuBox
         val quit: MenuBox
         val credit: MenuBox
         if (landscape) {
@@ -64,7 +67,8 @@ internal object MenuGeometry {
             newGame = box(0f, .535f, rail, .655f)
             levels = box(0f, .68f, (rail - gap * .42f)/2f, .79f)
             settings = box((rail + gap * .42f)/2f, .68f, rail, .79f)
-            quit = box(0f, .81f, rail, .91f)
+            skins = box(0f, .81f, (rail - gap * .42f)/2f, .91f)
+            quit = box((rail + gap * .42f)/2f, .81f, rail, .91f)
             credit = box(0f, .94f, rail, .995f)
             hero = box(rail+gap, .02f, 1f, .98f)
         } else {
@@ -75,7 +79,8 @@ internal object MenuGeometry {
             newGame = box(0f, .66f, 1f, .76f)
             levels = box(0f, .78f, .485f, .86f)
             settings = box(.515f, .78f, 1f, .86f)
-            quit = box(0f, .88f, 1f, .95f)
+            skins = box(0f, .88f, .485f, .95f)
+            quit = box(.515f, .88f, 1f, .95f)
             credit = box(0f, .965f, 1f, .997f)
         }
 
@@ -128,6 +133,13 @@ internal object MenuGeometry {
             box(x, y, x + cw, y + ch)
         }
 
+        val skinH = (0.62f - gapY * (chapterRows - 1)) / chapterRows
+        val skinCards = List(6) { i ->
+            val x = (i % chapterCols) * (cw + gapX)
+            val y = 0.21f + (i / chapterCols) * (skinH + gapY)
+            box(x, y, x + cw, y + skinH)
+        }
+
         val banner = if (landscape) box(0f, 0.17f, 1f, 0.53f) else box(0f, 0.17f, 1f, 0.35f)
         val stageCols = if (landscape) 5 else 2
         val stageRows = (5 + stageCols - 1) / stageCols
@@ -142,7 +154,7 @@ internal object MenuGeometry {
         val backWidth = min(sw * 0.40f, sh * 0.72f)
         val levelBack = MenuBox(safe.cx - backWidth / 2f, safe.top + sh * 0.865f,
             safe.cx + backWidth / 2f, safe.top + sh * 0.99f)
-        return MenuLayout(safe, title, hero, progress, play, newGame, levels, settings, quit, credit,
-            options, difficultyCards, resetActions, chapters, banner, cards, levelBack)
+        return MenuLayout(safe, title, hero, progress, play, newGame, levels, settings, skins, quit, credit,
+            options, difficultyCards, resetActions, chapters, skinCards, banner, cards, levelBack)
     }
 }

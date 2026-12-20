@@ -144,7 +144,7 @@ print('PASS: wind body opacity reduced 28%, highlights reduced 35%, paint opacit
 
 game=(SRC/'GameView.kt').read_text(); menu=(SRC/'MenuArt.kt').read_text()
 assert 'MenuArt(spiritArt, context.resources)' in game and 'spiritArt.draw(c, bx, by, br' in game and 'spiritArt.draw(c, bx, by, br' in menu
-assert 'spiritArt.draw(c, lx, ly, lr)' in game
+assert 'spiritArt.draw(c, lx, ly, lr, skin = equippedSkin)' in game
 assert 'B_PAUSE_CONTROLS' not in game and 'B_PAUSE_BACK' not in game and 'pauseControls' not in game
 assert 'if (paused) resumeGame()' in game
 assert 'if (screen != Screen.GAME || paused)' in game
