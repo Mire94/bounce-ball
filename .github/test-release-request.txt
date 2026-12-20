@@ -1,1 +1,1 @@
-Build the signed test APK with tighter pilot levels 1, 7 and 16 and above-ground ring placement across all 30 levels. Keep existing releases and tags.
+redesigned all level
