@@ -17,13 +17,25 @@ def read_levels():
         levels.append((name, rows, int(theme)))
     return levels
 
+def read_profiles():
+    source = (SOURCE.parent / "TunnelProfiles.kt").read_text(encoding="utf-8")
+    return re.findall(r'"([0-9A-Z]+)"\s*,\s*//', source)
+
 def validate(levels):
+    profiles = read_profiles()
+    assert len(profiles) == len(levels) == 30
+    passages = 0
     assert len(levels) == 30
     assert len({name for name, _, _ in levels}) == len(levels)
     assert len({tuple(rows) for _, rows, _ in levels}) == len(levels)
     direct_traps = 0
     max_safe_run = 0
-    for name, rows, theme in levels:
+    for (name, rows, theme), profile in zip(levels, profiles):
+        depth = [int(ch, 36) / 4 for ch in profile]
+        assert len(depth) == len(rows[0])*2+1 and depth[0] == depth[-1] == 0, name
+        assert max(depth) > 0 and max(depth) <= 8, name
+        assert not any(ch == "#" for ch in rows[0]), (name, "legacy top block")
+        passages += sum(a == 0 and b > 0 for a,b in zip(depth,depth[1:]))
         assert len(rows) == 12 and len(set(map(len, rows))) == 1, name
         assert 0 <= theme <= 5, name
         assert any(ch in "uUDd" for row in rows for ch in row), (name, "no shallow terrain")
@@ -46,17 +58,20 @@ def validate(levels):
                 if tile in "SbC^Ga":
                     assert r+1 < len(rows) and rows[r+1][c] in "#=", (name, tile, c, r)
                 if tile == "v":
-                    assert r > 0 and rows[r-1][c] == "#", (name, "unsupported ceiling spike", c, r)
+                    assert r > 0 and all(d == r for d in depth[2*c:2*c+3]), (name, "unsupported ceiling spike", c, r)
+                if tile != " " and tile != "v":
+                    # Geometry stays above every interactive marker/floor.
+                    assert max(depth[2*c:2*c+3]) <= r + 1e-6, (name, "roof overlaps marker", c, r, tile)
                 if tile in "/\\uUDd":
                     assert r+1 < len(rows) and rows[r+1][c] == "#", (name, "unsupported ramp", c, r)
-    print(f"PASS: {len(levels)} unique, rectangular, supported level layouts.", flush=True)
+    print(f"PASS: {len(levels)} unique, rectangular, supported level layouts; {passages} continuous tunnel passages.", flush=True)
     print(f"PASS: {direct_traps} direct traps; longest hazard-free stretch {max_safe_run} tiles.", flush=True)
 
 def main():
     levels = read_levels()
     validate(levels)
     if "--routes" in sys.argv:
-        data = str(len(levels)) + "\n" + "".join(name+"\n"+"\n".join(rows)+"\n" for name,rows,_ in levels)
+        data = str(len(levels)) + "\n" + "".join(name+"\n"+"\n".join(rows)+"\n"+profile+"\n" for (name,rows,_),profile in zip(levels,read_profiles()))
         with tempfile.TemporaryDirectory() as d:
             checker = Path(d) / "route_check"
             subprocess.run(["g++", "-std=c++17", "-O2", str(ROOT/"tests/route_check.cpp"), "-o", str(checker)], check=True)

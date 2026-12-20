@@ -6,34 +6,51 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
+import android.graphics.LinearGradient
+import android.graphics.PorterDuff
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import kotlin.math.atan
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Modern, original foreground materials; strictly visual, no collision state. */
 internal class MapArt(private val resources: Resources) {
-    private enum class Material(val body: Int, val rim: Int, val edge: Int, val base: Int, val cap: Int, val accent: Int) {
-        FOREST(R.drawable.mat_forest_body, R.drawable.mat_forest_rim, R.drawable.mat_forest_edge, 0xff504335.toInt(), 0xff708e42.toInt(), 0xffa1cb6a.toInt()),
-        CITY(R.drawable.mat_city_body, R.drawable.mat_city_rim, R.drawable.mat_city_edge, 0xff3b4149.toInt(), 0xffa8a394.toInt(), 0xfff5bb58.toInt()),
-        MOUNTAIN(R.drawable.mat_mountain_body, R.drawable.mat_mountain_rim, R.drawable.mat_mountain_edge, 0xff495562.toInt(), 0xffbbbfc7.toInt(), 0xffb6e3f6.toInt()),
-        ROOFTOP(R.drawable.mat_rooftop_body, R.drawable.mat_rooftop_rim, R.drawable.mat_rooftop_edge, 0xff323c4a.toInt(), 0xff687f8c.toInt(), 0xff62e9ec.toInt()),
-        VILLAGE(R.drawable.mat_village_body, R.drawable.mat_village_rim, R.drawable.mat_village_edge, 0xff8a6543.toInt(), 0xffcba366.toInt(), 0xfff6d49a.toInt()),
-        ISLAND(R.drawable.mat_island_body, R.drawable.mat_island_rim, R.drawable.mat_island_edge, 0xffa98458.toInt(), 0xffdbc89d.toInt(), 0xff7bd8ce.toInt())
+    private enum class Material(val body: Int, val rim: Int, val edge: Int, val tunnel: Int, val base: Int, val cap: Int, val accent: Int) {
+        FOREST(R.drawable.mat_forest_body, R.drawable.mat_forest_rim, R.drawable.mat_forest_edge, R.drawable.mat_forest_tunnel, 0xff504335.toInt(), 0xff708e42.toInt(), 0xffa1cb6a.toInt()),
+        CITY(R.drawable.mat_city_body, R.drawable.mat_city_rim, R.drawable.mat_city_edge, R.drawable.mat_city_tunnel, 0xff3b4149.toInt(), 0xffa8a394.toInt(), 0xfff5bb58.toInt()),
+        MOUNTAIN(R.drawable.mat_mountain_body, R.drawable.mat_mountain_rim, R.drawable.mat_mountain_edge, R.drawable.mat_mountain_tunnel, 0xff495562.toInt(), 0xffbbbfc7.toInt(), 0xffb6e3f6.toInt()),
+        ROOFTOP(R.drawable.mat_rooftop_body, R.drawable.mat_rooftop_rim, R.drawable.mat_rooftop_edge, R.drawable.mat_rooftop_tunnel, 0xff323c4a.toInt(), 0xff687f8c.toInt(), 0xff62e9ec.toInt()),
+        VILLAGE(R.drawable.mat_village_body, R.drawable.mat_village_rim, R.drawable.mat_village_edge, R.drawable.mat_village_tunnel, 0xff8a6543.toInt(), 0xffcba366.toInt(), 0xfff6d49a.toInt()),
+        ISLAND(R.drawable.mat_island_body, R.drawable.mat_island_rim, R.drawable.mat_island_edge, R.drawable.mat_island_tunnel, 0xffa98458.toInt(), 0xffdbc89d.toInt(), 0xff7bd8ce.toInt())
     }
 
-    private class Texture(bitmap: Bitmap, yMode: Shader.TileMode) {
+    private class Texture(bitmap: Bitmap, yMode: Shader.TileMode, xMode: Shader.TileMode) {
         val width = bitmap.width.toFloat()
         val height = bitmap.height.toFloat()
-        // Mirrored repeats avoid discontinuous seams at the edges of painted textures.
-        val shader = BitmapShader(bitmap, Shader.TileMode.MIRROR, yMode)
+        // Bodies are packaged with periodic seams, while other artwork can
+        // use mirrored repeats to avoid discontinuous texture edges.
+        val shader = BitmapShader(bitmap, xMode, yMode)
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shape = Path()
+    private val roofLine = Path()
+    // Reusable gradient masks avoid off-screen layers or per-frame bitmaps.
+    private val fadeIn = LinearGradient(0f, 0f, 1f, 0f, 0x00000000, Color.WHITE, Shader.TileMode.CLAMP)
+    private val fadeOut = LinearGradient(0f, 0f, 1f, 0f, Color.WHITE, 0x00000000, Shader.TileMode.CLAMP)
+    private val fallbackFadeIn = LinearGradient(0f, 0f, 1f, 0f, 0x00141920, 0xff141920.toInt(), Shader.TileMode.CLAMP)
+    private val fallbackFadeOut = LinearGradient(0f, 0f, 1f, 0f, 0xff141920.toInt(), 0x00141920, Shader.TileMode.CLAMP)
+    private val roofShade = LinearGradient(0f, 0f, 0f, 1f,
+        intArrayOf(0xb9000509.toInt(), 0x64000509, 0x08000509),
+        floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+    private var wall: Texture? = null
+    private var wallIn: Shader? = null
+    private var wallOut: Shader? = null
     private val matrix = Matrix()
     private val sawShade = RadialGradient(-0.28f, -0.36f, 1.35f,
         intArrayOf(0xffeef4fa.toInt(), 0xffa6b4c0.toInt(), 0xff4e5e6d.toInt()),
@@ -52,7 +69,7 @@ internal class MapArt(private val resources: Resources) {
     private var camera = 0f
     private var low = false
 
-    private fun load(id: Int, low: Boolean, yMode: Shader.TileMode = Shader.TileMode.MIRROR, alpha: Boolean = false): Texture? {
+    private fun load(id: Int, low: Boolean, yMode: Shader.TileMode = Shader.TileMode.MIRROR, alpha: Boolean = false, xMode: Shader.TileMode = Shader.TileMode.MIRROR): Texture? {
         return try {
             val opts = BitmapFactory.Options().apply {
                 inScaled = false
@@ -60,7 +77,7 @@ internal class MapArt(private val resources: Resources) {
                 inPreferredConfig = if (low && !alpha) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
             }
             val bitmap = BitmapFactory.decodeResource(resources, id, opts) ?: return null
-            Texture(bitmap, yMode)
+            Texture(bitmap, yMode, xMode)
         } catch (_: RuntimeException) {
             null
         } catch (_: OutOfMemoryError) {
@@ -68,7 +85,7 @@ internal class MapArt(private val resources: Resources) {
         }
     }
 
-    /** Only the current material trio and four shared hazard textures are resident. */
+    /** Only the current themed material set and four shared hazard textures are resident. */
     fun prepare(scene: Backdrop, low: Boolean) {
         if (loaded == scene && sampled == low) return
         paint.shader = null
@@ -84,6 +101,7 @@ internal class MapArt(private val resources: Resources) {
         body = null
         rim = null
         edge = null
+        wall = null; wallIn = null; wallOut = null
         if (reloadCommon) {
             water = null; lava = null; pit = null; metal = null
             water = load(R.drawable.mat_water, low)
@@ -91,16 +109,25 @@ internal class MapArt(private val resources: Resources) {
             pit = load(R.drawable.mat_pit, low)
             metal = load(R.drawable.mat_metal, low)
         }
-        body = load(material.body, low)
+        body = load(material.body, low, Shader.TileMode.REPEAT, xMode = Shader.TileMode.REPEAT)
         rim = load(material.rim, low, Shader.TileMode.CLAMP)
         edge = load(material.edge, low, Shader.TileMode.CLAMP, alpha = true)
+        wall = load(material.tunnel, low, Shader.TileMode.CLAMP)
+        wall?.let {
+            try {
+                wallIn = ComposeShader(it.shader, fadeIn, PorterDuff.Mode.DST_IN)
+                wallOut = ComposeShader(it.shader, fadeOut, PorterDuff.Mode.DST_IN)
+            } catch (_: RuntimeException) {
+                wallIn = null; wallOut = null
+            }
+        }
         loaded = scene
         sampled = low
     }
 
     fun clear() {
         paint.shader = null
-        body = null; rim = null; edge = null; water = null; lava = null; pit = null; metal = null
+        body = null; rim = null; edge = null; wall = null; wallIn = null; wallOut = null; water = null; lava = null; pit = null; metal = null
         loaded = null
     }
 
@@ -116,7 +143,8 @@ internal class MapArt(private val resources: Resources) {
         ts = tileSize
         camera = camX
         low = lowGraphics
-        place(body, ts * 2.4f, ts * 1.8f, -camera, 0f)
+        // Seam-matched, non-mirrored tiles keep the material grain natural.
+        place(body, ts * 7.2f, ts * 7.2f, -camera, 0f)
         val waterW = ts * 2.6f
         val lavaW = ts * 2.15f
         // Wrap at two texture widths (the period of MIRROR); no animation in Low.
@@ -145,6 +173,111 @@ internal class MapArt(private val resources: Resources) {
         fill(rim, material.cap)
         c.drawRect(l, t, right, t + depth, paint)
         paint.shader = null
+    }
+
+    /**
+     * Real tunnel presentation: recessed, theme-matched wall art behind the
+     * route, with feathered daylight at the portals and a single continuous
+     * solid ceiling contour. It is drawn before hazards and the player.
+     */
+    fun drawTunnels(c: Canvas, layout: TunnelLayout, width: Float, height: Float) {
+        for (span in layout.spans) {
+            val left = span.left * ts - camera
+            val right = span.right * ts - camera
+            if (right < -ts || left > width + ts) continue
+            val fade = minOf(ts * 2.2f, (right - left) * 0.30f)
+            val wallTop = maxOf(0f, (span.maxDepth - 0.9f) * ts)
+            val wallH = maxOf(ts * 3f, height - wallTop)
+            place(wall, wallH * 1.35f, wallH, -camera, wallTop)
+            // Three batched draws per wall, including smooth portal fades.
+            fill(wall, 0xff141920.toInt())
+            c.drawRect(left + fade, 0f, right - fade, height, paint)
+            matrix.setScale(fade, 1f)
+            matrix.postTranslate(left, 0f)
+            fadeIn.setLocalMatrix(matrix)
+            fallbackFadeIn.setLocalMatrix(matrix)
+            paint.color = Color.WHITE
+            paint.shader = wallIn ?: fallbackFadeIn
+            c.drawRect(left, 0f, left + fade, height, paint)
+            matrix.setScale(fade, 1f)
+            matrix.postTranslate(right - fade, 0f)
+            fadeOut.setLocalMatrix(matrix)
+            fallbackFadeOut.setLocalMatrix(matrix)
+            paint.shader = wallOut ?: fallbackFadeOut
+            c.drawRect(right - fade, 0f, right, height, paint)
+            paint.shader = null
+
+            roofLine.reset()
+            roofLine.moveTo(left, layout.depth[span.first] * ts)
+            shape.reset()
+            shape.moveTo(left, 0f)
+            shape.lineTo(left, layout.depth[span.first] * ts)
+            for (run in span.runs) {
+                val xx = run.last * 0.5f * ts - camera
+                val yy = layout.depth[run.last] * ts
+                roofLine.lineTo(xx, yy)
+                shape.lineTo(xx, yy)
+            }
+            shape.lineTo(right, 0f)
+            shape.close()
+            // Shadow underneath the solid boundary gives the passage depth.
+            solid(0xa000080c.toInt())
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = ts * 0.30f
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeCap = Paint.Cap.ROUND
+            c.drawPath(roofLine, paint)
+            fill(body, material.base)
+            c.drawPath(shape, paint)
+            matrix.setScale(1f, maxOf(ts, span.maxDepth * ts))
+            roofShade.setLocalMatrix(matrix)
+            paint.color = Color.WHITE
+            paint.shader = roofShade
+            c.drawPath(shape, paint)
+            paint.shader = null
+
+            // Each collinear run gets a continuous textured overhang, not
+            // a border around the old square tiles. Cull runs outside view.
+            val tex = edge
+            if (tex != null && !low) {
+                val inside = ts * 0.29f
+                val outside = ts * (if (material == Material.FOREST) 0.19f else 0.11f)
+                fill(tex, Color.WHITE)
+                for (run in span.runs) {
+                    val x1 = run.first * 0.5f * ts - camera
+                    val x2 = run.last * 0.5f * ts - camera
+                    if (x2 < -ts || x1 > width + ts) continue
+                    val y1 = layout.depth[run.first] * ts
+                    val y2 = layout.depth[run.last] * ts
+                    val length = sqrt(1f + run.grade * run.grade)
+                    matrix.setScale(ts * 2.45f / tex.width, (inside + outside) / length / tex.height)
+                    matrix.postTranslate(-run.first * 0.5f * ts * length, 0f)
+                    matrix.postRotate(atan(run.grade) * 57.29578f)
+                    matrix.postTranslate(x1, y1 - inside)
+                    tex.shader.setLocalMatrix(matrix)
+                    shape.reset()
+                    shape.moveTo(x1, maxOf(0f, y1 - inside))
+                    shape.lineTo(x2, maxOf(0f, y2 - inside))
+                    shape.lineTo(x2, y2 + outside)
+                    shape.lineTo(x1, y1 + outside)
+                    shape.close()
+                    c.drawPath(shape, paint)
+                }
+                paint.shader = null
+            } else {
+                // Low retains the full arch and a continuous material bevel,
+                // without a separate textured draw for every slope run.
+                solid((material.cap and 0x00ffffff) or 0xb0000000.toInt())
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = ts * 0.09f
+                c.drawPath(roofLine, paint)
+            }
+            solid(0x50000810)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = ts * 0.035f
+            c.drawPath(roofLine, paint)
+            paint.style = Paint.Style.FILL
+        }
     }
 
     /**
@@ -214,7 +347,7 @@ internal class MapArt(private val resources: Resources) {
     }
 
     /** Draw the shared physical profile, including the new half-height ramps. */
-    fun drawSlope(c: Canvas, ch: Char, col: Int, l: Float, t: Float) {
+    fun drawSlope(c: Canvas, ch: Char, col: Int, l: Float, t: Float, leftEdge: Boolean, rightEdge: Boolean) {
         val yL = t + ts * TerrainProfile.left(ch)
         val yR = t + ts * TerrainProfile.right(ch)
         val yB = t + ts
@@ -252,25 +385,65 @@ internal class MapArt(private val resources: Resources) {
         fill(rim, material.cap)
         c.drawPath(shape, paint)
         paint.shader = null
+        if (leftEdge) slopeSide(c, l, minOf(yB, yL + thickness), yB, true)
+        if (rightEdge) slopeSide(c, l + ts, minOf(yB, yR + thickness), yB, false)
     }
 
-    /** Thin engineered platforms stay clearly distinct from solid terrain. */
-    fun drawPlatform(c: Canvas, l: Float, t: Float, leftEnd: Boolean, rightEnd: Boolean) {
-        fill(metal, 0xff495361.toInt())
-        c.drawRect(l, t, l + ts + 0.5f, t + ts * 0.24f, paint)
-        paint.shader = null
-        flatRim(c, l, t, l + ts + 0.5f, ts * 0.105f)
-        solid(0xee202a36.toInt())
-        c.drawRect(l, t + ts * 0.18f, l + ts + 0.5f, t + ts * 0.27f, paint)
-        solid(material.accent)
-        c.drawRect(l, t + ts * 0.12f, l + ts + 0.5f, t + ts * 0.16f, paint)
-        if (!low) {
-            solid(0xffd0dbe1.toInt())
-            c.drawCircle(l + ts * 0.5f, t + ts * 0.20f, ts * 0.027f, paint)
+    private fun slopeSide(c: Canvas, edgeX: Float, yTop: Float, yBottom: Float, leftSide: Boolean) {
+        val tex = edge ?: return
+        if (yTop >= yBottom) return
+        val inside = ts * 0.19f
+        val out = ts * 0.10f
+        fill(tex, Color.WHITE)
+        matrix.setScale(ts * 1.65f / tex.width, (inside + out) / tex.height)
+        if (leftSide) {
+            matrix.postTranslate(-yTop, 0f)
+            matrix.postRotate(90f)
+            matrix.postTranslate(edgeX + inside, yTop)
+            tex.shader.setLocalMatrix(matrix)
+            c.drawRect(edgeX - out, yTop, edgeX + inside, yBottom, paint)
+        } else {
+            matrix.postTranslate(yBottom, 0f)
+            matrix.postRotate(-90f)
+            matrix.postTranslate(edgeX - inside, yBottom)
+            tex.shader.setLocalMatrix(matrix)
+            c.drawRect(edgeX - inside, yTop, edgeX + out, yBottom, paint)
         }
-        solid(0xff26313b.toInt())
-        if (leftEnd) c.drawRect(l, t + ts * 0.14f, l + ts * 0.08f, t + ts * 0.32f, paint)
-        if (rightEnd) c.drawRect(l + ts * 0.92f, t + ts * 0.14f, l + ts, t + ts * 0.32f, paint)
+        paint.shader = null
+    }
+
+    /** Tapered, continuous one-way deck. Its upper surface stays at physics Y. */
+    fun drawPlatformStrip(c: Canvas, l: Float, t: Float, right: Float, leftEnd: Boolean, rightEnd: Boolean) {
+        val r = right + (if (rightEnd) 0f else 0.5f)
+        val lip = ts * 0.23f
+        val depth = ts * 0.35f
+        val lowerL = l + (if (leftEnd) lip else 0f)
+        val lowerR = r - (if (rightEnd) lip else 0f)
+        shape.reset()
+        shape.moveTo(l, t)
+        shape.lineTo(r, t)
+        shape.lineTo(r, t + ts * 0.11f)
+        shape.lineTo(lowerR, t + depth)
+        shape.lineTo(lowerL, t + depth)
+        shape.lineTo(l, t + ts * 0.11f)
+        shape.close()
+        val engineered = material == Material.CITY || material == Material.ROOFTOP
+        fill(if (engineered) metal else body, material.base)
+        c.drawPath(shape, paint)
+        paint.shader = null
+        flatRim(c, l, t, r, ts * 0.10f)
+        solid(0xb81a242b.toInt())
+        c.drawRect(lowerL, t + ts * 0.29f, lowerR, t + depth, paint)
+        solid(material.accent)
+        c.drawRect(lowerL, t + ts * 0.13f, lowerR, t + ts * 0.16f, paint)
+        if (!low && engineered) {
+            solid(0xffd0dbe1.toInt())
+            var xx = l + ts * 0.5f
+            while (xx < r - ts * 0.2f) {
+                c.drawCircle(xx, t + ts * 0.23f, ts * 0.026f, paint)
+                xx += ts
+            }
+        }
     }
 
     fun drawLiquid(c: Canvas, l: Float, t: Float, surface: Boolean, isLava: Boolean, col: Int, time: Float) {

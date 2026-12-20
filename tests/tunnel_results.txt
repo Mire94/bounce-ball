@@ -1,0 +1,33 @@
+PASS: 46 tapered tunnel passages across all 30 levels; all ceiling spikes mounted exactly.
+PASS: 1744 modeled visible windows; tunnel calls Smooth=24098, Low=10904.
+Only visible spans/runs are drawn; counts are a model, not measured performance.
+  Thornwood Hollow: 1 passage(s), lowest roof at 7.00 tiles
+  Flooded Culvert: 1 passage(s), lowest roof at 6.00 tiles
+  Rustworks: 2 passage(s), lowest roof at 7.00 tiles
+  Hanging Gardens: 1 passage(s), lowest roof at 7.00 tiles
+  Ember Furnace: 1 passage(s), lowest roof at 6.00 tiles
+  Dune Serpents: 1 passage(s), lowest roof at 4.25 tiles
+  Needle Tunnels: 2 passage(s), lowest roof at 8.00 tiles
+  Rooftop Switch: 1 passage(s), lowest roof at 4.25 tiles
+  Coral Platforms: 1 passage(s), lowest roof at 4.25 tiles
+  Crimson Ramparts: 1 passage(s), lowest roof at 4.25 tiles
+  Foundry Shafts: 2 passage(s), lowest roof at 7.00 tiles
+  Canyon Staircase: 1 passage(s), lowest roof at 4.25 tiles
+  Storm Drain: 3 passage(s), lowest roof at 8.00 tiles
+  Moonstone Drop: 1 passage(s), lowest roof at 4.25 tiles
+  Volcanic Chimneys: 1 passage(s), lowest roof at 6.00 tiles
+  Obsidian Teeth: 2 passage(s), lowest roof at 7.00 tiles
+  Pier Labyrinth: 1 passage(s), lowest roof at 4.25 tiles
+  Neon Press: 3 passage(s), lowest roof at 7.00 tiles
+  Viper Valley: 1 passage(s), lowest roof at 6.00 tiles
+  Skyline Fault: 1 passage(s), lowest roof at 2.75 tiles
+  Boiling River: 1 passage(s), lowest roof at 6.00 tiles
+  Crystal Catacombs: 3 passage(s), lowest roof at 8.00 tiles
+  Harbour Wreck: 2 passage(s), lowest roof at 7.00 tiles
+  Sawtooth Heights: 1 passage(s), lowest roof at 4.25 tiles
+  Inferno Gauntlet: 2 passage(s), lowest roof at 6.00 tiles
+  Blackstone Locks: 4 passage(s), lowest roof at 8.00 tiles
+  Citadel Breach: 1 passage(s), lowest roof at 7.00 tiles
+  Abyssal Reef: 1 passage(s), lowest roof at 6.00 tiles
+  Summit of Thorns: 1 passage(s), lowest roof at 6.00 tiles
+  The Final Crucible: 2 passage(s), lowest roof at 6.00 tiles

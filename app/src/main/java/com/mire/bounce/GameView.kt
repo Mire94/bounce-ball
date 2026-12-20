@@ -224,6 +224,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var score = 0
     private var scoreAtStart = 0
     private var grid: Array<CharArray> = arrayOf()
+    private var tunnels = TunnelLayout("0")
     private var lw = 1
     private var lh = 12
     private var x = 0f
@@ -758,6 +759,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         grid = Array(lh) { r ->
             CharArray(lw) { c -> if (c < def.rows[r].length) def.rows[r][c] else ' ' }
         }
+        tunnels = TunnelLayout(TUNNEL_PROFILES[index])
         goalCol = -1
         goalRow = -1
         for (r in 0 until lh) {
@@ -1033,17 +1035,39 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             val support = floorInBand(feet - reach, feet + reach)
             y = if (support.isFinite()) support - HB else oldGroundY
         }
+        // Swept horizontal contact with the shaped tunnel shoulder. A jumping
+        // ball cannot enter the roof from its sloping side; a grounded ball
+        // remains on its real floor profile rather than being pushed into it.
+        if (x != oldX && y < tunnels.ceilingLimit(x, HB) - EPS) {
+            if (followingGround) {
+                x = oldX
+                y = oldGroundY
+            } else {
+                var safe = oldX
+                var blocked = x
+                repeat(7) {
+                    val mid = (safe + blocked) * 0.5f
+                    if (y >= tunnels.ceilingLimit(mid, HB) - EPS) safe = mid
+                    else blocked = mid
+                }
+                x = safe
+            }
+            vx = 0f
+        }
         val travelX = x - oldX
         val travelY = if (followingGround) y - oldGroundY else 0f
         val oldY = y
         y += vy * dt
         onGround = false
         collideY(oldY, abs(x - oldX))
-        // Keep the ball visible if a spring launches it above the map.
-        if (y < HB) {
-            y = HB
+        // Exact circular contact with flat or sloped tunnel undersides, and
+        // the original screen-top boundary in open sky.
+        val ceiling = tunnels.ceilingLimit(x, HB)
+        if (y < ceiling) {
+            y = ceiling
             vy = max(vy, 0f)
             springBoost = false
+            onGround = false
         }
         // Match visual roll to the actual length of travel along the ramp.
         // Flat ground and air keep their horizontal roll; collisions cannot spin
@@ -1313,6 +1337,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // Batch solid strips in both graphics modes. Their texture coordinates
         // are continuous in world space, so tiles no longer form a brick grid.
         mapArt.beginFrame(ts, camX, time, lowGraphics)
+        mapArt.drawTunnels(c, tunnels, w, h)
         for (r in 0 until lh) {
             var col = c0
             while (col <= c1) {
@@ -1329,6 +1354,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     mapArt.drawStrip(c, start * ts - camX, r * ts, col * ts - camX,
                         top, bottom, !isTerrainTile(tileAt(start - 1, r)),
                         !isTerrainTile(tileAt(col, r)))
+                    continue
+                }
+                if (ch == '=') {
+                    val start = col
+                    do { col++ } while (col <= c1 && grid[r][col] == '=')
+                    mapArt.drawPlatformStrip(c, start * ts - camX, r * ts, col * ts - camX,
+                        tileAt(start - 1, r) != '=', tileAt(col, r) != '=')
                     continue
                 }
                 if (ch != ' ' && ch != 'S') {
@@ -1366,8 +1398,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun drawTile(c: Canvas, ch: Char, col: Int, r: Int, l: Float, t: Float, ts: Float) {
         when (ch) {
-            '=' -> mapArt.drawPlatform(c, l, t, tileAt(col - 1, r) != '=', tileAt(col + 1, r) != '=')
-            '/', '\\', 'u', 'U', 'D', 'd' -> mapArt.drawSlope(c, ch, col, l, t)
+            '/', '\\', 'u', 'U', 'D', 'd' -> mapArt.drawSlope(c, ch, col, l, t, !isTerrainTile(tileAt(col - 1, r)), !isTerrainTile(tileAt(col + 1, r)))
             '^' -> mapArt.drawSpikes(c, l, t, false)
             'v' -> mapArt.drawSpikes(c, l, t, true)
             '~' -> mapArt.drawLiquid(c, l, t, tileAt(col, r - 1) != '~', false, col, time)

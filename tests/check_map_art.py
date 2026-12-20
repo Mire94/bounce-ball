@@ -10,13 +10,13 @@ ART = ROOT / "app/src/main/res/drawable-nodpi"
 
 def main():
     source = (SRC / "MapArt.kt").read_text()
-    materials = re.findall(r"([A-Z_]+)\(R.drawable.(mat_[a-z]+_body), R.drawable.(mat_[a-z]+_rim), R.drawable.(mat_[a-z]+_edge),", source)
+    materials = re.findall(r"([A-Z_]+)\(R.drawable.(mat_[a-z]+_body), R.drawable.(mat_[a-z]+_rim), R.drawable.(mat_[a-z]+_edge), R.drawable.(mat_[a-z]+_tunnel),", source)
     scenes = set(re.findall(r"([A-Z_]+)\(R.drawable.bg_[a-z]+\)", (SRC / "LevelScenery.kt").read_text()))
     assert len(materials) == len(scenes) == 6
     assert set(m[0] for m in materials) == scenes
     refs = set(re.findall(r"R.drawable.(mat_[a-z_]+)", source))
     files = {p.stem: p for p in ART.glob("mat_*.webp")}
-    assert set(files) == refs and len(refs) == 22
+    assert set(files) == refs and len(refs) == 28
     total = sum(p.stat().st_size for p in files.values())
     def art_dimensions(p):
         if p.stem.endswith("_edge"):
@@ -28,12 +28,12 @@ def main():
                     1 + int.from_bytes(data[27:30], "little"))
         return dimensions(p)
     res = {name: art_dimensions(p) for name,p in files.items()}
-    assert all(res[b] == (320,240) and res[r] == (320,64) and res[e] == (320,112) for _,b,r,e in materials)
+    assert all(res[b] == (448,448) and res[r] == (320,64) and res[e] == (320,112) and res[t] == (384,384) for _,b,r,e,t in materials)
     shared = ["mat_water", "mat_lava", "mat_pit", "mat_metal"]
     assert all(res[p] == (256,256) for p in shared)
-    assert total < 460 * 1024
-    pixels = 320*240 + 320*64 + 320*112 + 4*256*256
-    print(f"PASS: six material trios (including alpha cliff trims) and four shared hazard images; {total/1024:.1f} KiB compressed.")
+    assert total < 720 * 1024
+    pixels = 448*448 + 320*64 + 320*112 + 384*384 + 4*256*256
+    print(f"PASS: six material sets (including alpha cliff trims and recessed tunnel walls) and four shared hazard images; {total/1024:.1f} KiB compressed.")
     print(f"PASS: live MapArt pixel budget <= {pixels*4/1024:.1f} KiB Smooth, <= {pixels/1024:.1f} KiB Low (ARGB worst case; preferred RGB_565 is smaller).")
     # The upper cap stays within the same polygon as physical contact.
     depth = .22
@@ -46,8 +46,8 @@ def main():
             assert 0 <= x <= 1 and 0 <= y <= 1 and y >= left+(right-left)*x-1e-6
     print("PASS: all six ramp rims remain within the physical profile; no elevated visual lip.")
     assert "if (low) 2 else 1" in source and "if (low) 0f else" in source
-    assert "Shader.TileMode.MIRROR" in source
-    print("PASS: Low uses sampled textures and static liquids; mirrored world repeats in both modes.")
+    assert "Shader.TileMode.MIRROR" in source and "xMode = Shader.TileMode.REPEAT" in source
+    print("PASS: Low uses sampled textures and static liquids; periodic body textures and mirrored trim repeats in both modes.")
 
 if __name__ == "__main__":
     main()

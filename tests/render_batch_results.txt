@@ -1,3 +1,3 @@
 PASS: 1744 viewports in both quality modes, no missing/extra solid blocks or incorrectly grouped rims.
-Solid ground drawing calls (model only): old brick=527652, previous sprite=75424, textured Smooth=40812, textured Low=40812
+Solid ground drawing calls (model only): old brick=328410, previous sprite=46049, textured Smooth=21381, textured Low=21381
 These are modeled draw-call counts, not measured FPS or whole-frame performance.

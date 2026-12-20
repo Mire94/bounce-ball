@@ -21,6 +21,25 @@ struct State {
 };
 struct Map {
     vector<string> rows;
+    vector<float> roof;
+    vector<float> roofGrade, roofTangent;
+    void setRoof(string const &profile) {
+        roof.clear();roofGrade.clear();roofTangent.clear();
+        for(char ch:profile)roof.push_back((ch<='9'?ch-'0':ch-'A'+10)*.25f);
+        for(size_t i=0;i+1<roof.size();i++){float g=(roof[i+1]-roof[i])*2.f;roofGrade.push_back(g);roofTangent.push_back(g/sqrt(1.f+g*g));}
+    }
+    float roofLimit(float x) const {
+        if(roofGrade.empty())return HB;
+        float best=HB;
+        int i0=max(0,int(floor((x-HB)*2.f))),i1=min(int(roofGrade.size())-1,int(floor((x+HB)*2.f)));
+        for(int i=i0;i<=i1;i++){
+            if(roof[i]==0.f&&roof[i+1]==0.f)continue;
+            float l=i*.5f,px=clamp(x+HB*roofTangent[i],l,l+.5f),off=abs(x-px);
+            if(off>=HB)continue;
+            best=max(best,roof[i]+roofGrade[i]*(px-l)+sqrt(max(0.f,HB*HB-off*off)));
+        }
+        return best;
+    }
     int w=0,h=0;
     char at(int c,int r) const { return c>=0&&c<w&&r>=0&&r<h?rows[r][c]:' '; }
     State spawn(char marker) const {
@@ -132,6 +151,18 @@ struct Map {
             float fl=floorBand(s,feet-band,feet+band);
             s.y=isfinite(fl)?fl-HB:oldGroundY;
         }
+        if(s.x!=ox&&s.y<roofLimit(s.x)-EPS){
+            if(following){s.x=ox;s.y=oldGroundY;}
+            else{
+                float safe=ox,blocked=s.x;
+                for(int j=0;j<7;j++){
+                    float mid=(safe+blocked)*.5f;
+                    if(s.y>=roofLimit(mid)-EPS)safe=mid;else blocked=mid;
+                }
+                s.x=safe;
+            }
+            s.vx=0;
+        }
         float oy=s.y;
         bool wasGround=s.ground;
         s.y+=s.vy*DT;s.ground=false;
@@ -148,7 +179,8 @@ struct Map {
                 s.y=r+1.f+HB;s.vy=0;s.boost=false;break;
             }
         }
-        if(s.y<HB){s.y=HB;s.vy=max(s.vy,0.f);s.boost=false;}
+        float ceiling=roofLimit(s.x);
+        if(s.y<ceiling){s.y=ceiling;s.vy=max(s.vy,0.f);s.boost=false;s.ground=false;}
         for(int r=max(0,int(floor(s.y-HB)));r<=min(h-1,int(floor(s.y+HB)));r++){
             for(int c=max(0,int(floor(s.x-HB)));c<=min(w-1,int(floor(s.x+HB)));c++){
                 char ch=at(c,r);
@@ -296,8 +328,56 @@ bool shallowContactSmoke(){
     }
     return all;
 }
+// Independent closest-point geometry verifies the underside contact, rather
+// than using roofLimit to decide whether roofLimit works.
+float roofDistance(Map const &m,State const &s){
+    float best=INF;
+    for(size_t i=0;i+1<m.roof.size();i++){
+        if(m.roof[i]==0.f&&m.roof[i+1]==0.f)continue;
+        float ax=i*.5f,ay=m.roof[i],dx=.5f,dy=m.roof[i+1]-ay;
+        float t=clamp(((s.x-ax)*dx+(s.y-ay)*dy)/(dx*dx+dy*dy),0.f,1.f);
+        best=min(best,hypot(s.x-ax-t*dx,s.y-ay-t*dy));
+    }
+    return best;
+}
+bool tunnelContactSmoke(){
+    Map m;m.w=14;m.h=12;m.rows=vector<string>(12,string(14,' '));
+    for(int c=0;c<m.w;c++)for(int r=10;r<12;r++)m.rows[r][c]='#';
+    // Zero-depth portal, ascending shoulder, level vault, exit shoulder.
+    string profile="0000026AEIMOOOOOMIEA620000000";
+    m.setRoof(profile);
+    bool all=true;
+    for(float x:{3.5f,5.f,6.5f,8.f,9.5f}){
+        State s;s.x=x;s.y=m.roofLimit(x)+.8f;s.vy=-9.f;
+        bool touched=false;float err=INF;
+        for(int t=0;t<35;t++){
+            m.tick(s,0,true);
+            if(s.vy>=0.f){err=abs(roofDistance(m,s)-HB);touched=err<.0035f;break;}
+        }
+        cout<<"SMOKE tunnel underside tangent x="<<x<<": "<<(touched?"PASS":"FAIL")<<" radius_error="<<err<<endl;
+        all&=touched;
+    }
+    State s;s.x=3.25f;s.y=m.roofLimit(s.x)+.005f;s.vx=5.2f;
+    bool clear=true,blocked=false;
+    float minDistance=INF;
+    for(int t=0;t<360&&s.x<12.f;t++){
+        m.tick(s,1,false);
+        if(abs(s.vx)<EPS)blocked=true;
+        float d=roofDistance(m,s);
+        minDistance=min(minDistance,d);
+        if(d<HB-.0035f)clear=false;
+        int i=clamp(int(floor(s.x*2.f)),0,int(m.roof.size())-2);
+        float actual=m.roof[i]+(m.roof[i+1]-m.roof[i])*(s.x*2.f-i);
+        if(s.y<actual)clear=false;
+    }
+    bool crossed=clear&&blocked&&s.x>=12.f;
+    cout<<"SMOKE sloped tunnel shoulder (airborne horizontal contact): "<<(crossed?"PASS":"FAIL")<<" minimum_radius="<<minDistance<<" x="<<s.x<<endl;
+    all&=crossed;
+    return all;
+}
 bool smoke(){
     bool all=contactSmoke();
+    all=tunnelContactSmoke()&&all;
     all=shallowContactSmoke()&&all;
     // Build a supported rising/falling ramp and rest the ball at the midpoint.
     for(char slope:{'/','\\'}){
@@ -358,7 +438,7 @@ int main(int argc,char**argv){
     for(int i=1;i<=count;i++){
         string name;getline(cin,name);Map m;m.h=12;
         for(int r=0;r<m.h;r++){string line;getline(cin,line);m.rows.push_back(line);}
-        m.w=m.rows[0].size();
+        m.w=m.rows[0].size();string profile;getline(cin,profile);m.setRoof(profile);
         if(argc>1&&stoi(argv[1])!=i)continue;
         for(char start:{'S','C'}){
             if(start=='C'&&m.spawn('C').x==0)continue;
