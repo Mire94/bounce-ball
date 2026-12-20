@@ -324,7 +324,123 @@ class Course:
         original=sorted(r*self.x+c for c,r in chosen)
         return rows,encode(self.samples),'@'+encode(self.roof),self.gates,self.landmark,self.sequence,original
 
+def build_pilot(i):
+    """Hand-authored prototypes: opening lesson, coastal fork, and mountain climb."""
+    c=Course(i)
+    c.sequence=['hand-authored pilot']
+    rings=list(c.pads)
+    def pad(length, picks=(), hazards=()):
+        x=c.flat(length)
+        for k in picks:
+            rings.append((x+k,c.y-1))
+        for k,ch in hazards:
+            c.put(x+k,c.y-1,ch)
+        return x
+    def rise(length,amount):
+        c.ease(length,c.y-amount)
+    def vault(a,b,clearance):
+        # Eight-tile shoulders expose the actual entry and exit, not a door.
+        for k in range((b-a)*RATE+1):
+            t=min(1,k/(8*RATE),((b-a)*RATE-k)/(8*RATE))
+            x=a*RATE+k
+            c.roof[x]=(c.samples[x]-clearance)*(.5-.5*math.cos(math.pi*t))
+    def fork(depth, length, broken=False):
+        a=c.x; rim=c.y
+        pad(7)
+        rise(10,-depth)
+        pocket=pad(length)
+        if broken:c.landmark=(pocket-1,c.y)
+        rise(10,depth)
+        pad(5)
+        left=a+7; right=c.x-5; deck=rim-2
+        # Steps are visible from the approach; pass-through decks allow a
+        # missed upper jump to drop onto the safe lower route.
+        for x in range(a+1,a+5):c.put(x,rim-1,'=')
+        hole=left+7
+        for x in range(left,right):
+            if not broken or not hole<=x<hole+3:c.put(x,deck,'=')
+        c.gates.append((left,right,deck,rim+depth))
+    def gap(length, kind, change=0):
+        left=c.y; right=left+change; x=c.x
+        for j in range(7):
+            c.samples[x*RATE-6+j]=left+.28*(1-math.cos(math.pi*j/12))
+        c.extend(length,[None]*(length*RATE-1)+[right+.28])
+        for col in range(x,c.x):
+            for row in range(max(left,right)+2,c.h):
+                c.put(col,row,kind)
+        c.y=right
+        start=pad(5)
+        for j in range(7):
+            c.samples[start*RATE+j]=right+.28*(1-math.sin(math.pi*j/12))
+    def save_point():
+        pad(6,(4,),((1,'C'),))
+
+    if i==0: # Moonfern Meadow: roll, crest safely, then learn one visible jump.
+        pad(7,(2,5))
+        c.landmark=(c.x,c.y)
+        rise(10,3)
+        pad(8,(1,5))
+        rise(9,-2)
+        pad(16,(2,12),((7,'^'),))
+        save_point()
+        fork(4,5)
+        pad(9,(3,6))
+        a=c.x
+        pad(21,(2,8,14,18))
+        vault(a,c.x,5)
+        pad(6)
+        gap(2,'~')
+        pad(9,(3,))
+    elif i==6: # Driftwood Dunes: exposed boardwalk versus recessed sand cove.
+        pad(7,(4,))
+        c.landmark=(c.x,c.y)
+        rise(9,-3)
+        pad(9,(1,5))
+        a=c.x
+        pad(19,(1,6,12,16))
+        vault(a,c.x,6)
+        pad(12,(1,9),((5,'^'),))
+        fork(5,10,broken=True)
+        save_point()
+        pad(8,(3,6))
+        gap(3,'~',-1)
+        pad(11,(2,7))
+        rise(11,4)
+        pad(17,(2,8,14),((5,'a'),))
+    else: # Snowberry Rise: several legible shelves rather than one huge wall.
+        pad(8,(1,6))
+        c.landmark=(c.x,c.y)
+        rise(10,4)
+        pad(13,(1,6,10))
+        rise(11,4)
+        pad(16,(1,7,13),((4,'^'),))
+        a=c.x
+        pad(21,(2,7,13,17))
+        vault(a,c.x,6)
+        save_point()
+        rise(10,4)
+        pad(9,(2,6))
+        fork(4,6)
+        pad(12,(1,7),((4,'^'),))
+        rise(11,4)
+        pad(12,(2,7))
+        gap(3,'x',-1)
+        pad(19,(2,6,12,16),((9,'a'),))
+    pad(5)
+    c.put(c.x-3,c.y-1,'G')
+    assert len(rings)==3*(5+c.world),(i,len(rings))
+    assert len(set(rings))==len(rings)
+    for x,y in rings:
+        c.put(x,y,'o')
+    rows=[''.join(col[r] for col in c.columns) for r in range(c.h)]
+    # Preserve the album's original low bits and the same number of total
+    # slots. A redesigned ring represents the same saved slot, not a reset.
+    legacy=sorted(y*c.x+x for x,y in rings[:5+c.world])
+    return rows,encode(c.samples),'@'+encode(c.roof),c.gates,c.landmark,c.sequence,legacy
+
+
 def build(i,seed=0):
+    if i in (0,6,15):return build_pilot(i)
     c=Course(i,seed)
     seq=COURSES[i].split()
     rng=c.rng

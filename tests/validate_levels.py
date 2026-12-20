@@ -35,6 +35,17 @@ def validate(levels):
         assert set(joined)<=set(' =^av~!xobCSG'),(name,'legacy terrain')
         assert all(joined.count(ch)==1 for ch in 'SCG')
         assert joined.count('o')==3*(5+i//5)
+        if i in (0,6,15):
+            start=next(row.index('S') for row in rows if 'S' in row)
+            checkpoint=next(row.index('C') for row in rows if 'C' in row)
+            goal=next(row.index('G') for row in rows if 'G' in row)
+            assert (checkpoint-start)/(goal-start)<.65, (name,'checkpoint pacing')
+            assert w<220 and len(gates)==1, (name,'compact pilot')
+            assert max(abs(z-g[start*RATE]) for z in g[:12*RATE] if z is not None)<=4, (name,'readable opening')
+            if i==6:
+                left,right,deck,floor=gates[0]
+                deck_strip=rows[deck][left:right]
+                assert '===   ===' in deck_strip and floor-deck>=6, (name,'distinct coastal routes')
         ring_total+=joined.count('o');traps+=sum(joined.count(ch) for ch in '^va')
         roofs=sum(a==0 and b>0 for a,b in zip(d,d[1:]))
         assert roofs>=1 and len(gates)>=1

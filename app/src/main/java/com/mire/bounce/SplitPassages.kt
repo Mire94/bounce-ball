@@ -2,13 +2,13 @@ package com.mire.bounce
 
 internal data class SplitPassage(val left: Int, val right: Int, val top: Int, val floor: Int)
 internal val SPLIT_PASSAGES = listOf(
-    listOf(SplitPassage(52, 73, 24, 31)),
+    listOf(SplitPassage(69, 94, 24, 30)),
     listOf(SplitPassage(139, 170, 25, 34)),
     listOf(SplitPassage(117, 141, 28, 34)),
     listOf(SplitPassage(144, 179, 28, 38)),
     listOf(SplitPassage(61, 90, 28, 37)),
     listOf(SplitPassage(81, 106, 27, 35)),
-    listOf(SplitPassage(191, 216, 26, 33)),
+    listOf(SplitPassage(69, 99, 32, 39)),
     listOf(SplitPassage(169, 200, 30, 40)),
     listOf(SplitPassage(152, 182, 31, 40)),
     listOf(SplitPassage(78, 111, 30, 39)),
@@ -17,7 +17,7 @@ internal val SPLIT_PASSAGES = listOf(
     listOf(SplitPassage(146, 176, 18, 27)),
     listOf(SplitPassage(46, 72, 32, 40), SplitPassage(272, 307, 19, 29)),
     listOf(SplitPassage(77, 103, 32, 39), SplitPassage(314, 346, 32, 41)),
-    listOf(SplitPassage(175, 206, 19, 28)),
+    listOf(SplitPassage(117, 143, 21, 27)),
     listOf(SplitPassage(94, 130, 33, 43)),
     listOf(SplitPassage(222, 256, 33, 42), SplitPassage(352, 388, 32, 43)),
     listOf(SplitPassage(136, 162, 23, 30), SplitPassage(387, 417, 21, 29)),
