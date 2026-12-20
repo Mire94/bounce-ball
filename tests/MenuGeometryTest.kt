@@ -29,9 +29,10 @@ fun main() {
         val f = MenuGeometry.calculate(a[0], a[1], a[2], a[3], a[4], a[5], 30)
         verify(listOf(f.title, f.hero, f.progress, f.play, f.newGame, f.levels, f.settings, f.quit, f.credit), f.safe)
         verify(f.options, f.safe)
+        verify(f.difficultyCards + f.levelBack, f.safe)
         verify(f.chapterCards + f.levelBack, f.safe)
         verify(listOf(f.stageBanner) + f.levelCards + f.levelBack, f.safe)
-        check(f.options.size == 8 && f.chapterCards.size == 6 && f.levelCards.size == 5)
+        check(f.options.size == 8 && f.difficultyCards.size == 4 && f.chapterCards.size == 6 && f.levelCards.size == 5)
     }
     println("PASS: menu bounds and touch targets on 8 screen configurations")
 }

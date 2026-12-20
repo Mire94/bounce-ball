@@ -178,6 +178,29 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         c.drawRect(t.left, t.bottom, t.right, t.bottom + max(1f, p.height * 0.004f), paint)
     }
 
+    fun drawDifficulty(c: Canvas, b: RectF, mode: Difficulty, selected: Boolean) {
+        val h = b.height()
+        val w = b.width()
+        val radius = h * .14f
+        val accent = when (mode) {
+            Difficulty.EASY -> Color.rgb(139, 225, 170)
+            Difficulty.NORMAL -> azure
+            Difficulty.HARD -> gold
+            Difficulty.HARDCORE -> coral
+        }
+        rounded(c, b.left, b.top, b.right, b.bottom, radius, panel)
+        if (selected)
+            rim(c, b.left, b.top, b.right, b.bottom, radius, accent, max(1f, h * .016f))
+        // A small colored edge indicates the mode; the name and exact lives
+        // remain readable even on the smallest screen.
+        rounded(c, b.left + h * .13f, b.top + h * .19f,
+            b.left + h * .17f, b.bottom - h * .19f, h * .02f, accent)
+        val x = b.left + h * .26f
+        val available = (w - h * .48f).coerceAtLeast(1f)
+        text(c, mode.title, x, b.top + h * .35f, h * .30f, available, ivory, true)
+        text(c, mode.description, x, b.top + h * .73f, h * .19f, available, accent)
+    }
+
     fun drawButton(c: Canvas, b: RectF, label: String, kind: MenuButtonKind, enabled: Boolean, accent: Int) {
         val h = b.height()
         val w = b.width()

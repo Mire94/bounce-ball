@@ -53,7 +53,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_MENU = 7
         const val B_MUSIC = 8
         const val B_SFX = 9
-        const val B_LIVES = 10
+        const val B_FPS = 10
         const val B_CTL = 11
         const val B_HAND = 12
         const val B_ALL = 13
@@ -66,10 +66,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_CHAPTER_BASE = 200
         const val B_LEVEL_BASE = 100
 
-        val LIFE_OPTIONS = intArrayOf(3, 5, 2)
+        const val B_DIFFICULTY_BASE = 300
     }
 
-    private enum class Screen { MENU, LEVELS, CHAPTER, SETTINGS, GAME }
+    private enum class Screen { MENU, LEVELS, CHAPTER, SETTINGS, DIFFICULTY, GAME }
     private enum class State { PLAYING, DEAD, LEVEL_DONE, GAME_OVER, WON }
 
     private class Btn(val id: Int, val label: String, val rect: RectF, val enabled: Boolean = true)
@@ -190,7 +190,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     // settings and progress (saved)
     private var musicOn = true
     private var sfxOn = true
-    private var lifeSetting = 3
+    private var difficulty = Difficulty.NORMAL
+    private var showFps = true
     private var ctlSize = 1
     private var lefty = false
     private var unlockAll = false
@@ -211,7 +212,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var cachedPauseEditing = false
     private var state = State.PLAYING
     private var levelIndex = 0
-    private var lives = 3
+    private var lives = Difficulty.NORMAL.lives
     private var rings = 0
     private var ringTotal = 0
     private var runRingMask = 0
@@ -449,7 +450,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
             val playing = screen == Screen.GAME && !paused && state == State.PLAYING
             val frameNs = performance.frameIntervalNs(playing)
-            if (!playing) fps.reset()
+            if (!playing || !showFps) fps.reset()
             // Decode only at scene/quality transitions, before locking the surface.
             if (screen == Screen.GAME) {
                 val backdrop = LEVELS[levelIndex].backdrop
@@ -464,7 +465,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 } finally {
                     try {
                         holder.unlockCanvasAndPost(canvas)
-                        if (playing) fps.recordPostedFrame(System.nanoTime())
+                        if (playing && showFps) fps.recordPostedFrame(System.nanoTime())
                     } catch (_: RuntimeException) {
                         // Surface can disappear during a lifecycle transition.
                     }
@@ -485,7 +486,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         musicOn = prefs.getBoolean("music", true)
         sfxOn = prefs.getBoolean("sfx", true)
         performance.setMode(prefs.getInt("graphics", 0))
-        lifeSetting = prefs.getInt("lives", 3)
+        difficulty = Difficulty.restore(prefs.getString("difficulty", null), prefs.getInt("lives", 3))
+        showFps = prefs.getBoolean("show_fps", true)
         ctlSize = prefs.getInt("ctl", 1).coerceIn(0, 3)
         lefty = prefs.getBoolean("lefty", false)
         unlockAll = prefs.getBoolean("all", false)
@@ -504,7 +506,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             .putBoolean("music", musicOn)
             .putBoolean("sfx", sfxOn)
             .putInt("graphics", performance.mode)
-            .putInt("lives", lifeSetting)
+            .putString("difficulty", difficulty.name)
+            .putBoolean("show_fps", showFps)
+            .remove("lives")
             .putInt("ctl", ctlSize)
             .putBoolean("lefty", lefty)
             .putBoolean("all", unlockAll)
@@ -617,7 +621,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + if (lefty) 1 else 0
         sig = sig * 31 + if (musicOn) 1 else 0
         sig = sig * 31 + if (sfxOn) 1 else 0
-        sig = sig * 31 + lifeSetting
+        sig = sig * 31 + difficulty.ordinal
+        sig = sig * 31 + if (showFps) 1 else 0
         sig = sig * 31 + performance.mode
         sig = sig * 31 + if (unlockAll) 1 else 0
         sig = sig * 31 + unlocked
@@ -660,12 +665,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_SETTINGS, "Settings", frame.settings))
                 out.add(menuBtn(B_QUIT, "Quit", frame.quit))
             }
-            Screen.SETTINGS -> {
-                val lifeName = when (lifeSetting) {
-                    5 -> "Easy"
-                    3 -> "Normal"
-                    else -> "Hard"
+            Screen.DIFFICULTY -> {
+                for (mode in Difficulty.MODES) {
+                    out.add(menuBtn(B_DIFFICULTY_BASE + mode.ordinal, mode.title, frame.difficultyCards[mode.ordinal]))
                 }
+                out.add(menuBtn(B_BACK, "Back", frame.levelBack))
+            }
+            Screen.SETTINGS -> {
                 val graphics = when (performance.mode) {
                     1 -> "Smooth (60 FPS)"
                     2 -> "Low (30 FPS)"
@@ -674,7 +680,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 val options = frame.options
                 out.add(menuBtn(B_MUSIC, "Music: ${onOff(musicOn)}", options[0]))
                 out.add(menuBtn(B_SFX, "Sound effects: ${onOff(sfxOn)}", options[1]))
-                out.add(menuBtn(B_LIVES, "Difficulty: $lifeName ($lifeSetting)", options[2]))
+                out.add(menuBtn(B_FPS, "FPS counter: ${onOff(showFps)}", options[2]))
                 out.add(menuBtn(B_CTL, "Button size: ${controlSizeName()}", options[3]))
                 out.add(menuBtn(B_HAND, "Layout: ${controlLayoutName()}", options[4]))
                 out.add(menuBtn(B_ALL, "Unlock all: ${onOff(unlockAll)}", options[5]))
@@ -714,7 +720,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun onButton(id: Int) {
         when (id) {
             B_PLAY -> startGame(unlocked - 1)
-            B_NEW_GAME -> startGame(0) // keep unlocked progress and ring collection
+            B_NEW_GAME -> screen = Screen.DIFFICULTY
             B_LEVELS -> screen = Screen.LEVELS
             B_CHAPTER_BACK -> screen = Screen.LEVELS
             B_SETTINGS -> screen = Screen.SETTINGS
@@ -740,9 +746,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 audio.setSfx(sfxOn)
                 savePrefs()
             }
-            B_LIVES -> {
-                val idx = LIFE_OPTIONS.indexOf(lifeSetting)
-                lifeSetting = LIFE_OPTIONS[(idx + 1) % LIFE_OPTIONS.size]
+            B_FPS -> {
+                showFps = !showFps
+                fps.reset()
                 savePrefs()
             }
             B_CTL -> {
@@ -765,6 +771,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             B_BACK -> screen = Screen.MENU
             else -> when (id) {
+                in B_DIFFICULTY_BASE until B_DIFFICULTY_BASE + Difficulty.MODES.size -> {
+                    if (screen == Screen.DIFFICULTY) {
+                        difficulty = Difficulty.MODES[id - B_DIFFICULTY_BASE]
+                        savePrefs()
+                        // Start a new run without erasing the existing level/ring album.
+                        startGame(0)
+                    }
+                }
                 in B_CHAPTER_BASE until B_CHAPTER_BASE + CHAPTERS.size -> {
                     selectedChapter = id - B_CHAPTER_BASE
                     screen = Screen.CHAPTER
@@ -787,7 +801,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 else goMenu()
             }
             Screen.CHAPTER -> screen = Screen.LEVELS
-            Screen.LEVELS, Screen.SETTINGS -> screen = Screen.MENU
+            Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> screen = Screen.MENU
             Screen.MENU -> {}
         }
     }
@@ -796,7 +810,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun startGame(index: Int) {
         levelIndex = index.coerceIn(0, LEVELS.size - 1)
-        lives = lifeSetting
+        lives = difficulty.lives
         screen = Screen.GAME
         menuArt.clearArtwork()
         resumeGame()
@@ -904,9 +918,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun die() {
         spiritTrail.reset(x, y)
-        lives--
         audio.sfx("die")
+        // Each displayed life is a spare retry. Hard has one retry,
+        // Hardcore has none. Never decrement below zero.
         if (lives > 0) {
+            lives--
             state = State.DEAD
         } else {
             state = State.GAME_OVER
@@ -1388,9 +1404,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 menuArt.drawChapterBanner(c, frame.stageBanner, selectedChapter)
             }
             Screen.SETTINGS -> menuArt.drawSection(c, frame, "Settings")
+            Screen.DIFFICULTY -> menuArt.drawSection(c, frame, "Choose difficulty")
             else -> return
         }
         for (b in currentButtons()) {
+            if (b.id in B_DIFFICULTY_BASE until B_DIFFICULTY_BASE + Difficulty.MODES.size) {
+                val mode = Difficulty.MODES[b.id - B_DIFFICULTY_BASE]
+                menuArt.drawDifficulty(c, b.rect, mode, mode == difficulty)
+                continue
+            }
             if (b.id in B_CHAPTER_BASE until B_CHAPTER_BASE + CHAPTERS.size) {
                 menuArt.drawChapter(c, frame.chapterCards[b.id - B_CHAPTER_BASE], b.id - B_CHAPTER_BASE, visibleUnlocked)
                 continue
@@ -1732,14 +1754,22 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             spiritArt.draw(c, lx, ly, lr)
         }
 
+        if (lives == 0) {
+            paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(220, 236, 250)
+            fitText(c, "0 LIVES", livesRect.centerX(), livesRect.centerY(),
+                livesRect.width() - ts * .18f, ts * .30f)
+        }
+
         // Actual posted gameplay frames, including pacing and buffer waits.
-        // A second compact pill stays below the lives without shifting HUD items.
-        val fpsTop = livesRect.bottom + ts * .10f
-        fpsRect.set(leftEdge, fpsTop, leftEdge + ts * 1.48f, fpsTop + ts * .43f)
-        pill(fpsRect, 100)
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(215, 239, 248)
-        fitText(c, fps.label, fpsRect.centerX(), fpsRect.centerY(), fpsRect.width() - ts * .18f, ts * .25f)
+        if (showFps) {
+            val fpsTop = livesRect.bottom + ts * .10f
+            fpsRect.set(leftEdge, fpsTop, leftEdge + ts * 1.48f, fpsTop + ts * .43f)
+            pill(fpsRect, 100)
+            paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(215, 239, 248)
+            fitText(c, fps.label, fpsRect.centerX(), fpsRect.centerY(), fpsRect.width() - ts * .18f, ts * .25f)
+        }
 
         // Ring collection belongs to this level alone. Reserve space for
         // the maximum digits so neither HUD pill shifts as pickups disappear.
@@ -1924,7 +1954,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         when (state) {
             State.DEAD -> {
                 title = "Ouch!"
-                sub = "Lives left: $lives  -  tap to ${if (hasCp) "continue from checkpoint" else "retry"}"
+                sub = "Spare lives: $lives  -  tap to ${if (hasCp) "continue from checkpoint" else "retry"}"
                 titleColor = Color.rgb(255, 120, 100)
             }
             State.LEVEL_DONE -> {

@@ -23,6 +23,7 @@ internal data class MenuLayout(
     val quit: MenuBox,
     val credit: MenuBox,
     val options: List<MenuBox>,
+    val difficultyCards: List<MenuBox>,
     val chapterCards: List<MenuBox>,
     val stageBanner: MenuBox,
     val levelCards: List<MenuBox>,
@@ -93,6 +94,18 @@ internal object MenuGeometry {
             }
         }
 
+        // Four large, simple choices; no tiny text or separate confirm tap.
+        val difficultyCards = List(4) { i ->
+            if (landscape) {
+                val x = if (i % 2 == 0) .035f else .52f
+                val y = .22f + (i / 2) * .30f
+                box(x, y, x + .445f, y + .255f)
+            } else {
+                val y = .18f + i * .163f
+                box(.035f, y, .965f, y + .14f)
+            }
+        }
+
         // Six illustrated worlds, each containing exactly five levels.
         val chapterCols = if (landscape) 3 else 2
         val chapterRows = 6 / chapterCols
@@ -121,6 +134,6 @@ internal object MenuGeometry {
         val levelBack = MenuBox(safe.cx - backWidth / 2f, safe.top + sh * 0.865f,
             safe.cx + backWidth / 2f, safe.top + sh * 0.99f)
         return MenuLayout(safe, title, hero, progress, play, newGame, levels, settings, quit, credit,
-            options, chapters, banner, cards, levelBack)
+            options, difficultyCards, chapters, banner, cards, levelBack)
     }
 }

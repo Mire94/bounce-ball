@@ -42,9 +42,9 @@ assert rooms==77 and portal_count==154
 print(f"PASS: all {len(levels)} stages are 44–64 tiles tall with {min(reliefs):.0f}–{max(reliefs):.0f} tiles of genuine elevation change.")
 print(f"PASS: {rooms} fitted underground rooms and {portal_count} grounded archways; every portal has clearance and both feet supported.")
 game=(SRC/'GameView.kt').read_text();art=(SRC/'MapArt.kt').read_text();fps=(SRC/'FrameRateCounter.kt').read_text()
-assert 'holder.unlockCanvasAndPost(canvas)' in game and 'if (playing) fps.recordPostedFrame(System.nanoTime())' in game
+assert 'holder.unlockCanvasAndPost(canvas)' in game and 'if (playing && showFps) fps.recordPostedFrame(System.nanoTime())' in game
 assert game.index('holder.unlockCanvasAndPost(canvas)')<game.index('fps.recordPostedFrame(System.nanoTime())')
-assert 'if (!playing) fps.reset()' in game and 'fpsRect.set(leftEdge, fpsTop' in game
+assert 'if (!playing || !showFps) fps.reset()' in game and 'fpsRect.set(leftEdge, fpsTop' in game
 assert 'frames * 1_000_000_000.0 / elapsed' in fps and '750_000_000L' in fps
 assert 'drawRoom(c, span.left.toFloat(), span.right.toFloat()' in art
 assert 'ground.surface(xx)' in art and 'wallH * 2.25f' in art and 'drawBitmap(sprite, null, doorRect, paint)' in art

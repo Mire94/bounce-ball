@@ -13,10 +13,10 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 - Increasingly tight spike and saw combinations, staggered ceiling traps, water, lava and pits; forgiving circular hazard contacts.
 - Springs and floating platforms with rounded edges.
 - Blue magical spirit ball with a flowing, full-width wind trail.
-- 5–10 collectible rings per level (225 total), with saved unique per-stage collection progress, checkpoints and lives.
-- Simple main menu and settings. Continue from your latest unlocked level, start a new game, or choose a stage by world.
+- 5–10 collectible rings per level (225 total), with saved unique per-stage collection progress, checkpoints and spare lives.
+- Simple main menu and settings. Continue from your latest unlocked level, choose a stage by world, or start a new game in Easy (5), Normal (3), Hard (1), or Hardcore (0 spare lives).
 - Music, sound effects and adjustable touch controls, with live preview in the pause menu.
-- Auto, Smooth and Low graphics settings and a live gameplay FPS counter.
+- Auto, Smooth and Low graphics settings and an optional live gameplay FPS counter.
 
 ## How to play
 

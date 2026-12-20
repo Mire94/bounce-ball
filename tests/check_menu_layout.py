@@ -44,7 +44,12 @@ def model(w,h,il,it,ir,ib):
         cards.append(box(x,y,x+swd,y+shd))
     back_width=min(sw*.4,sh*.72)
     back=((l+r)/2-back_width/2,t+sh*.865,(l+r)/2+back_width/2,t+sh*.99)
-    return (l,t,r,b),home,options,chapters+[back],[banner]+cards+[back]
+    if landscape:
+        difficulty=[box((.035,.52)[i%2],.22+(i//2)*.30,
+                        (.035,.52)[i%2]+.445,.22+(i//2)*.30+.255) for i in range(4)]
+    else:
+        difficulty=[box(.035,.18+i*.163,.965,.18+i*.163+.14) for i in range(4)]
+    return (l,t,r,b),home,options,chapters+[back],[banner]+cards+[back],difficulty+[back]
 
 def check(bounds, boxes):
     l,t,r,b=bounds
@@ -56,6 +61,6 @@ def check(bounds, boxes):
 for size in SCREENS:
     bounds,*screens=model(*size)
     for boxes in screens: check(bounds,boxes)
-    assert len(screens[1])==8 and len(screens[2])==7 and len(screens[3])==7
-    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Worlds and Stages fit with no overlapping boxes.")
+    assert len(screens[1])==8 and len(screens[2])==7 and len(screens[3])==7 and len(screens[4])==5
+    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Difficulty, Worlds and Stages fit with no overlapping boxes.")
 print("Independent geometry model only; Android rendering has not been tested.")

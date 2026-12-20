@@ -1,0 +1,3 @@
+PASS: New Game difficulty picker, 5/3/1/0 spare lives, first-death Hardcore, nonnegative lives, persisted mode and existing progress.
+PASS: FPS toggle controls both HUD visibility and measurement, defaults on, persists.
+Independent state and source checks only; APK and device interaction not tested.
