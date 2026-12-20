@@ -27,6 +27,21 @@ internal class MapArt(private val resources: Resources) {
         ISLAND(R.drawable.mat_island_body, R.drawable.mat_island_rim, R.drawable.mat_island_edge, R.drawable.mat_island_tunnel, 0xffa98458.toInt(), 0xffdbc89d.toInt(), 0xff7bd8ce.toInt())
     }
 
+    private enum class HazardStyle(
+        val shadow: Int, val spikeBody: Int, val spikeFace: Int, val edge: Int,
+        val bladeDark: Int, val blade: Int, val accent: Int, val mount: Int
+    ) {
+        FOREST(0xff34241d.toInt(), 0xff75443f.toInt(), 0xffd06b70.toInt(), 0xffffead4.toInt(), 0xff783e29.toInt(), 0xffb88b4b.toInt(), 0xffffd38d.toInt(), 0xff52602e.toInt()),
+        ISLAND(0xff40262d.toInt(), 0xffa9495d.toInt(), 0xfff89586.toInt(), 0xfffff3d7.toInt(), 0xff842a46.toInt(), 0xffe57d78.toInt(), 0xffffd5a0.toInt(), 0xffb77d58.toInt()),
+        VILLAGE(0xff34251e.toInt(), 0xff654653.toInt(), 0xffc28c8f.toInt(), 0xfffff0d9.toInt(), 0xff6b4333.toInt(), 0xffa78457.toInt(), 0xffffdaa0.toInt(), 0xff6a4530.toInt()),
+        MOUNTAIN(0xff203449.toInt(), 0xff507ba8.toInt(), 0xff92e1f7.toInt(), 0xfff5fcff.toInt(), 0xff315995.toInt(), 0xff83caeb.toInt(), 0xffe8faff.toInt(), 0xff45728b.toInt()),
+        CITY(0xff222a35.toInt(), 0xff687789.toInt(), 0xffc3d2df.toInt(), 0xfffff3d3.toInt(), 0xff526273.toInt(), 0xffaebfcc.toInt(), 0xffffe18b.toInt(), 0xff384a5f.toInt()),
+        ROOFTOP(0xff261939.toInt(), 0xff713f9f.toInt(), 0xffd68ce5.toInt(), 0xffffeaff.toInt(), 0xff543483.toInt(), 0xffa16cce.toInt(), 0xffff96d7.toInt(), 0xff35456e.toInt());
+
+        val bladeShade = RadialGradient(-0.28f, -0.36f, 1.35f,
+            intArrayOf(edge, blade, bladeDark), floatArrayOf(0f, 0.54f, 1f), Shader.TileMode.CLAMP)
+    }
+
     private class Texture(val bitmap: Bitmap, yMode: Shader.TileMode, xMode: Shader.TileMode) {
         val width = bitmap.width.toFloat()
         val height = bitmap.height.toFloat()
@@ -47,9 +62,7 @@ internal class MapArt(private val resources: Resources) {
     private var wall: Texture? = null
     private var entranceLight: LinearGradient? = null
     private val matrix = Matrix()
-    private val sawShade = RadialGradient(-0.28f, -0.36f, 1.35f,
-        intArrayOf(0xffeef4fa.toInt(), 0xffa6b4c0.toInt(), 0xff4e5e6d.toInt()),
-        floatArrayOf(0f, 0.54f, 1f), Shader.TileMode.CLAMP)
+    private var hazardStyle = HazardStyle.FOREST
     private var material = Material.FOREST
     private var loaded: Backdrop? = null
     private var sampled = false
@@ -95,6 +108,7 @@ internal class MapArt(private val resources: Resources) {
             Backdrop.VILLAGE -> Material.VILLAGE
             Backdrop.ISLAND -> Material.ISLAND
         }
+        hazardStyle = HazardStyle.valueOf(material.name)
         body = null
         deepBody = null
         rim = null
@@ -701,94 +715,164 @@ internal class MapArt(private val resources: Resources) {
         c.drawRect(l, t, l + ts + 0.5f, t + ts + 0.5f, paint)
     }
 
-    /** Bright silver teeth with a dark backing and a reflective edge in both
-     * rendering modes. Artwork dimensions are shared with round collision. */
+    /** Themed cladding and details stay inside the original tooth envelope. */
     fun drawSpikes(c: Canvas, l: Float, t: Float, down: Boolean) {
+        val style = hazardStyle
         val baseTop = t + (if (down) 0f else ts * 0.85f)
         val baseBottom = t + (if (down) ts * 0.15f else ts)
-        solid(0xff1d2b3d.toInt())
+        solid(style.shadow)
         c.drawRoundRect(l + ts * 0.05f, baseTop, l + ts * 0.95f, baseBottom,
             ts * 0.027f, ts * 0.027f, paint)
-        solid(0xffffc46f.toInt())
-        c.drawRect(l + ts * 0.08f, baseTop + ts * 0.04f, l + ts * 0.92f, baseTop + ts * 0.076f, paint)
+        solid(style.mount)
+        c.drawRect(l + ts * 0.08f, baseTop + ts * 0.027f, l + ts * 0.92f, baseBottom - ts * 0.032f, paint)
+        solid(style.accent)
+        c.drawRect(l + ts * 0.09f, baseTop + ts * 0.054f, l + ts * 0.91f, baseTop + ts * 0.078f, paint)
+
         val sw = ts * HazardGeometry.SPIKE_WIDTH
         val origin = l + ts * HazardGeometry.SPIKE_FIRST
         val base = t + ts * (if (down) 1f - HazardGeometry.SPIKE_BASE else HazardGeometry.SPIKE_BASE)
         val tip = t + ts * (if (down) 1f - HazardGeometry.SPIKE_TIP else HazardGeometry.SPIKE_TIP)
         shape.reset()
+        detailPath.reset()
         for (i in 0..2) {
             val sx = origin + i * sw
             shape.moveTo(sx, base)
             shape.lineTo(sx + sw / 2f, tip)
             shape.lineTo(sx + sw, base)
             shape.close()
+            detailPath.moveTo(sx, base)
+            detailPath.lineTo(sx + sw / 2f, tip)
+            detailPath.lineTo(sx + sw * 0.50f, base)
+            detailPath.close()
         }
-        // A dark outline separates the bright edge from light sand/snow;
-        // a white-blue edge separates the steel from dark rock or concrete.
-        solid(0xff233344.toInt())
+        solid(style.shadow)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = maxOf(1.5f, ts * 0.052f)
         paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeWidth = maxOf(1.5f, ts * 0.052f)
         c.drawPath(shape, paint)
-        solid(0xff9facbf.toInt())
+        solid(style.spikeBody)
         c.drawPath(shape, paint)
-        shape.reset()
-        for (i in 0..2) {
-            val sx = origin + i * sw
-            shape.moveTo(sx, base)
-            shape.lineTo(sx + sw / 2f, tip)
-            shape.lineTo(sx + sw * 0.48f, base)
-            shape.close()
-        }
-        solid(0xffe4f6ff.toInt())
-        c.drawPath(shape, paint)
-        shape.reset()
-        for (i in 0..2) {
-            val sx = origin + i * sw
-            shape.moveTo(sx, base)
-            shape.lineTo(sx + sw / 2f, tip)
-            shape.lineTo(sx + sw, base)
-            shape.close()
-        }
-        solid(0xfff0fbff.toInt())
+        solid(style.spikeFace)
+        c.drawPath(detailPath, paint)
+        solid(style.edge)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = maxOf(0.85f, ts * 0.021f)
         c.drawPath(shape, paint)
         paint.style = Paint.Style.FILL
+        for (i in 0..2) drawToothDetail(c, style, origin + (i + 0.5f) * sw, sw, base, tip)
+    }
+
+    private fun drawToothDetail(c: Canvas, style: HazardStyle, x: Float, width: Float, base: Float, tip: Float) {
+        val h = tip - base
+        solid(style.accent)
+        paint.strokeWidth = maxOf(0.75f, ts * 0.018f)
+        when (style) {
+            HazardStyle.FOREST -> {
+                c.drawLine(x - width * .21f, base + h * .18f, x + width * .14f, base + h * .47f, paint)
+                c.drawLine(x - width * .13f, base + h * .44f, x + width * .08f, base + h * .66f, paint)
+            }
+            HazardStyle.ISLAND -> {
+                c.drawCircle(x + width * .19f, base + h * .20f, width * .080f, paint)
+                c.drawCircle(x + width * .07f, base + h * .43f, width * .064f, paint)
+                c.drawCircle(x - width * .08f, base + h * .28f, width * .047f, paint)
+            }
+            HazardStyle.VILLAGE -> {
+                c.drawCircle(x, base + h * .20f, width * .115f, paint)
+                c.drawLine(x + width * .15f, base + h * .17f, x + width * .06f, base + h * .60f, paint)
+            }
+            HazardStyle.MOUNTAIN -> {
+                c.drawLine(x - width * .08f, base + h * .13f, x + width * .09f, base + h * .39f, paint)
+                c.drawLine(x + width * .09f, base + h * .39f, x, base + h * .70f, paint)
+            }
+            HazardStyle.CITY -> {
+                c.drawLine(x - width * .28f, base + h * .22f, x + width * .28f, base + h * .22f, paint)
+                c.drawLine(x - width * .20f, base + h * .36f, x + width * .20f, base + h * .36f, paint)
+            }
+            HazardStyle.ROOFTOP -> {
+                c.drawLine(x - width * .20f, base + h * .20f, x + width * .12f, base + h * .43f, paint)
+                c.drawLine(x + width * .12f, base + h * .43f, x - width * .10f, base + h * .48f, paint)
+                c.drawLine(x - width * .10f, base + h * .48f, x + width * .02f, base + h * .75f, paint)
+            }
+        }
     }
 
     fun drawSaw(c: Canvas, sawPath: Path, col: Int, l: Float, t: Float, time: Float) {
+        val style = hazardStyle
         val cx = l + ts * HazardGeometry.SAW_X
         val cy = t + ts * HazardGeometry.SAW_Y
         val r = ts * HazardGeometry.SAW_ART_RADIUS
-        fill(metal, 0xff52616d.toInt())
-        c.drawRect(cx - ts * 0.12f, cy, cx + ts * 0.12f, t + ts, paint)
+        solid(style.shadow)
+        c.drawRect(cx - ts * .12f, cy, cx + ts * .12f, t + ts, paint)
+        solid(style.mount)
+        c.drawRect(cx - ts * .07f, cy, cx + ts * .07f, t + ts, paint)
         c.save()
         c.translate(cx, cy)
         if (!low) c.rotate(time * 180f + col * 29f)
         c.scale(r, r)
-        solid(0xff1b2a3b.toInt())
+        solid(style.shadow)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.15f
+        paint.strokeWidth = .15f
         paint.strokeJoin = Paint.Join.ROUND
         c.drawPath(sawPath, paint)
-        solid(Color.WHITE)
-        if (!low) paint.shader = sawShade else paint.color = 0xffbecddd.toInt()
+        solid(style.blade)
+        if (!low) paint.shader = style.bladeShade
         c.drawPath(sawPath, paint)
-        solid(0xffeafaff.toInt())
+        solid(style.edge)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.06f
+        paint.strokeWidth = .06f
         c.drawPath(sawPath, paint)
-        solid(0xff36434e.toInt())
-        c.drawCircle(0f, 0f, 0.59f, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.05f
-        paint.color = 0xffa7b6c2.toInt()
-        c.drawCircle(0f, 0f, 0.47f, paint)
-        solid(0xffe2a24f.toInt())
-        c.drawCircle(0f, 0f, 0.23f, paint)
-        solid(0xff27313b.toInt())
-        c.drawCircle(0f, 0f, 0.10f, paint)
+        solid(style.bladeDark)
+        c.drawCircle(0f, 0f, .59f, paint)
+        drawSawFace(c, style)
+        solid(style.edge)
+        c.drawCircle(0f, 0f, .19f, paint)
+        solid(style.shadow)
+        c.drawCircle(0f, 0f, .08f, paint)
+        c.restore()
+    }
+
+    /** Inset, repeated inlay; the outer teeth always remain the damage cue. */
+    private fun drawSawFace(c: Canvas, style: HazardStyle) {
+        val spokes = when (style) {
+            HazardStyle.FOREST, HazardStyle.VILLAGE -> 4
+            HazardStyle.ISLAND, HazardStyle.CITY -> 6
+            HazardStyle.MOUNTAIN, HazardStyle.ROOFTOP -> 3
+        }
+        c.save()
+        solid(style.accent)
+        for (i in 0 until spokes) {
+            when (style) {
+                HazardStyle.FOREST -> c.drawOval(-.095f, -.55f, .095f, -.24f, paint)
+                HazardStyle.ISLAND -> {
+                    paint.strokeWidth = .052f
+                    c.drawLine(-.05f, -.25f, .12f, -.52f, paint)
+                    c.drawCircle(.12f, -.52f, .045f, paint)
+                }
+                HazardStyle.VILLAGE -> {
+                    c.drawRect(-.07f, -.48f, .07f, -.21f, paint)
+                    c.drawCircle(0f, -.48f, .085f, paint)
+                }
+                HazardStyle.MOUNTAIN -> {
+                    detailPath.reset()
+                    detailPath.moveTo(0f, -.57f)
+                    detailPath.lineTo(.15f, -.36f)
+                    detailPath.lineTo(0f, -.22f)
+                    detailPath.lineTo(-.15f, -.36f)
+                    detailPath.close()
+                    c.drawPath(detailPath, paint)
+                }
+                HazardStyle.CITY -> c.drawCircle(0f, -.45f, .075f, paint)
+                HazardStyle.ROOFTOP -> {
+                    detailPath.reset()
+                    detailPath.moveTo(-.22f, -.48f)
+                    detailPath.quadTo(.15f, -.54f, .28f, -.24f)
+                    detailPath.quadTo(.04f, -.34f, 0f, -.18f)
+                    detailPath.close()
+                    c.drawPath(detailPath, paint)
+                }
+            }
+            c.rotate(360f / spokes)
+        }
         c.restore()
     }
 
