@@ -34,6 +34,6 @@ assert '.putBoolean("show_fps", showFps)' in game
 assert 'showFps = !showFps' in game
 assert 'if (playing && showFps) fps.recordPostedFrame' in game
 assert 'if (!playing || !showFps) fps.reset()' in game
-assert re.search(r'if \(showFps\) \{[\s\S]+?fitText\(c, fps.label',game)
+assert 'if(showFps)hudArt.drawFps(c,hud.fps,fps.label)' in game
 print("PASS: FPS toggle controls both HUD visibility and measurement, defaults on, persists.")
 print("Independent state and source checks only; APK and device interaction not tested.")

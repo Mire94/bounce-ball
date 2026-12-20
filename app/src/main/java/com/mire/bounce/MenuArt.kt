@@ -10,10 +10,8 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -45,6 +43,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
     private val gold = Color.rgb(255, 206, 118)
 
     private var layout: MenuLayout? = null
+    private var backdrop = MenuBox(0f,0f,1f,1f)
     private var lw = -1f
     private var lh = -1f
     private var ll = -1f
@@ -76,16 +75,8 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
     private val homeShade = LinearGradient(0f, 0f, 1f, 0f,
         intArrayOf(0xff08111b.toInt(), 0xf008111b.toInt(), 0x9008111b.toInt(), 0x1808111b),
         floatArrayOf(0f, .33f, .53f, 1f), Shader.TileMode.CLAMP)
-    private val spiritGlow = RadialGradient(0f, 0f, 1f,
-        intArrayOf(0x8032baff.toInt(), 0x3032a6ff, 0x0032a6ff),
-        floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
-    private val skinGlows = BallSkin.ALL.map { skin ->
-        if (skin == BallSkin.BLUE_SPIRIT) spiritGlow else {
-            val rgb = skin.accent and 0x00ffffff
-            RadialGradient(0f, 0f, 1f, intArrayOf(rgb or 0x80000000.toInt(), rgb or 0x30000000, rgb),
-                floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
-        }
-    }
+    private val cinematic = CinematicMenu()
+    private val actionVisual = RectF()
 
     private var lastRings = -1
     private var lastRingTotal = -1
@@ -99,6 +90,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         if (layout == null || w != lw || h != lh || il != ll || it != lt || ir != lr || ib != lb || total != lc) {
             lw = w; lh = h; ll = il; lt = it; lr = ir; lb = ib; lc = total
             layout = MenuGeometry.calculate(w, h, il, it, ir, ib, total)
+            backdrop = MenuBox(0f,0f,w,h)
         }
         return layout!!
     }
@@ -228,18 +220,24 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
 
     /** The approved style B main-menu actions: italic labels and open rails. */
     fun drawHomeAction(c: Canvas, b: RectF, label: String, primary: Boolean) {
-        val h = b.height()
-        val w = b.width()
+        // Preserve the entire existing touch target, but paint a smaller,
+        // more cinematic action. Portrait cells keep a little extra width.
+        val wide = lw >= lh*1.25f
+        val visualW = b.width()*(if(wide) .81f else .93f)
+        val visualH = b.height()*.82f
+        actionVisual.set(b.left,b.centerY()-visualH*.5f,b.left+visualW,b.centerY()+visualH*.5f)
+        val h = actionVisual.height()
+        val w = actionVisual.width()
         if (primary) {
-            ribbon(c, b)
-            val x = b.left + min(h*1.48f, w*.31f)
-            text(c, label, x, b.centerY(), h*.48f, b.right - x - min(h*.75f, w*.18f),
+            ribbon(c, actionVisual)
+            val x = actionVisual.left + min(h*1.48f, w*.31f)
+            text(c, label, x, actionVisual.centerY(), h*.48f, actionVisual.right-x-min(h*.75f,w*.18f),
                 navy, true, slanted = true)
         } else {
-            openRail(c, b, 0xc775d9e8.toInt(), 0x24112230)
-            val x = b.left + min(h*.88f, w*.22f)
-            text(c, label, x, b.centerY(), h*.48f, b.right - x - min(h*.25f, w*.10f),
-                ivory, true, slanted = true)
+            openRail(c, actionVisual, 0xc775d9e8.toInt(), 0x24112230)
+            val x = actionVisual.left + min(h*.88f,w*.22f)
+            text(c,label,x,actionVisual.centerY(),h*.48f,actionVisual.right-x-min(h*.25f,w*.10f),
+                ivory,true,slanted=true)
         }
     }
 
@@ -603,32 +601,32 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             heroAttempted = true
             heroBitmap = decode(R.drawable.menu_moonlit, if (low) 2 else 1)
         }
-        val radius = box.height * .10f
         if (landscape) {
-            drawImage(c, MenuBox(0f, 0f, lw, lh), heroBitmap, 0f, false)
+            // The underlying art stays intact; the canopy mesh creates local
+            // wind movement while a slow covered camera drifts behind the UI.
+            cinematic.forest(c,heroBitmap,backdrop,time,low)
+            cinematic.motes(c,box,time,low)
             c.save()
-            c.scale(lw, lh)
+            c.scale(lw,lh)
             flat(Color.WHITE)
-            paint.shader = homeShade
-            c.drawRect(0f, 0f, 1f, 1f, paint)
-            paint.shader = null
+            paint.shader=homeShade
+            c.drawRect(0f,0f,1f,1f,paint)
+            paint.shader=null
             c.restore()
-        } else drawImage(c, box, heroBitmap, radius, false)
-        val unit = min(box.width, box.height)
-        val br = unit * .205f
-        val bx = box.left + box.width * .54f
-        val by = box.top + box.height * (0.57f - (if (low) 0.03f else abs(sin(time * 1.5f)) * 0.065f))
-        if (!low) {
+        } else {
             c.save()
-            c.translate(bx, by)
-            c.scale(br * 1.9f, br * 1.9f)
-            flat(Color.WHITE)
-            paint.shader = skinGlows[equipped.ordinal]
-            c.drawCircle(0f, 0f, 1f, paint)
-            paint.shader = null
+            AngularUi.cut(path,box.left,box.top,box.right,box.bottom,box.height*.10f)
+            c.clipPath(path)
+            cinematic.forest(c,heroBitmap,box,time,low)
+            cinematic.motes(c,box,time,low)
             c.restore()
         }
-        spiritArt.draw(c, bx, by, br, if (low) 0f else time * 15f, equipped)
-
+        val unit=min(box.width,box.height)
+        val br=unit*.205f
+        val bx=box.left+box.width*.54f
+        val by=box.top+box.height*(.55f-.037f*sin(time*1.16f))
+        cinematic.aura(c,bx,by,br,time,equipped,low)
+        // Actual equipped ball, rotating in both graphics modes.
+        spiritArt.draw(c, bx, by, br, time*24f%360f, equipped)
     }
 }

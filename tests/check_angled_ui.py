@@ -15,8 +15,8 @@ assert 'AngularUi.sweep(path, l, t, r, bottom)' in art
 assert 'AngularUi.rail(path, l, t, r, bottom)' in art
 assert 'slanted = true' in art and 'Typeface.BOLD_ITALIC' in art
 assert 'menuArt.drawHomeAction(c, b.rect, b.label, b.id == B_PLAY)' in game
-assert 'AngularUi.octagon(path,b.left,b.top,b.right,b.bottom,bevel)' in game
-assert 'AngularUi.cut(path, r.left, r.top, r.right, r.bottom, corner)' in game
+assert 'hudArt.drawControl(c,leftBtn,left,0,lowGraphics)' in game
+assert 'hudArt.drawRings(c,hud.rings,ringCountText,rings,ringTotal)' in game
 assert 'AngularUi.cut(path, box.left, box.top, box.right, box.bottom, radius)' in art
 assert 'drawRoundRect(b,' not in art
 assert 'if (b.enabled && b.rect.contains(px, py))' in game
@@ -60,6 +60,6 @@ for s in SCREENS:
             inside(b,sweep((l+pad,top,r-max(1,h*.025),bottom)))
     for screen in rest:
         for b in screen:inside(b,cut(b,(b[3]-b[1])*.15))
-print('PASS: Style B selected ribbon, open action rails, angular cards and HUD/controls; all six home routes unchanged.')
+print('PASS: Style B selected ribbon, open action rails, angular cards; fantasy HUD/controls; all six home routes unchanged.')
 print('PASS: eight display sizes incl. notches, narrow landscape and portrait fallback; modeled shape vertices and text allocations inside targets.')
 print('Independent source/geometry checks only; no Android build, device screenshot or gameplay changes.')

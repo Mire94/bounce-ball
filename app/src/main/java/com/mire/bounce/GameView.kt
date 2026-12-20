@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -133,20 +132,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         return v and 0x7fffffff
     }
 
-    private fun rebuildControlShades() {
-        val buttons = arrayOf(leftBtn, rightBtn, jumpBtn)
-        for (k in buttons.indices) {
-            val b = buttons[k]
-            if (b.isEmpty) continue
-            val top = Color.argb(158, 10, 21, 32)
-            val bot = Color.argb(193, 10, 21, 32)
-            val topP = Color.argb(215, 57, 167, 205)
-            val botP = Color.argb(220, 35, 123, 164)
-            ctlShades[k] = LinearGradient(b.left, b.top, b.left, b.bottom, top, bot, Shader.TileMode.CLAMP)
-            ctlShades[k + 3] = LinearGradient(b.left, b.top, b.left, b.bottom, topP, botP, Shader.TileMode.CLAMP)
-        }
-    }
-
     private var thread: Thread? = null
     @Volatile private var running = false
     @Volatile private var activityPaused = false
@@ -163,6 +148,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val spiritArt = SpiritArt(context.resources)
     private val spiritTrail = SpiritTrail()
     private val menuArt = MenuArt(spiritArt, context.resources)
+    private val hudArt = HudArt(spiritArt)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scenery = LevelScenery(context.resources)
     private val mapArt = MapArt(context.resources)
@@ -186,7 +172,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val pauseLevelLabels = Array(LEVELS.size) { "Level ${it + 1} · ${LEVELS[it].name}" }
 
     // cached drawing resources - created once, reused every frame (avoids GC stutter)
-    @Volatile private var ctlShades = arrayOfNulls<LinearGradient>(6)
     @Volatile private var goalCol = -1
     @Volatile private var goalRow = -1
     @Volatile private var buttonsSig = -1
@@ -265,11 +250,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val leftBtn = RectF()
     private val rightBtn = RectF()
     private val jumpBtn = RectF()
+    @Volatile private var hudLayout: HudLayout? = null
     private val pauseBtn = RectF()
-    private val hudRectA = RectF()
-    private val hudRectB = RectF()
-    private val hudRectC = RectF()
-    private val fpsRect = RectF()
     private val livesLabels = Array(6) { "×$it" }
 
     // layout/safe insets (keeps HUD/controls off screen edges & notches)
@@ -340,13 +322,16 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateInsets()
-        val ts = h / 12f
-        val m = max(ts * 0.18f, h * 0.02f)
-        val top = insetT + m
-        val right = w - insetR - m
-        val pb = ts * .86f
-        pauseBtn.set(right - pb, top, right, top + pb)
+        layoutHud(w.toFloat(),h.toFloat())
         layoutControls()
+    }
+
+    private fun layoutHud(w: Float,h: Float): HudLayout {
+        val frame=HudGeometry.calculate(w,h,insetL,insetT,insetR,insetB)
+        val pause=frame.pause
+        pauseBtn.set(pause.left,pause.top,pause.right,pause.bottom)
+        hudLayout=frame
+        return frame
     }
 
     private fun updateInsets() {
@@ -401,7 +386,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             rightBtn.set(rightEdge - s, bottom - s, rightEdge, bottom)
             leftBtn.set(rightEdge - s * 2f - gap, bottom - s, rightEdge - s - gap, bottom)
         }
-        rebuildControlShades()
     }
 
     /** Prefer GPU-backed drawing when the surface supports it; older devices use Canvas normally. */
@@ -1652,7 +1636,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
 
         c.restore()
-        drawHud(c, w, h, ts, theme)
+        drawHud(c, w, h, ts)
         if (!paused) drawControls(c)
         drawOverlay(c, w, h, ts)
     }
@@ -1856,193 +1840,31 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         spiritArt.draw(c, bx, by, br, Math.toDegrees(ang.toDouble()).toFloat(), equippedSkin)
     }
 
-    private fun drawHud(c: Canvas, w: Float, h: Float, ts: Float, theme: Theme) {
-        val m = max(ts * .18f, h * .02f)
-        val top = insetT + m
-        val leftEdge = insetL + m
-        val pillH = pauseBtn.height()
-        val available = (pauseBtn.left - leftEdge - m * 2f).coerceAtLeast(1f)
-        val livesW = min(ts * 1.65f, available * .25f)
-        val ringW = min(ts * 2.30f, available * .34f)
-        val corner = pillH * .22f
-        paint.shader = null
+    private fun drawHud(c: Canvas,w: Float,h: Float,ts: Float) {
+        val hud=hudLayout ?: layoutHud(w,h)
+        hudArt.drawLife(c,hud.life,livesLabels[lives.coerceIn(0, livesLabels.lastIndex)],equippedSkin)
+        hudArt.drawLevel(c,hud.level,levelLabels[levelIndex])
+        hudArt.drawRings(c,hud.rings,ringCountText,rings,ringTotal)
+        hudArt.drawPause(c,hud.pause)
+        if(showFps)hudArt.drawFps(c,hud.fps,fps.label)
 
-        fun chip(r: RectF) {
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb(218, 10, 21, 32)
-            AngularUi.cut(path, r.left, r.top, r.right, r.bottom, corner)
-            c.drawPath(path, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeJoin = Paint.Join.MITER
-            paint.strokeCap = Paint.Cap.BUTT
-            paint.strokeWidth = max(1f, ts*.018f)
-            paint.color = Color.argb(160, 123, 211, 232)
-            val inset = paint.strokeWidth*.5f
-            AngularUi.cut(path,r.left+inset,r.top+inset,r.right-inset,r.bottom-inset,corner)
-            c.drawPath(path, paint)
-            paint.style = Paint.Style.FILL
-        }
-
-        // A single skin icon with a spare-life count takes the same space at every difficulty.
-        val livesRect = hudRectA.apply { set(leftEdge, top, leftEdge + livesW, top + pillH) }
-        chip(livesRect)
-        val lr = min(pillH * .25f, livesW * .17f)
-        val lx = livesRect.left + lr * 1.65f
-        val ly = livesRect.centerY()
-        spiritArt.draw(c, lx, ly, lr, skin = equippedSkin)
-        paint.color = Color.WHITE
-        fitText(c, livesLabels[lives.coerceIn(0, livesLabels.lastIndex)], livesRect.right - livesW * .33f, ly,
-            livesW * .47f, ts * .36f)
-
-        // Small FPS readout, controlled by the unchanged preference.
-        if (showFps) {
-            fpsRect.set(leftEdge, livesRect.bottom + m * .47f, leftEdge + livesW, livesRect.bottom + m * .47f + ts * .38f)
-            chip(fpsRect)
-            paint.color = Color.rgb(192, 220, 231)
-            fitText(c, fps.label, fpsRect.centerX(), fpsRect.centerY(), fpsRect.width() - ts * .12f, ts * .23f)
-        }
-
-        val ringRect = hudRectB.apply { set(pauseBtn.left - m - ringW, top, pauseBtn.left - m, top + pillH) }
-        chip(ringRect)
-        val complete = rings == ringTotal
-        val ringColor = if (complete) Color.rgb(151, 247, 194) else Color.rgb(255, 211, 115)
-        val rr = min(pillH * .17f, ringW * .11f)
-        val rx = ringRect.left + rr * 1.8f
-        val ry = ringRect.top + pillH * .39f
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1.5f, rr * .32f)
-        paint.color = ringColor
-        c.drawCircle(rx, ry, rr, paint)
-        paint.style = Paint.Style.FILL
-        fitText(c, ringCountText, ringRect.left + ringW * .65f, ry, ringW * .57f, ts * .32f)
-        val barLeft = ringRect.left + ringW * .12f
-        val barRight = ringRect.right - ringW * .12f
-        val barTop = ringRect.bottom - pillH * .22f
-        val barHeight = pillH * .075f
-        paint.color = Color.rgb(56, 76, 85)
-        AngularUi.sweep(path, barLeft, barTop, barRight, barTop+barHeight)
-        c.drawPath(path, paint)
-        val fraction = (rings.toFloat() / ringTotal.coerceAtLeast(1)).coerceIn(0f, 1f)
-        if (fraction > 0f) {
-            paint.color = ringColor
-            AngularUi.sweep(path,barLeft,barTop,barLeft + (barRight-barLeft)*fraction,barTop+barHeight)
-            c.drawPath(path,paint)
-        }
-
-        // Only use the space actually remaining between counters.
-        val levelLeft = livesRect.right + m
-        val levelRight = ringRect.left - m
-        if (levelRight - levelLeft >= ts * 1.10f) {
-            val levelText = levelLabels[levelIndex]
-            paint.textSize = ts * .32f
-            val levelW = min(paint.measureText(levelText) + ts * .65f, levelRight - levelLeft)
-            val cx = (levelLeft + levelRight) / 2f
-            val levelRect = hudRectC.apply { set(cx - levelW / 2f, top, cx + levelW / 2f, top + pillH) }
-            chip(levelRect)
-            paint.color = Color.WHITE
-            fitText(c, levelText, cx, levelRect.centerY(), levelW - ts * .24f, ts * .32f)
-        }
-
-        chip(pauseBtn)
-        paint.color = Color.rgb(226, 245, 251)
-        val bw = pillH * .10f
-        val bh = pillH * .37f
-        val gap = pillH * .075f
-        val cy = pauseBtn.centerY()
-        val cx = pauseBtn.centerX()
-        AngularUi.cut(path,cx-gap-bw,cy-bh/2f,cx-gap,cy+bh/2f,bw*.28f)
-        c.drawPath(path,paint)
-        AngularUi.cut(path,cx+gap,cy-bh/2f,cx+gap+bw,cy+bh/2f,bw*.28f)
-        c.drawPath(path,paint)
-
-        // level intro banner
+        // The intro shares the fantasy HUD treatment and stays inside the screen.
         if (state == State.PLAYING && introTime > 0f && !paused) {
-            val a = min(1f, introTime / 0.6f)
-            val name = LEVELS[levelIndex].name
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = ts * 0.62f
-            val tw = paint.measureText(name)
-            val bw2 = tw + ts * 1.2f
-            val bh2 = ts * 1.0f
-            val by = h * 0.2f
-            rect.set(w / 2f - bw2 / 2f, by, w / 2f + bw2 / 2f, by + bh2)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb((150 * a).toInt(), 15, 22, 40)
-            AngularUi.cut(path,rect.left,rect.top,rect.right,rect.bottom,bh2*.22f)
-            c.drawPath(path,paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = max(1.5f, ts * 0.025f)
-            paint.color = Color.argb((100 * a).toInt(), 255, 255, 255)
-            AngularUi.cut(path,rect.left,rect.top,rect.right,rect.bottom,bh2*.22f)
-            c.drawPath(path,paint)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb((255 * a).toInt(), 255, 255, 255)
-            c.drawText(name, w / 2f, by + bh2 * 0.66f, paint)
-            paint.textAlign = Paint.Align.LEFT
+            val a=min(1f,introTime/.6f)
+            val name=LEVELS[levelIndex].name
+            paint.textSize=ts*.62f
+            val bw=min(paint.measureText(name)+ts*1.2f,w-insetL-insetR-ts*.4f).coerceAtLeast(1f)
+            val cx=(insetL+w-insetR)*.5f
+            val bh=ts
+            val top=insetT+h*.20f
+            hudArt.drawIntro(c,MenuBox(cx-bw*.5f,top,cx+bw*.5f,top+bh),name,a)
         }
     }
 
     private fun drawControls(c: Canvas) {
-        drawCtl(c, leftBtn, left, 0)
-        drawCtl(c, rightBtn, right, 1)
-        drawCtl(c, jumpBtn, jump, 2)
-    }
-
-    private fun drawCtl(c: Canvas, b: RectF, pressed: Boolean, kind: Int) {
-        val cx = b.centerX()
-        val cy = b.centerY()
-        val bevel = b.height() * (if (kind == 2) .25f else .20f)
-
-        // Reuse the existing size, handedness and pressed-state hit targets.
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        val shade = ctlShades[kind + if (pressed) 3 else 0]
-        if (!lowGraphics && shade != null) paint.shader = shade
-        else paint.color = if (pressed) Color.argb(215, 57, 167, 205) else Color.argb(158, 10, 21, 32)
-        AngularUi.octagon(path,b.left,b.top,b.right,b.bottom,bevel)
-        c.drawPath(path,paint)
-        paint.shader = null
-
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1.5f,b.height()*.025f)
-        paint.strokeJoin = Paint.Join.MITER
-        paint.strokeCap = Paint.Cap.BUTT
-        paint.color = if (pressed) Color.argb(235, 133, 238, 255) else Color.argb(165, 160, 229, 244)
-        val inset = paint.strokeWidth*.5f
-        AngularUi.octagon(path,b.left+inset,b.top+inset,b.right-inset,b.bottom-inset,bevel)
-        c.drawPath(path,paint)
-        paint.style = Paint.Style.FILL
-        paint.color = if (pressed) Color.rgb(130,241,255) else Color.argb(200,96,210,237)
-        val y = b.top + b.height()*.055f
-        c.drawLine(cx-b.width()*.16f,y,cx+b.width()*.16f,y,paint)
-
-        // High-contrast chevrons mirror the angular navigation rails.
-        val s = b.height() * .19f
-        path.rewind()
-        when (kind) {
-            0 -> { path.moveTo(cx+s*.40f,cy-s); path.lineTo(cx-s*.58f,cy); path.lineTo(cx+s*.40f,cy+s) }
-            1 -> { path.moveTo(cx-s*.40f,cy-s); path.lineTo(cx+s*.58f,cy); path.lineTo(cx-s*.40f,cy+s) }
-            else -> {
-                path.moveTo(cx-s,cy+s*.35f); path.lineTo(cx,cy-s*.70f); path.lineTo(cx+s,cy+s*.35f)
-                path.moveTo(cx-s,cy-s*.19f); path.lineTo(cx,cy-s*1.24f); path.lineTo(cx+s,cy-s*.19f)
-            }
-        }
-        paint.style = Paint.Style.STROKE
-        paint.strokeJoin = Paint.Join.MITER
-        paint.strokeCap = Paint.Cap.BUTT
-        paint.strokeWidth = max(2f,b.height()*.050f)
-        paint.color = Color.argb(235,245,250,255)
-        c.drawPath(path,paint)
-        paint.style = Paint.Style.FILL
-
-        if (kind == 2) {
-            // small "jump" label
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = b.height() * 0.17f
-            paint.color = Color.argb(190, 225, 238, 255)
-            c.drawText("JUMP", cx, cy + s * 1.15f, paint)
-            paint.textAlign = Paint.Align.LEFT
-        }
+        hudArt.drawControl(c,leftBtn,left,0,lowGraphics)
+        hudArt.drawControl(c,rightBtn,right,1,lowGraphics)
+        hudArt.drawControl(c,jumpBtn,jump,2,lowGraphics)
     }
 
     private fun drawOverlay(c: Canvas, w: Float, h: Float, ts: Float) {

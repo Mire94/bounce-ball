@@ -45,7 +45,7 @@ print(f"PASS: {rooms} fitted underground rooms and {mouth_count} soft mouth tran
 game=(SRC/'GameView.kt').read_text();art=(SRC/'MapArt.kt').read_text();fps=(SRC/'FrameRateCounter.kt').read_text()
 assert 'holder.unlockCanvasAndPost(canvas)' in game and 'if (playing && showFps) fps.recordPostedFrame(System.nanoTime())' in game
 assert game.index('holder.unlockCanvasAndPost(canvas)')<game.index('fps.recordPostedFrame(System.nanoTime())')
-assert 'if (!playing || !showFps) fps.reset()' in game and 'fpsRect.set(leftEdge, livesRect.bottom' in game
+assert 'if (!playing || !showFps) fps.reset()' in game and 'val fpsTop = life.bottom+u*.10f' in (SRC/'HudGeometry.kt').read_text()
 assert 'frames * 1_000_000_000.0 / elapsed' in fps and '750_000_000L' in fps
 assert 'drawRoom(c, span.left.toFloat(), span.right.toFloat()' in art
 assert 'ground.surface(xx)' in art and 'wallH*2.25f' in art and 'panel(left+fade, right-fade, 255)' in art and 'c.clipPath(roomPath)' in art

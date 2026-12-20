@@ -84,7 +84,7 @@ size=sum((ART/(n+'.webp')).stat().st_size for n in names[1:])
 assert size<160*1024
 assert 'dest.set(x - r, y - r, x + r, y + r)' in art
 assert 'spiritArt.retain(equippedSkin)' in game and 'bodyColors[skin.ordinal]' in art
-assert 'spiritArt.draw(c, lx, ly, lr, skin = equippedSkin)' in game
+assert 'hudArt.drawLife(c,hud.life,' in game and 'spiritArt.draw(c,x,y,radius,skin=skin)' in (SRC/'HudArt.kt').read_text()
 assert 'Math.toDegrees(ang.toDouble()).toFloat(), equippedSkin)' in game
 assert 'lowGraphics, equippedSkin)' in game
 assert 'spiritArt.draw(c, bx, by, br, skin = skin)' in menu

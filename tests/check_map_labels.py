@@ -13,5 +13,5 @@ assert 'drawText(' not in decor and 'measureText(' not in decor
 assert 'c.drawBitmap(art, src, dst, bitmapPaint)' in decor
 assert 'decor.draw(c, ts' in game and 'decor.drawLandmark(c, ts' in game
 assert 'LANDMARKS[levelIndex].contains(' in game
-assert 'fitText(c, ringCountText,' in game and 'fps.label' in game
+assert 'hudArt.drawRings(c,hud.rings,ringCountText,rings,ringTotal)' in game and 'fps.label' in game
 print('PASS: all 30 levels use label-free prop rendering; scenery, terrain effects, HUD and FPS remain.')

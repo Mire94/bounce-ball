@@ -31,7 +31,11 @@ The skins are original offline-generated sprite assets (reproduce with `python s
 
 ## Menus and HUD
 
-[Style B: main menu, settings, worlds and skins](docs/style-b-menus.jpg) · [Style B: HUD, controls and pause menu](docs/style-b-gameplay.jpg). The chosen sharp, open-line design uses a cyan slanted Continue ribbon, italic navigation, angled switches and chamfered cards. Shared path primitives reuse existing paint/path objects; gameplay, room generation, all six skins, progression, saved preferences and touch behavior are unchanged. These are source-based design previews using the existing art, not Android screenshots. The earlier rounded-interface previews remain in the docs folder for comparison. Recreate the current mockups with `python scripts/render_menu_previews.py`.
+[Fantasy HUD and cinematic main menu](docs/fantasy-cinematic.jpg) · [Short animated menu preview](docs/cinematic-menu.webp). The HUD uses matching gold-edged relic plaques, a centered level indicator, an aligned ring count, a continuous progress track (green when complete), and compact circular movement controls. The Pause touch target shares the HUD layout; all movement hit targets and accessibility settings are preserved.
+
+The main menu keeps the approved Style B navigation with smaller painted buttons, the original moonlit forest art, slowly drifting camera, a bounded canopy mesh that simulates wind blowing through the trees, drifting motes, and a rotating, floating equipped ball with a matching aura. Low graphics uses simpler camera motion and fewer particles instead of deforming the trees. All level, skin, progress and saved-preference behavior remains unchanged.
+
+[Previous Style B menus](docs/style-b-menus.jpg) · [Previous Style B HUD and pause](docs/style-b-gameplay.jpg). These are source-based design illustrations using the existing game assets, not Android screenshots or recorded gameplay. Regenerate the current illustrations with `python scripts/render_fantasy_previews.py`; the previous Style B mockups remain reproducible with `python scripts/render_menu_previews.py`.
 
 ## Build
 

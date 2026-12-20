@@ -1,0 +1,13 @@
+PASS 1280x720: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 1920x1080: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 2400x1080: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 2340x1080: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 1024x768: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 800x480: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 720x1280: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 480x320: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+Independent geometry model only; Android rendering has not been tested.
+PASS: shared pause bounds, ring-icon group centered, continuous gauge exact at 0–100% for every 1–30 ring count; compact painted buttons preserve hit targets.
+PASS: bounded 18×12 canopy mesh covers all eight viewport shapes at three bitmap aspect ratios; sampled triangles do not invert.
+PASS: equipped sprite rotation and color-matched aura, simpler Low graphics path wired to main menu.
+Source and independent geometric model only; Android device performance and visual fidelity not measured.

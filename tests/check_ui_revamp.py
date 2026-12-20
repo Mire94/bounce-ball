@@ -40,20 +40,16 @@ for lv in [False,True]:
         assert equipped==(0 if sk else 1)
         assert ring_masks==before and earned_levels==9 and earned_skins=={0,1}
 print('PASS: independent persisted access switches, genuine ring progress unchanged, valid equipped-skin fallback, original application ID retained.')
-# Numeric counter, fixed ring chip, level chip only when space permits, pause.
+# All primary plaques and the pause touch target use one shared safe-area grid.
+from hud_model import hud
 for w,h,il,it,ir,ib in SCREENS:
-    ts=h/12;m=max(ts*.18,h*.02);top=it+m;left=il+m;right=w-ir-m;ph=ts*.86
-    pause=(right-ph,top,right,top+ph)
-    available=max(1,pause[0]-left-m*2)
-    lw=min(ts*1.65,available*.25);rw=min(ts*2.30,available*.34)
-    life=(left,top,left+lw,top+ph)
-    rings=(pause[0]-m-rw,top,pause[0]-m,top+ph)
-    fps=(left,life[3]+m*.47,left+lw,life[3]+m*.47+ts*.38)
-    boxes=[life,rings,pause,fps]
-    ll=life[2]+m;lr=rings[0]-m
-    if lr-ll>=ts*1.10:boxes.append((ll,top,lr,top+ph))
+    life,level,rings,pause,fps,u=hud(w,h,il,it,ir,ib)
+    boxes=[life,level,rings,pause,fps]
     assert all(il<=a<c<=w-ir and it<=b<d<=h-ib for a,b,c,d in boxes)
+    assert all(abs(b[1]-life[1])<1e-6 and abs(b[3]-life[3])<1e-6 for b in boxes[:4])
+    assert abs(pause[0]-rings[2]-u*.19)<1e-6
+    assert abs((level[0]+level[2])/2-(il+w-ir)/2)<1e-6
     for a,b in combinations(boxes,2):
         assert not(a[0]<b[2]-1e-6 and a[2]>b[0]+1e-6 and a[1]<b[3]-1e-6 and a[3]>b[1]+1e-6)
-print('PASS: HUD chips and pause touch target stay inside safe bounds without overlapping on 8 screen configurations.')
+print('PASS: all four fantasy HUD plaques share a row, level is centered, pause gap is fixed, FPS stays below lives; eight safe-area configurations.')
 print('Source and independent model checks only; no Android build or device rendering.')

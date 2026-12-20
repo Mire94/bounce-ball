@@ -8,5 +8,5 @@ PASS 720x1280: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages an
 PASS 480x320: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
 Independent geometry model only; Android rendering has not been tested.
 PASS: independent persisted access switches, genuine ring progress unchanged, valid equipped-skin fallback, original application ID retained.
-PASS: HUD chips and pause touch target stay inside safe bounds without overlapping on 8 screen configurations.
+PASS: all four fantasy HUD plaques share a row, level is centered, pause gap is fixed, FPS stays below lives; eight safe-area configurations.
 Source and independent model checks only; no Android build or device rendering.
