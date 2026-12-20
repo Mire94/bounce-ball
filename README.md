@@ -5,8 +5,8 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 ## Features
 
 - 30 brand-new courses across six themed worlds, five per world, with cinematic scenery.
-- Six matching terrain styles, grounded themed props, rounded cliff edges and carved tunnels.
-- Distinct seeded layouts with continuous curved hills, valleys, ledges and spring-assisted gaps. Layouts stay consistent when replayed.
+- Six matching terrain styles, grounded themed props, rounded cliff edges, unique themed open door frames, and real curved underground rooms.
+- Distinct seeded layouts with continuous tall curved hills, deep valleys, layered terrain, ledges and spring-assisted gaps. Layouts stay consistent when replayed.
 - Local terrain effects: soft moss, sea breeze, grippy stone, slippery ice, conveyor belts and rooftop updrafts.
 - Split passages with optional upper bridges and lower tunnel routes.
 - Round-ball collision and gravity-driven rolling follow the actual curved terrain.
@@ -16,7 +16,7 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 - 5–10 collectible rings per level (225 total), with saved unique per-stage collection progress, checkpoints and lives.
 - Simple main menu and settings. Continue from your latest unlocked level, start a new game, or choose a stage by world.
 - Music, sound effects and adjustable touch controls, with live preview in the pause menu.
-- Auto, Smooth and Low graphics settings.
+- Auto, Smooth and Low graphics settings and a live gameplay FPS counter.
 
 ## How to play
 

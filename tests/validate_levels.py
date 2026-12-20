@@ -29,7 +29,7 @@ def validate(levels):
     ring_total=traps=tunnels=forks=gaps=0
     for i,((name,rows,theme),roof,land,gates,mark) in enumerate(zip(levels,profiles,ground,splits,marks)):
         w=len(rows[0]);h=len(rows);d=decode(roof[1:]);g=decode(land)
-        assert len(d)==len(g)==w*RATE+1 and max(d)<=15.25 and d[0]==d[-1]==0
+        assert len(d)==len(g)==w*RATE+1 and max(d)<=h-3 and d[0]==d[-1]==0
         assert all(len(row)==w for row in rows)
         joined=''.join(rows)
         assert set(joined)<=set(' =^av~!xobCSG'),(name,'legacy terrain')

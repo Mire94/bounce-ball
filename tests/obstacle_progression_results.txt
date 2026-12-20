@@ -1,8 +1,8 @@
-World 1: 46 direct hazards, 4.9 per 100 columns, 9–10 per stage.
-World 2: 68 direct hazards, 6.3 per 100 columns, 12–15 per stage.
-World 3: 96 direct hazards, 7.6 per 100 columns, 16–21 per stage.
-World 4: 164 direct hazards, 11.0 per 100 columns, 26–39 per stage.
-World 5: 229 direct hazards, 13.3 per 100 columns, 43–49 per stage.
-World 6: 257 direct hazards, 13.5 per 100 columns, 45–55 per stage.
-PASS: 860 traps in the new campaign; chapter-level density increases.
+World 1: 47 direct hazards, 3.6 per 100 columns, 9–10 per stage.
+World 2: 68 direct hazards, 4.6 per 100 columns, 12–15 per stage.
+World 3: 101 direct hazards, 5.9 per 100 columns, 18–22 per stage.
+World 4: 164 direct hazards, 7.8 per 100 columns, 27–39 per stage.
+World 5: 219 direct hazards, 9.3 per 100 columns, 38–47 per stage.
+World 6: 256 direct hazards, 9.8 per 100 columns, 46–55 per stage.
+PASS: 855 traps in the new campaign; chapter-level density increases.
 Real player difficulty and pacing still require device playtesting.

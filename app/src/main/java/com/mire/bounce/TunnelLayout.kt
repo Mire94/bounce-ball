@@ -48,6 +48,13 @@ internal class TunnelLayout(profile: String) {
         }
     }
 
+    /** Interpolated underside shared by the portal artwork and roof collision. */
+    fun surface(x: Float): Float {
+        val i = floor(x / step).toInt()
+        if (i !in grades.indices) return 0f
+        return depth[i] + grades[i] * (x - i * step)
+    }
+
     /** Minimum legal ball-center Y, including tangency to the finite segments. */
     fun ceilingLimit(x: Float, radius: Float): Float {
         if (grades.isEmpty()) return radius

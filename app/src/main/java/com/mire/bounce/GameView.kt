@@ -149,6 +149,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
     )
     private val lowGraphics: Boolean get() = performance.lowGraphics
+    private val fps = FrameRateCounter()
     private var hardwareCanvasEnabled = false
     private var hardwareCanvasUsed = false
 
@@ -255,6 +256,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val hudRectA = RectF()
     private val hudRectB = RectF()
     private val hudRectC = RectF()
+    private val fpsRect = RectF()
 
     // layout/safe insets (keeps HUD/controls off screen edges & notches)
     private var insetL = 0f
@@ -423,6 +425,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         var acc = 0f
         while (running) {
             if (activityPaused) {
+                fps.reset()
                 if (screen == Screen.GAME && state == State.PLAYING) pauseGame()
                 sleepFor(50_000_000L)
                 last = System.nanoTime()
@@ -446,6 +449,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
             val playing = screen == Screen.GAME && !paused && state == State.PLAYING
             val frameNs = performance.frameIntervalNs(playing)
+            if (!playing) fps.reset()
             // Decode only at scene/quality transitions, before locking the surface.
             if (screen == Screen.GAME) {
                 val backdrop = LEVELS[levelIndex].backdrop
@@ -460,6 +464,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 } finally {
                     try {
                         holder.unlockCanvasAndPost(canvas)
+                        if (playing) fps.recordPostedFrame(System.nanoTime())
                     } catch (_: RuntimeException) {
                         // Surface can disappear during a lifecycle transition.
                     }
@@ -1436,8 +1441,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // Batch solid strips in both graphics modes. Their texture coordinates
         // are continuous in world space, so tiles no longer form a brick grid.
         mapArt.beginFrame(ts, camX, time, lowGraphics)
-        mapArt.drawTunnels(c, tunnels, w, h + camY, lh)
-        mapArt.drawSplitPassages(c, SPLIT_PASSAGES[levelIndex], w, camY, h + camY)
+        mapArt.drawTunnels(c, tunnels, ground, w, camY, h + camY)
+        mapArt.drawSplitPassages(c, SPLIT_PASSAGES[levelIndex], ground, w, camY, h + camY)
         decor.draw(c, ts, camX, w, camY, h + camY)
         mapArt.drawCurvedGround(c, ground, w, h + camY)
         // Extend the visible bedrock/pit below the authored map, purely as
@@ -1726,6 +1731,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             val lr = ts * 0.15f
             spiritArt.draw(c, lx, ly, lr)
         }
+
+        // Actual posted gameplay frames, including pacing and buffer waits.
+        // A second compact pill stays below the lives without shifting HUD items.
+        val fpsTop = livesRect.bottom + ts * .10f
+        fpsRect.set(leftEdge, fpsTop, leftEdge + ts * 1.48f, fpsTop + ts * .43f)
+        pill(fpsRect, 100)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(215, 239, 248)
+        fitText(c, fps.label, fpsRect.centerX(), fpsRect.centerY(), fpsRect.width() - ts * .18f, ts * .25f)
 
         // Ring collection belongs to this level alone. Reserve space for
         // the maximum digits so neither HUD pill shifts as pickups disappear.

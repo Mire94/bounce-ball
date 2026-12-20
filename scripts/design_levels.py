@@ -77,8 +77,8 @@ def decode(encoded):
 class Course:
     def __init__(self,i,seed=0):
         self.i=i; self.rank=i+1; self.world=i//5
-        self.h=19+self.world
-        self.y=self.h-5
+        self.h=44+self.world*4
+        self.y=round(self.h*.66)+((i%5)-2)
         self.rng=random.Random(731901+i*7919+seed*101)
         self.samples=[float(self.y)];self.roof=[0.]
         self.columns=[];self.gates=[];self.pads=[];self.landmark=None
@@ -102,32 +102,32 @@ class Course:
         if pad:self.pads.append((a+n//2,self.y-1))
         return a
     def ease(self,n,end):
-        end=max(7,min(self.h-3,int(end)))
+        end=max(8,min(self.h-4,int(end)))
         n=max(n,math.ceil(abs(end-self.y)*1.85))
         start=self.y
         vals=[start+(end-start)*(.5-.5*math.cos(math.pi*k/(n*RATE))) for k in range(1,n*RATE+1)]
         self.extend(n,vals);self.y=end
     def wave(self,kind):
         a=self.x; base=self.y; rng=self.rng
-        magnitude={'hill':2,'bowl':2,'roll':1,'wave':2,'dunes':2,'terrace':2,'ridge':3,'climb':4,'ramp':3}[kind]
-        d=magnitude+rng.randrange(2)
+        magnitude={'hill':8,'bowl':8,'roll':5,'wave':7,'dunes':7,'terrace':8,'ridge':10,'climb':12,'ramp':9}[kind]
+        d=magnitude+self.world+rng.randrange(3)
         if kind in ('bowl','dunes'): d=-d
         # vary valley and ridge direction according to the available vertical space
-        if base-d<7 or base-d>self.h-3:d=-d
-        target=max(7,min(self.h-3,base-d))
+        if base-d<8 or base-d>self.h-4:d=-d
+        target=max(8,min(self.h-4,base-d))
         up=rng.randint(5,9)+self.world//2
         if kind in ('climb','ramp','terrace'):
             self.ease(up,target)
             self.flat(rng.randint(2,4))
             if kind=='terrace':
-                self.ease(rng.randint(4,7),base if rng.random()<.5 else max(7,min(self.h-3,target-(1 if d>0 else -1))))
+                self.ease(rng.randint(4,7),base if rng.random()<.5 else max(8,min(self.h-4,target-(2 if d>0 else -2))))
             else:
                 # distinct winding ridgeline or sustained rise
-                self.ease(rng.randint(4,7),max(7,min(self.h-3,target+(1 if d>0 else -1))))
+                self.ease(rng.randint(4,7),max(8,min(self.h-4,target+(2 if d>0 else -2))))
         else:
             self.ease(up,target)
             if kind in ('dunes','ridge','wave'):
-                self.ease(rng.randint(6,10),max(7,min(self.h-3,base+(1 if d>0 else -1))))
+                self.ease(rng.randint(6,10),max(8,min(self.h-4,base+(3 if d>0 else -3))))
                 self.ease(rng.randint(5,8),base)
             else:self.ease(rng.randint(4,9),base)
         if self.landmark is None and self.x-a>=10:self.landmark=(a,base)
@@ -150,7 +150,7 @@ class Course:
         a=self.flat(4)
         length=rng.randint(2,3) if self.world<2 else rng.randint(3,4)
         if spring:length=rng.randint(3,5)
-        new=max(7,min(self.h-3,old+rng.choice([-1,0,0,1] if not spring else [-2,-1,0,1])))
+        new=max(8,min(self.h-4,old+rng.choice([-1,0,0,1] if not spring else [-2,-1,0,1])))
         if spring:self.put(a+2,old-1,'b')
         x=self.x
         # A rounded cliff lip rolls down toward the opening instead of
@@ -171,27 +171,36 @@ class Course:
             self.samples[landing*RATE+j]=new+.28*(1-math.sin(math.pi*j/(2*lip)))
     def tunnel(self):
         rng=self.rng;a=self.x;base=self.y
-        self.flat(6)
-        self.ease(rng.randint(5,7),min(self.h-3,base+1))
+        self.flat(7)
+        change=rng.randint(3,5)+self.world//2
+        target=base+change if (self.i+len(self.gates))%3!=1 else base-change
+        target=max(8,min(self.h-4,target))
+        if abs(target-base)<3:target=max(8,min(self.h-4,base-change))
+        self.ease(8,target)
         y=self.y
-        mid=self.flat(rng.randint(6,8))
-        self.ease(rng.randint(5,7),base)
-        self.flat(6)
+        mid=self.flat(rng.randint(7,10))
+        self.ease(8,base)
+        self.flat(7)
         end=self.x
-        # Smooth arch portal/exit, broad enough for the actual circular ball.
-        # Central roof has alternate shallow relief and an exact spike mount.
-        depth=base-4 if self.world<2 else base-3
-        depth=max(3,min(15,depth))
-        shoulder=rng.randint(4,6)*RATE
+        # The roof follows the local rolling floor. Portals taper up
+        # into the open sky; the interior retains a roomy, curved vault.
+        clearance=5 if self.world<2 else 4
+        depth=y-clearance
+        shoulder=6*RATE
         for k in range((end-a)*RATE+1):
             t=min(1,k/shoulder,((end-a)*RATE-k)/shoulder)
-            self.roof[a*RATE+k]=depth*(.5-.5*math.cos(math.pi*t))
+            floor=self.samples[a*RATE+k]
+            self.roof[a*RATE+k]=max(0.,floor-clearance)*(.5-.5*math.cos(math.pi*t))
         self.put(mid+1,y-1,'a' if self.world>=2 else '^')
         if self.world>=1:self.put(mid+4,depth,'v')
         if self.world>=3:self.put(mid+5,y-1,'^')
     def fork(self):
         rng=self.rng;a=self.x;base=self.y; self.flat(7)
-        valley=min(self.h-3,base+rng.randint(1,2))
+        valley=min(self.h-4,base+rng.randint(4,7)+self.world//2)
+        if valley-base<3:
+            # Raise the whole approach before a deeper valley.
+            self.ease(8,base-4);base=self.y;a=self.x;self.flat(7)
+            valley=min(self.h-4,base+rng.randint(4,6)+self.world//2)
         self.ease(5,valley)
         mid=self.flat(rng.randint(5,9)+self.world//2)
         self.ease(5,base)

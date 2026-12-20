@@ -7,14 +7,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Typeface
 
 /** Static scene props behind the collision grid. Only the current world atlas
  * is decoded. Low graphics uses the same scenery at quarter pixel count. */
 internal class LevelDecor(private val resources: Resources) {
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.DEFAULT_BOLD
         strokeCap = Paint.Cap.ROUND
     }
     private val src = Rect()
@@ -81,28 +79,6 @@ internal class LevelDecor(private val resources: Resources) {
                 c.drawBitmap(art, src, dst, bitmapPaint)
             }
         }
-        // A small in-world sign explains the new local movement rule before
-        // the player enters it. No fullscreen popup or extra HUD elements.
-        val landmark = LANDMARKS[level]
-        val l = landmark.start * ts - cam
-        if (l + 4f * ts < 0f || l > width) return
-        val baseline = (landmark.floor - 2.8f) * ts
-        if (baseline < viewTop || baseline > viewBottom) return
-        val title = when (chapterOf(level)) {
-            0 -> "Soft moss"
-            1 -> if (level % 2 == 0) "Sea breeze >" else "< Sea breeze"
-            2 -> "Grippy stone"
-            3 -> "Slippery ice"
-            4 -> "Moving belt >"
-            else -> "Updraft"
-        }
-        markPaint.textSize = ts * .26f
-        markPaint.color = 0xba14232b.toInt()
-        val textWidth = markPaint.measureText(title)
-        c.drawRoundRect(l + .12f * ts, baseline - .35f * ts,
-            l + .45f * ts + textWidth, baseline + .12f * ts, ts * .09f, ts * .09f, markPaint)
-        markPaint.color = 0xffe8f3f5.toInt()
-        c.drawText(title, l + .28f * ts, baseline, markPaint)
     }
 
     /** Subtle, collision-aligned rim highlight makes the active surfaces
