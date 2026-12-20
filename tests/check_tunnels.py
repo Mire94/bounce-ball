@@ -49,9 +49,10 @@ def main():
             views += 1
             for a,b,runs in ss:
                 if b < left-1 or a > right+1: continue
-                # Three wall draws, roof shadow, body, shade, and final outline.
-                smooth_calls += 7 + sum(x <= right+1 and y >= left-1 for x,y in runs)
-                low_calls += 8  # simplified continuous bevel, no per-run trim
+                # Three wall draws, shadow, body, shade, two continuous
+                # bevel strokes, plus one subtle reflective stroke in Smooth.
+                smooth_calls += 9
+                low_calls += 8
     print(f"PASS: {count} tapered tunnel passages across all {len(details)} levels; all ceiling spikes mounted exactly.")
     print(f"PASS: {views} modeled visible windows; tunnel calls Smooth={smooth_calls}, Low={low_calls}.")
     print("Only visible spans/runs are drawn; counts are a model, not measured performance.")

@@ -1,12 +1,15 @@
 package com.mire.bounce
 
+import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import kotlin.math.abs
@@ -17,18 +20,18 @@ import kotlin.math.sin
 internal enum class MenuButtonKind { PLAY, LEVELS, SETTINGS, QUIT, BACK, OPTION, LEVEL, RESTART }
 
 /** Original, lightweight illustrated menu. Its landscape is rasterized once per layout. */
-internal class MenuArt(private val spiritArt: SpiritArt) {
+internal class MenuArt(private val spiritArt: SpiritArt, private val resources: Resources) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
     private val rect = RectF()
     private val heavy = Typeface.create("sans-serif-black", Typeface.BOLD)
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    private val navy = Color.rgb(12, 27, 39)
-    private val panel = Color.rgb(25, 48, 60)
-    private val border = Color.rgb(54, 82, 93)
-    private val ivory = Color.rgb(250, 242, 222)
-    private val muted = Color.rgb(164, 191, 192)
+    private val navy = Color.rgb(7, 17, 35)
+    private val panel = Color.rgb(19, 39, 67)
+    private val border = Color.rgb(61, 104, 151)
+    private val ivory = Color.rgb(236, 248, 255)
+    private val muted = Color.rgb(160, 191, 218)
     private val coral = Color.rgb(255, 119, 92)
     private val azure = Color.rgb(112, 223, 255)
     private val gold = Color.rgb(255, 206, 118)
@@ -42,8 +45,30 @@ internal class MenuArt(private val spiritArt: SpiritArt) {
     private var lb = -1f
     private var lc = -1
     private var heroBitmap: Bitmap? = null
-    private var heroW = -1
-    private var heroH = -1
+    private var heroAttempted = false
+    private val chapterArt = arrayOfNulls<Bitmap>(CHAPTERS.size)
+    private val chapterAttempted = BooleanArray(CHAPTERS.size)
+    private val chapterRanges = Array(CHAPTERS.size) { i ->
+        "Levels ${i * LEVELS_PER_CHAPTER + 1}–${(i + 1) * LEVELS_PER_CHAPTER}"
+    }
+    private val chapterProgress = Array(CHAPTERS.size) { "" }
+    private var chapterProgressUnlocked = -1
+    private val stageNumbers = Array(LEVELS.size) { (it + 1).toString() }
+    private val stageNames = Array(LEVELS.size) { i ->
+        val name = LEVELS[i].name
+        val split = name.lastIndexOf(' ')
+        if (split > 0) arrayOf(name.substring(0, split), name.substring(split + 1)) else arrayOf(name, "")
+    }
+    private val backgroundShade = LinearGradient(0f, 0f, 1f, 1f,
+        intArrayOf(0xff071123.toInt(), 0xff0d2041.toInt(), 0xff07182c.toInt()),
+        floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    private val artScrim = LinearGradient(0f, 0f, 0f, 1f,
+        intArrayOf(0x00081224, 0x24081224, 0xee081224.toInt()),
+        floatArrayOf(0f, 0.33f, 1f), Shader.TileMode.CLAMP)
+    private val spiritGlow = RadialGradient(0f, 0f, 1f,
+        intArrayOf(0x8032baff.toInt(), 0x3032a6ff, 0x0032a6ff),
+        floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
+
     private var lastBest = -1
     private var scoreText = "0"
     private var lastUnlocked = -1
@@ -104,7 +129,7 @@ internal class MenuArt(private val spiritArt: SpiritArt) {
     }
 
     fun drawHome(c: Canvas, frame: MenuLayout, best: Int, unlocked: Int, total: Int, time: Float, low: Boolean) {
-        c.drawColor(navy)
+        drawBackground(c)
         val t = frame.title
         // Oversized two-line title. No release number or filler copy.
         text(c, "BOUNCE", t.left, t.top + t.height * 0.27f, t.height * 0.52f, t.width, ivory, true)
@@ -137,7 +162,7 @@ internal class MenuArt(private val spiritArt: SpiritArt) {
     }
 
     fun drawSection(c: Canvas, frame: MenuLayout, title: String, unlocked: Int = -1, total: Int = 0) {
-        c.drawColor(navy)
+        drawBackground(c)
         val s = frame.safe
         val titleWidth = if (unlocked >= 0) s.width * 0.58f else s.width
         text(c, title, s.left, s.top + s.height * 0.066f, s.height * 0.105f, titleWidth, ivory, true)
@@ -155,7 +180,7 @@ internal class MenuArt(private val spiritArt: SpiritArt) {
         val p = layout.panel
         val t = layout.title
         val radius = p.height * 0.065f
-        val shade = Color.argb(240, 12, 27, 39)
+        val shade = Color.argb(244, 9, 23, 46)
         rounded(c, p.left, p.top + radius * 0.25f, p.right, p.bottom + radius * 0.25f,
             radius, Color.argb(100, 0, 0, 0))
         rounded(c, p.left, p.top, p.right, p.bottom, radius, shade)
@@ -278,158 +303,141 @@ internal class MenuArt(private val spiritArt: SpiritArt) {
         paint.style = Paint.Style.FILL
     }
 
-    private fun drawHero(c: Canvas, box: MenuBox, time: Float, low: Boolean) {
-        val scale = min(1f, min(700f / box.width, 420f / box.height))
-        val bw = max(1, (box.width * scale).toInt())
-        val bh = max(1, (box.height * scale).toInt())
-        if (bw != heroW || bh != heroH) {
-            heroW = bw; heroH = bh
-            heroBitmap = null
-            try {
-                val bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-                bitmap.density = Bitmap.DENSITY_NONE
-                drawScenery(Canvas(bitmap), bw.toFloat(), bh.toFloat())
-                heroBitmap = bitmap
-            } catch (_: OutOfMemoryError) {
-                // A decorative bitmap is optional.
-            }
-        }
-        val bitmap = heroBitmap
-        if (bitmap != null) {
-            rect.set(box.left, box.top, box.right, box.bottom)
-            c.drawBitmap(bitmap, null, rect, bitmapPaint)
-        } else {
-            rounded(c, box.left, box.top, box.right, box.bottom, box.height * 0.055f, panel)
-        }
-
-        // One independently animated hero; Low mode leaves the scene still.
-        val unit = min(box.width, box.height)
-        val br = unit * 0.125f
-        val bx = box.left + box.width * 0.52f
-        val jump = if (low) 0.035f else abs(sin(time * 1.65f)) * 0.085f
-        val by = box.top + box.height * (0.46f - jump)
-        flat(Color.argb(90, 10, 26, 34))
-        c.drawOval(bx - br * 0.73f, box.top + box.height * 0.638f,
-            bx + br * 0.73f, box.top + box.height * 0.661f, paint)
-        spiritArt.draw(c, bx, by, br, if (low) 22f else time * 31f)
-        rim(c, box.left, box.top, box.right, box.bottom, box.height * 0.055f,
-            Color.rgb(80, 111, 119), max(1f, box.height * 0.005f))
-    }
-
-    private fun drawScenery(c: Canvas, w: Float, h: Float) {
-        // All gradients and paths below execute only when the artwork bitmap is created.
+    private fun drawBackground(c: Canvas) {
+        c.drawColor(navy)
         c.save()
-        path.reset()
-        rect.set(0f, 0f, w, h)
-        path.addRoundRect(rect, h * 0.055f, h * 0.055f, Path.Direction.CW)
-        c.clipPath(path)
-        paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(0f, 0f, 0f, h,
-            intArrayOf(Color.rgb(25, 56, 85), Color.rgb(87, 145, 155), Color.rgb(238, 170, 127)),
-            floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h, paint)
-        flat(Color.rgb(255, 211, 138))
-        c.drawCircle(w * 0.79f, h * 0.24f, min(w, h) * 0.115f, paint)
-        flat(Color.argb(120, 254, 228, 178))
-        c.drawRect(w * 0.63f, h * 0.18f, w * 0.76f, h * 0.19f, paint)
-        c.drawRect(w * 0.80f, h * 0.32f, w * 0.95f, h * 0.33f, paint)
-
-        ridge(c, w, h, floatArrayOf(0f,.56f,.14f,.30f,.25f,.49f,.40f,.24f,.57f,.53f,.72f,.32f,.88f,.49f,1f,.37f), Color.rgb(87, 119, 137))
-        ridge(c, w, h, floatArrayOf(0f,.70f,.12f,.55f,.23f,.63f,.42f,.45f,.55f,.61f,.71f,.48f,.84f,.65f,1f,.52f), Color.rgb(46, 89, 108))
-        ridge(c, w, h, floatArrayOf(0f,.80f,.12f,.67f,.25f,.76f,.39f,.63f,.60f,.82f,.77f,.66f,1f,.75f), Color.rgb(29, 69, 85))
-        flat(Color.rgb(29, 68, 83))
-        c.drawRect(0f, h * 0.90f, w, h, paint)
-        flat(Color.argb(140, 143, 203, 194))
-        for (i in 0..5) {
-            val left = w * (i * 0.19f - 0.02f)
-            val y = h * (0.93f + (i % 2) * 0.034f)
-            c.drawRect(left, y, left + w * 0.12f, y + h * 0.006f, paint)
-        }
-
-        island(c, 0f, h * 0.77f, w * 0.34f, h * 0.28f)
-        island(c, w * 0.39f, h * 0.65f, w * 0.26f, h * 0.13f)
-        island(c, w * 0.72f, h * 0.72f, w * 0.32f, h * 0.33f)
-
-        // Spring, rings, spike teeth and finish flag echo the actual level mechanics.
-        val sx = w * 0.22f
-        val sy = h * 0.77f
-        val u = h * 0.027f
-        rounded(c, sx - u * 1.35f, sy - u * 0.50f, sx + u * 1.35f, sy, u * 0.20f, Color.rgb(160, 65, 49))
-        paint.style = Paint.Style.STROKE
-        paint.color = gold
-        paint.strokeWidth = u * 0.37f
-        path.reset()
-        path.moveTo(sx - u, sy - u * 0.6f)
-        path.lineTo(sx + u, sy - u * 1.2f)
-        path.lineTo(sx - u, sy - u * 1.8f)
-        path.lineTo(sx + u, sy - u * 2.4f)
-        c.drawPath(path, paint)
-        rounded(c, sx - u * 1.35f, sy - u * 2.7f, sx + u * 1.35f, sy - u * 2.3f, u * 0.18f, coral)
-        ring(c, w * 0.33f, h * 0.56f, h * 0.025f)
-        ring(c, w * 0.41f, h * 0.43f, h * 0.025f)
-        ring(c, w * 0.65f, h * 0.45f, h * 0.023f)
-        flat(ivory)
-        for (i in 0..2) {
-            val x = w * 0.745f + i * h * 0.031f
-            path.reset()
-            path.moveTo(x, h * 0.72f); path.lineTo(x + h * 0.016f, h * 0.675f); path.lineTo(x + h * 0.031f, h * 0.72f)
-            path.close()
-            c.drawPath(path, paint)
-        }
-        val fx = w * 0.91f
-        flat(Color.rgb(240, 228, 197))
-        c.drawRect(fx, h * 0.48f, fx + h * 0.009f, h * 0.72f, paint)
-        flat(coral)
-        path.reset()
-        path.moveTo(fx, h * 0.48f); path.lineTo(fx + h * 0.11f, h * 0.515f); path.lineTo(fx, h * 0.555f)
-        path.close()
-        c.drawPath(path, paint)
+        c.scale(lw.coerceAtLeast(1f), lh.coerceAtLeast(1f))
+        flat(Color.WHITE)
+        paint.shader = backgroundShade
+        c.drawRect(0f, 0f, 1f, 1f, paint)
+        paint.shader = null
         c.restore()
     }
 
-    private fun ridge(c: Canvas, w: Float, h: Float, coords: FloatArray, color: Int) {
-        flat(color)
-        path.reset()
-        path.moveTo(0f, h)
-        var i = 0
-        while (i < coords.size) {
-            path.lineTo(coords[i] * w, coords[i + 1] * h)
-            i += 2
+    private fun decode(id: Int, sample: Int): Bitmap? = try {
+        BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply {
+            inScaled = false
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        })
+    } catch (_: RuntimeException) { null }
+      catch (_: OutOfMemoryError) { null }
+
+    fun clearArtwork() {
+        heroBitmap = null
+        heroAttempted = false
+        chapterArt.fill(null)
+        chapterAttempted.fill(false)
+    }
+
+    private fun chapterImage(index: Int): Bitmap? {
+        if (!chapterAttempted[index]) {
+            chapterAttempted[index] = true
+            chapterArt[index] = decode(CHAPTERS[index].backdrop.resourceId, 2)
         }
-        path.lineTo(w, h)
-        path.close()
-        c.drawPath(path, paint)
+        return chapterArt[index]
     }
 
-    private fun island(c: Canvas, x: Float, y: Float, w: Float, h: Float) {
-        flat(Color.rgb(61, 60, 63))
-        path.reset()
-        path.moveTo(x, y); path.lineTo(x + w, y)
-        path.lineTo(x + w * 0.83f, y + h); path.lineTo(x + w * 0.19f, y + h)
-        path.close()
-        c.drawPath(path, paint)
-        flat(Color.rgb(92, 76, 69))
-        path.reset()
-        path.moveTo(x + w * 0.06f, y + h * 0.20f)
-        path.lineTo(x + w * 0.95f, y + h * 0.20f)
-        path.lineTo(x + w * 0.70f, y + h * 0.83f)
-        path.lineTo(x + w * 0.26f, y + h * 0.83f)
-        path.close()
-        c.drawPath(path, paint)
-        flat(Color.rgb(72, 128, 101))
-        c.drawRect(x, y, x + w, y + h * 0.14f, paint)
-        flat(Color.rgb(167, 199, 128))
-        c.drawRect(x, y, x + w, y + h * 0.045f, paint)
-        flat(Color.argb(75, 33, 40, 49))
-        c.drawRect(x + w * 0.12f, y + h * 0.37f, x + w * 0.79f, y + h * 0.40f, paint)
-        c.drawRect(x + w * 0.26f, y + h * 0.63f, x + w * 0.68f, y + h * 0.67f, paint)
+    private fun drawImage(c: Canvas, box: MenuBox, bitmap: Bitmap?, radius: Float, scrim: Boolean) {
+        c.save()
+        rect.set(box.left, box.top, box.right, box.bottom)
+        path.rewind()
+        path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        c.clipPath(path)
+        if (bitmap != null) {
+            val scale = max(box.width / bitmap.width, box.height / bitmap.height)
+            val bw = bitmap.width * scale
+            val bh = bitmap.height * scale
+            rect.set(box.cx - bw * 0.5f, box.cy - bh * 0.5f, box.cx + bw * 0.5f, box.cy + bh * 0.5f)
+            c.drawBitmap(bitmap, null, rect, bitmapPaint)
+        } else rounded(c, box.left, box.top, box.right, box.bottom, radius, panel)
+        if (scrim) {
+            c.save()
+            c.translate(box.left, box.top)
+            c.scale(box.width, box.height)
+            flat(Color.WHITE)
+            paint.shader = artScrim
+            c.drawRect(0f, 0f, 1f, 1f, paint)
+            paint.shader = null
+            c.restore()
+        }
+        c.restore()
     }
 
-    private fun ring(c: Canvas, x: Float, y: Float, r: Float) {
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = r * 0.36f
-        paint.color = gold
-        c.drawCircle(x, y, r, paint)
-        paint.style = Paint.Style.FILL
+    fun drawChapter(c: Canvas, b: MenuBox, index: Int, unlocked: Int) {
+        if (chapterProgressUnlocked != unlocked) {
+            chapterProgressUnlocked = unlocked
+            for (i in CHAPTERS.indices) {
+                val opened = (unlocked - i * LEVELS_PER_CHAPTER).coerceIn(0, LEVELS_PER_CHAPTER)
+                chapterProgress[i] = "$opened / $LEVELS_PER_CHAPTER unlocked"
+            }
+        }
+        val chapter = CHAPTERS[index]
+        val h = b.height
+        val w = b.width
+        val radius = h * 0.075f
+        drawImage(c, b, chapterImage(index), radius, true)
+        val pad = h * 0.075f
+        text(c, chapterRanges[index], b.left + pad, b.top + h * 0.57f, h * 0.11f, w - pad * 2f, chapter.accent, true)
+        text(c, chapter.name, b.left + pad, b.top + h * 0.72f, h * 0.15f, w - pad * 2f, ivory, true)
+        text(c, chapterProgress[index], b.left + pad, b.top + h * 0.88f, h * 0.105f, w - pad * 2f, muted)
+        rim(c, b.left, b.top, b.right, b.bottom, radius, chapter.accent, max(1f, h * 0.012f))
+    }
+
+    fun drawChapterBanner(c: Canvas, box: MenuBox, index: Int) {
+        val radius = box.height * 0.085f
+        drawImage(c, box, chapterImage(index), radius, true)
+        text(c, chapterRanges[index], box.left + box.height * 0.12f, box.bottom - box.height * 0.17f,
+            box.height * 0.15f, box.width * 0.75f, CHAPTERS[index].accent, true)
+        rim(c, box.left, box.top, box.right, box.bottom, radius, CHAPTERS[index].accent, max(1f, box.height * 0.012f))
+    }
+
+    fun drawStage(c: Canvas, b: RectF, index: Int, name: String, enabled: Boolean, latest: Boolean) {
+        val accent = CHAPTERS[chapterOf(index)].accent
+        val h = b.height()
+        val w = b.width()
+        val rad = h * 0.10f
+        val ink = if (enabled) ivory else muted
+        rounded(c, b.left, b.top, b.right, b.bottom, rad, if (enabled) panel else navy)
+        rim(c, b.left, b.top, b.right, b.bottom, rad, if (latest) azure else if (enabled) accent else border,
+            max(1f, h * (if (latest) 0.035f else 0.015f)))
+        text(c, stageNumbers[index], b.centerX(), b.top + h * 0.28f, h * 0.38f, w * 0.86f,
+            if (enabled) accent else muted, true, Paint.Align.CENTER)
+        val names = stageNames[index]
+        if (names[1].isEmpty()) {
+            text(c, name, b.centerX(), b.top + h * 0.62f, h * 0.18f, w * 0.88f, ink, true, Paint.Align.CENTER)
+        } else {
+            text(c, names[0], b.centerX(), b.top + h * 0.55f, h * 0.15f, w * 0.88f, ink, true, Paint.Align.CENTER)
+            text(c, names[1], b.centerX(), b.top + h * 0.72f, h * 0.15f, w * 0.88f, ink, true, Paint.Align.CENTER)
+        }
+        if (!enabled) text(c, "LOCKED", b.centerX(), b.top + h * 0.90f, h * 0.10f, w * 0.86f,
+            muted, true, Paint.Align.CENTER)
+        else if (latest) text(c, "CONTINUE", b.centerX(), b.top + h * 0.90f, h * 0.10f, w * 0.86f,
+            azure, true, Paint.Align.CENTER)
+    }
+
+    private fun drawHero(c: Canvas, box: MenuBox, time: Float, low: Boolean) {
+        if (!heroAttempted) {
+            heroAttempted = true
+            heroBitmap = decode(R.drawable.menu_moonlit, if (low) 2 else 1)
+        }
+        val radius = box.height * 0.045f
+        drawImage(c, box, heroBitmap, radius, false)
+        val unit = min(box.width, box.height)
+        val br = unit * 0.185f
+        val bx = box.left + box.width * 0.56f
+        val by = box.top + box.height * (0.57f - (if (low) 0.03f else abs(sin(time * 1.5f)) * 0.065f))
+        if (!low) {
+            c.save()
+            c.translate(bx, by)
+            c.scale(br * 1.9f, br * 1.9f)
+            flat(Color.WHITE)
+            paint.shader = spiritGlow
+            c.drawCircle(0f, 0f, 1f, paint)
+            paint.shader = null
+            c.restore()
+        }
+        spiritArt.draw(c, bx, by, br, if (low) 0f else time * 15f)
+        rim(c, box.left, box.top, box.right, box.bottom, radius, border, max(1f, box.height * 0.005f))
     }
 }

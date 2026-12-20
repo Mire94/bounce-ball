@@ -1,0 +1,6 @@
+PASS: six sequential worlds, 5 stages each, exact scenery/selector correspondence.
+PASS: 3840 spawn/checkpoint positions above the tallest touch control, including four sizes and both hands.
+PASS: three visible spike teeth, mirrored ceiling contacts, forgiving near-tip and square-corner grazes; saw circle inside visible radius.
+PASS: Continue uses saved unlocked count, New Game retains progression, world navigation is gated by unlocks, shared hazard/camera code wired.
+PASS: cinematic menu image is <120 KiB, menu textures released on entering gameplay.
+Independent model and source checks; APK not compiled and real Android rendering not verified.

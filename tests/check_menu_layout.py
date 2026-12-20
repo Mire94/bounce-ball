@@ -17,31 +17,34 @@ def model(w,h,il,it,ir,ib):
         rail=min(sw*.435,sh*.95)/sw
         gap=sh*.052/sw
         scene=rail+gap
-        home=[box(0,.025,rail,.355),box(0,.4,rail,.56),
-              box(0,.585,(rail-gap*.45)/2,.725),
-              box((rail+gap*.45)/2,.585,rail,.725),
-              box(0,.75,rail,.865),box(0,.916,rail,.99),
-              box(scene,0,1,.744),box(scene,.775,1,.99)]
+        home=[box(0,.005,rail,.30),box(0,.325,rail,.475),box(0,.495,rail,.62),
+              box(0,.64,(rail-gap*.45)/2,.77),box((rail+gap*.45)/2,.64,rail,.77),
+              box(0,.79,rail,.905),box(0,.93,rail,.99),box(scene,0,1,.744),box(scene,.775,1,.99)]
         options=[box((.035,.52)[i%2],.20+(i//2)*.195,
                      (.035,.52)[i%2]+.445,.20+(i//2)*.195+.15) for i in range(8)]
     else:
-        home=[box(0,0,1,.17),box(0,.19,1,.46),box(0,.48,1,.603),
-              box(0,.625,1,.735),box(0,.75,.485,.844),box(.515,.75,1,.844),
-              box(0,.86,1,.939),box(0,.95,1,.997)]
+        home=[box(0,0,1,.14),box(0,.15,1,.40),box(0,.42,1,.51),
+              box(0,.53,1,.64),box(0,.66,1,.76),box(0,.78,.485,.86),
+              box(.515,.78,1,.86),box(0,.88,1,.95),box(0,.965,1,.997)]
         options=[box(.015,.18+i*.101,.985,.18+i*.101+.087) for i in range(8)]
-    count=30
-    cols=10 if sw/sh>=1.65 else 8 if sw/sh>=1.25 else 5
-    rows=(count+cols-1)//cols
-    cell=min(sw/cols,sh*.65/rows); gap=cell*.105
-    first_x=(l+r)/2-cols*cell/2
-    first_y=t+sh*.175+(sh*.65-rows*cell)/2
+    chapter_cols=3 if landscape else 2;chapter_rows=6//chapter_cols
+    gx=.024;gy=.028
+    cw=(1-gx*(chapter_cols-1))/chapter_cols;ch=(.66-gy*(chapter_rows-1))/chapter_rows
+    chapters=[]
+    for i in range(6):
+        x=i%chapter_cols*(cw+gx);y=.17+i//chapter_cols*(ch+gy)
+        chapters.append(box(x,y,x+cw,y+ch))
+    banner=box(0,.17,1,.53 if landscape else .35)
+    cols=5 if landscape else 2;rows=(5+cols-1)//cols
+    sy=.57 if landscape else .38
+    swd=(1-gx*(cols-1))/cols;shd=(.83-sy-gy*(rows-1))/rows
     cards=[]
-    for i in range(count):
-        x=first_x+i%cols*cell; y=first_y+i//cols*cell
-        cards.append((x+gap/2,y+gap/2,x+cell-gap/2,y+cell-gap/2))
+    for i in range(5):
+        x=i%cols*(swd+gx);y=sy+i//cols*(shd+gy)
+        cards.append(box(x,y,x+swd,y+shd))
     back_width=min(sw*.4,sh*.72)
-    cards.append(((l+r)/2-back_width/2,t+sh*.865,(l+r)/2+back_width/2,t+sh*.99))
-    return (l,t,r,b),home,options,cards
+    back=((l+r)/2-back_width/2,t+sh*.865,(l+r)/2+back_width/2,t+sh*.99)
+    return (l,t,r,b),home,options,chapters+[back],[banner]+cards+[back]
 
 def check(bounds, boxes):
     l,t,r,b=bounds
@@ -53,6 +56,6 @@ def check(bounds, boxes):
 for size in SCREENS:
     bounds,*screens=model(*size)
     for boxes in screens: check(bounds,boxes)
-    assert len(screens[1])==8 and len(screens[2])==31
-    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Level selection fit with no overlapping boxes.")
+    assert len(screens[1])==8 and len(screens[2])==7 and len(screens[3])==7
+    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Worlds and Stages fit with no overlapping boxes.")
 print("Independent geometry model only; Android rendering has not been tested.")

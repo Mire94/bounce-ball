@@ -36,6 +36,10 @@ def main():
     levels = (SRC / "Levels.kt").read_text()
     assignments = Counter(re.findall(r"\), [0-5], Backdrop\.([A-Z_]+)\)", levels))
     assert sum(assignments.values()) == 30 and set(assignments) == set(mapping)
+    groups = re.findall(r"\), [0-5], Backdrop\.([A-Z_]+)\)", levels)
+    expected = ["FOREST", "ISLAND", "VILLAGE", "MOUNTAIN", "CITY", "ROOFTOP"]
+    assert groups == [name for name in expected for _ in range(5)]
+    assert all(assignments[name] == 5 for name in expected)
     sizes = set()
     total = 0
     for name in mapping.values():

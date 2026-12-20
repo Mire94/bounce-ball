@@ -31,8 +31,8 @@ val LEVELS: List<LevelDef> = listOf(
         "#################  U###DU###########D  U######",
         "#################~~##################xx#######"
     ), 0, Backdrop.FOREST),
-    // 02 — Flooded Culvert
-    LevelDef("Flooded Culvert", arrayOf(
+    // 02 — Flooded Grove
+    LevelDef("Flooded Grove", arrayOf(
         "                                              ",
         "                                              ",
         "                                              ",
@@ -45,9 +45,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S    ^       a ud  ^    C   ####\\    ^ud^  G ",
         "##D  U##D   ##########DU###  #####   #########",
         "###~~####~~~###############~~#####~~~#########"
-    ), 5, Backdrop.ISLAND),
-    // 03 — Rustworks
-    LevelDef("Rustworks", arrayOf(
+    ), 0, Backdrop.FOREST),
+    // 03 — Rootstone Ruins
+    LevelDef("Rootstone Ruins", arrayOf(
         "                                             ",
         "                                             ",
         "                                             ",
@@ -60,7 +60,7 @@ val LEVELS: List<LevelDef> = listOf(
         " S  a  a      ####   a   C ud^  ^ uda      G ",
         "#########DU#######xxU#################D   U##",
         "##################xx###################xxx###"
-    ), 1, Backdrop.CITY),
+    ), 0, Backdrop.FOREST),
     // 04 — Hanging Gardens
     LevelDef("Hanging Gardens", arrayOf(
         "                                                       ",
@@ -76,8 +76,8 @@ val LEVELS: List<LevelDef> = listOf(
         "#########          U##DU##########D        U###########",
         "#########~~~~~~~~~~################~~~~~~~~############"
     ), 0, Backdrop.FOREST),
-    // 05 — Ember Furnace
-    LevelDef("Ember Furnace", arrayOf(
+    // 05 — Emberwood Crossing
+    LevelDef("Emberwood Crossing", arrayOf(
         "                                                     ",
         "                                                     ",
         "                                                     ",
@@ -90,7 +90,7 @@ val LEVELS: List<LevelDef> = listOf(
         " S  ^        aud  ####\\ C    a   b           ^ud^  G ",
         "#######D   U####  #############DU#          U########",
         "########!!!#####!!################!!!!!!!!!!#########"
-    ), 2, Backdrop.MOUNTAIN),
+    ), 0, Backdrop.FOREST),
     // 06 — Dune Serpents
     LevelDef("Dune Serpents", arrayOf(
         "                                                     ",
@@ -106,8 +106,8 @@ val LEVELS: List<LevelDef> = listOf(
         "#############DU#########~~################D   U######",
         "########################~~#################xxx#######"
     ), 5, Backdrop.ISLAND),
-    // 07 — Needle Tunnels
-    LevelDef("Needle Tunnels", arrayOf(
+    // 07 — Tidal Tunnels
+    LevelDef("Tidal Tunnels", arrayOf(
         "                                            ",
         "                                            ",
         "                                            ",
@@ -120,9 +120,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S   ^  ^   a       C   ^   ^ud   a uUDd  G ",
         "#########################DU####  U##########",
         "###############################xx###########"
-    ), 4, Backdrop.VILLAGE),
-    // 08 — Rooftop Switch
-    LevelDef("Rooftop Switch", arrayOf(
+    ), 5, Backdrop.ISLAND),
+    // 08 — Coastal Switchback
+    LevelDef("Coastal Switchback", arrayOf(
         "                                                          ",
         "                                                          ",
         "                                                          ",
@@ -135,7 +135,7 @@ val LEVELS: List<LevelDef> = listOf(
         "#########xxx########xx######D   ####DU###          U#DU###",
         "#########xxx########xx#######xxx#########xxxxxxxxxx#######",
         "#########xxx########xx#######xxx#########xxxxxxxxxx#######"
-    ), 1, Backdrop.ROOFTOP),
+    ), 5, Backdrop.ISLAND),
     // 09 — Coral Platforms
     LevelDef("Coral Platforms", arrayOf(
         "                                                    ",
@@ -151,8 +151,8 @@ val LEVELS: List<LevelDef> = listOf(
         "##D   U#DU           U########             #########",
         "###~~~####~~~~~~~~~~~#########~~~~~~~~~~~~~#########"
     ), 5, Backdrop.ISLAND),
-    // 10 — Crimson Ramparts
-    LevelDef("Crimson Ramparts", arrayOf(
+    // 10 — Sunset Ramparts
+    LevelDef("Sunset Ramparts", arrayOf(
         "                                                           ",
         "                                                           ",
         "                                                           ",
@@ -165,9 +165,9 @@ val LEVELS: List<LevelDef> = listOf(
         "##################   U###### aud  /######\\ ^ ^  b          ",
         "##################!!!###########  ###############          ",
         "##################!!!###########!!###############!!!!!!!!!!"
-    ), 2, Backdrop.VILLAGE),
-    // 11 — Foundry Shafts
-    LevelDef("Foundry Shafts", arrayOf(
+    ), 5, Backdrop.ISLAND),
+    // 11 — Old Mill Shafts
+    LevelDef("Old Mill Shafts", arrayOf(
         "                                                    ",
         "                                                    ",
         "                                                    ",
@@ -180,9 +180,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S   a       ^ud b              C      ud a a     G ",
         "########D   U#####             U##DU##########   ###",
         "#########!!!######!!!!!!!!!!!!!###############!!!###"
-    ), 3, Backdrop.CITY),
-    // 12 — Canyon Staircase
-    LevelDef("Canyon Staircase", arrayOf(
+    ), 4, Backdrop.VILLAGE),
+    // 12 — Terrace Staircase
+    LevelDef("Terrace Staircase", arrayOf(
         "                                                   ",
         "                                                   ",
         "                                                   ",
@@ -195,9 +195,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S ########xx#########\\ C /######xxx#####\\ ^  ^  G ",
         "###########xx####################xxx########DU#####",
         "###########xx####################xxx###############"
-    ), 4, Backdrop.MOUNTAIN),
-    // 13 — Storm Drain
-    LevelDef("Storm Drain", arrayOf(
+    ), 4, Backdrop.VILLAGE),
+    // 13 — Village Storm Drain
+    LevelDef("Village Storm Drain", arrayOf(
         "                                                   ",
         "                                                   ",
         "                                                   ",
@@ -210,9 +210,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S uUDd     ^       a   C   ^  ^     aud     ^   G ",
         "########  U####D   U#########DU##   ###############",
         "########~~######~~~##############~~~###############"
-    ), 1, Backdrop.CITY),
-    // 14 — Moonstone Drop
-    LevelDef("Moonstone Drop", arrayOf(
+    ), 4, Backdrop.VILLAGE),
+    // 14 — Lanternstone Drop
+    LevelDef("Lanternstone Drop", arrayOf(
         "                                                           ",
         "                                                           ",
         "                                                           ",
@@ -225,9 +225,9 @@ val LEVELS: List<LevelDef> = listOf(
         "##########\\ a a   /##########D    ^   b            ud^   G ",
         "###############D  ############   U#DU##            ########",
         "################xx############xxx######xxxxxxxxxxxx########"
-    ), 3, Backdrop.ROOFTOP),
-    // 15 — Volcanic Chimneys
-    LevelDef("Volcanic Chimneys", arrayOf(
+    ), 4, Backdrop.VILLAGE),
+    // 15 — Kiln Chimneys
+    LevelDef("Kiln Chimneys", arrayOf(
         "                                                                   ",
         "                                                                   ",
         "                                                                   ",
@@ -240,7 +240,7 @@ val LEVELS: List<LevelDef> = listOf(
         " S  ^ ^     a  b            ^   C   ^ud     aud b                G ",
         "#######D   U#DU#          U#############   ######               ###",
         "########!!!#####!!!!!!!!!!##############!!!######!!!!!!!!!!!!!!!###"
-    ), 2, Backdrop.MOUNTAIN),
+    ), 4, Backdrop.VILLAGE),
     // 16 — Obsidian Teeth
     LevelDef("Obsidian Teeth", arrayOf(
         "                                                      ",
@@ -255,9 +255,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S  ^^  ^^     a   /#######\\ C  a  a ^    uUDd  ^   G ",
         "##########D  U################DU######   ########DU###",
         "###########xx#########################!!!#############"
-    ), 4, Backdrop.MOUNTAIN),
-    // 17 — Pier Labyrinth
-    LevelDef("Pier Labyrinth", arrayOf(
+    ), 2, Backdrop.MOUNTAIN),
+    // 17 — Alpine Labyrinth
+    LevelDef("Alpine Labyrinth", arrayOf(
         "                                                         ",
         "                                                         ",
         "                                                         ",
@@ -270,9 +270,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S     ^   ####   ===        C  b               ^ ^    G ",
         "##D   U##  ####             U#DU#              #####  ###",
         "###~~~###~~####~~~~~~~~~~~~~#####~~~~~~~~~~~~~~#####~~###"
-    ), 5, Backdrop.ISLAND),
-    // 18 — Neon Press
-    LevelDef("Neon Press", arrayOf(
+    ), 2, Backdrop.MOUNTAIN),
+    // 18 — Glacier Pass
+    LevelDef("Glacier Pass", arrayOf(
         "                                                   ",
         "                                                   ",
         "                                                   ",
@@ -285,7 +285,7 @@ val LEVELS: List<LevelDef> = listOf(
         " S   a  a  ######## a   C   ^ ud^       a ud     G ",
         "#########DU########################D   U###########",
         "####################################xxx############"
-    ), 3, Backdrop.ROOFTOP),
+    ), 2, Backdrop.MOUNTAIN),
     // 19 — Viper Valley
     LevelDef("Viper Valley", arrayOf(
         "                                                      ",
@@ -300,9 +300,9 @@ val LEVELS: List<LevelDef> = listOf(
         "#########\\ ^^ud/#######\\    C /######xx#####\\ud^    G ",
         "########################   U#########xx###############",
         "########################~~~##########xx###############"
-    ), 0, Backdrop.FOREST),
-    // 20 — Skyline Fault
-    LevelDef("Skyline Fault", arrayOf(
+    ), 2, Backdrop.MOUNTAIN),
+    // 20 — Ridgeline Fault
+    LevelDef("Ridgeline Fault", arrayOf(
         "                                                                  ",
         "                                                                  ",
         "                                                                  ",
@@ -315,9 +315,9 @@ val LEVELS: List<LevelDef> = listOf(
         "##########xxx##########              U##   #####\\ ^ ^  b          ",
         "##########xxx##########xxxxxxxxxxxxxx###xxx##########DU#          ",
         "##########xxx##########xxxxxxxxxxxxxx###xxx#############xxxxxxxxxx"
-    ), 1, Backdrop.CITY),
-    // 21 — Boiling River
-    LevelDef("Boiling River", arrayOf(
+    ), 2, Backdrop.MOUNTAIN),
+    // 21 — Boiling Canal
+    LevelDef("Boiling Canal", arrayOf(
         "                                                              ",
         "                                                              ",
         "                                                              ",
@@ -330,9 +330,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S     ^     a  ===     ==  C ud^  ^ud b            a ^     G ",
         "##D   U##D  ##DU           #############           #####   ###",
         "###!!!####!!####!!!!!!!!!!!#############!!!!!!!!!!!#####!!!###"
-    ), 2, Backdrop.VILLAGE),
-    // 22 — Crystal Catacombs
-    LevelDef("Crystal Catacombs", arrayOf(
+    ), 1, Backdrop.CITY),
+    // 22 — Subway Catacombs
+    LevelDef("Subway Catacombs", arrayOf(
         "                                                     ",
         "                                                     ",
         "                                                     ",
@@ -345,7 +345,7 @@ val LEVELS: List<LevelDef> = listOf(
         "######### a       /#######\\ C   a  aud    ^ uUDd   G ",
         "##############################DU######   U###########",
         "######################################xxx############"
-    ), 4, Backdrop.FOREST),
+    ), 1, Backdrop.CITY),
     // 23 — Harbour Wreck
     LevelDef("Harbour Wreck", arrayOf(
         "                                                           ",
@@ -360,7 +360,7 @@ val LEVELS: List<LevelDef> = listOf(
         " S          ^ud b                a   C   #####\\ud a      G ",
         "#######D   U#####               U#DU###  ############   ###",
         "########~~~######~~~~~~~~~~~~~~~#######~~############~~~###"
-    ), 5, Backdrop.ISLAND),
+    ), 1, Backdrop.CITY),
     // 24 — Sawtooth Heights
     LevelDef("Sawtooth Heights", arrayOf(
         "                                                                ",
@@ -375,9 +375,9 @@ val LEVELS: List<LevelDef> = listOf(
         "##################   U###\\ C /######   U###\\ b           ^ ^  G ",
         "##################xxx###############xxx#######          U###DU##",
         "##################xxx###############xxx#######xxxxxxxxxx########"
-    ), 0, Backdrop.ROOFTOP),
-    // 25 — Inferno Gauntlet
-    LevelDef("Inferno Gauntlet", arrayOf(
+    ), 1, Backdrop.CITY),
+    // 25 — Foundry Gauntlet
+    LevelDef("Foundry Gauntlet", arrayOf(
         "                                                                     ",
         "                                                                     ",
         "                                                                     ",
@@ -390,9 +390,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S  ^^ ^      a ud b               C  a a      ^  ^   ^ud b          ",
         "########D   U#######              U#DU####   ##############          ",
         "#########!!!########!!!!!!!!!!!!!!########!!!##############!!!!!!!!!!"
-    ), 2, Backdrop.MOUNTAIN),
-    // 26 — Blackstone Locks
-    LevelDef("Blackstone Locks", arrayOf(
+    ), 1, Backdrop.CITY),
+    // 26 — Skyline Locks
+    LevelDef("Skyline Locks", arrayOf(
         "                                                         ",
         "                                                         ",
         "                                                         ",
@@ -405,9 +405,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S   ^  ^^   aud         C #####\\  a   a     ^ ^ ud    G ",
         "################   U#############DU#####D   U############",
         "################xxx######################xxx#############"
-    ), 3, Backdrop.VILLAGE),
-    // 27 — Citadel Breach
-    LevelDef("Citadel Breach", arrayOf(
+    ), 3, Backdrop.ROOFTOP),
+    // 27 — Tower Breach
+    LevelDef("Tower Breach", arrayOf(
         "                                                                     ",
         "                                                                     ",
         "                                                                     ",
@@ -420,9 +420,9 @@ val LEVELS: List<LevelDef> = listOf(
         "########xxx####xx#####\\ b                C ud  ud a a     b          ",
         "########xxx####xx########               U############D   ##          ",
         "########xxx####xx########xxxxxxxxxxxxxxx##############xxx##xxxxxxxxxx"
-    ), 1, Backdrop.VILLAGE),
-    // 28 — Abyssal Reef
-    LevelDef("Abyssal Reef", arrayOf(
+    ), 3, Backdrop.ROOFTOP),
+    // 28 — Overlook Crossing
+    LevelDef("Overlook Crossing", arrayOf(
         "                                                                ",
         "                                                                ",
         "                                                                ",
@@ -435,9 +435,9 @@ val LEVELS: List<LevelDef> = listOf(
         " S     ^ ^ ===     ===  aud C  b                ^  ^      a   G ",
         "##D   U####            U#####DU#              ######DU   #######",
         "###~~~#####~~~~~~~~~~~~#########~~~~~~~~~~~~~~########~~~#######"
-    ), 5, Backdrop.ISLAND),
-    // 29 — Summit of Thorns
-    LevelDef("Summit of Thorns", arrayOf(
+    ), 3, Backdrop.ROOFTOP),
+    // 29 — Summit of Towers
+    LevelDef("Summit of Towers", arrayOf(
         "                                                                               ",
         "                                                                               ",
         "                                                                               ",
@@ -450,9 +450,9 @@ val LEVELS: List<LevelDef> = listOf(
         "###########\\ ^^     /######xx#####\\ C  b                a a   ^ud^  b          ",
         "################D   #######xx########DU#               U#############          ",
         "#################!!!#######xx###########xxxxxxxxxxxxxxx##############xxxxxxxxxx"
-    ), 4, Backdrop.MOUNTAIN),
-    // 30 — The Final Crucible
-    LevelDef("The Final Crucible", arrayOf(
+    ), 3, Backdrop.ROOFTOP),
+    // 30 — The Final Spire
+    LevelDef("The Final Spire", arrayOf(
         "                                                                                               ",
         "                                                                                               ",
         "                                                                                               ",
@@ -465,5 +465,5 @@ val LEVELS: List<LevelDef> = listOf(
         " S  ^ ^      a   /########\\===     ===  a   C   ^  ^ud b                ^ ^     aud b          ",
         "#######D   U###############            U################               #####   ######          ",
         "########!!!################!!!!!!!!!!!!#################!!!!!!!!!!!!!!!#####!!!######!!!!!!!!!!"
-    ), 2, Backdrop.ROOFTOP)
+    ), 3, Backdrop.ROOFTOP)
 )

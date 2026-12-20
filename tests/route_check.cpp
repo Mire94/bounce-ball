@@ -79,6 +79,28 @@ struct Map {
     bool hit(State const &s,float l,float t,float r,float b) const {
         return s.x+HB>l&&s.x-HB<r&&s.y+HB>t&&s.y-HB<b;
     }
+    float segDist2(float x,float y,float ax,float ay,float bx,float by) const {
+        float dx=bx-ax,dy=by-ay;
+        float u=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy),0.f,1.f);
+        float ox=x-(ax+u*dx),oy=y-(ay+u*dy);
+        return ox*ox+oy*oy;
+    }
+    bool spikeHit(State const &s,int col,int row,bool down) const {
+        float x=s.x-col,y=s.y-row;
+        if(down)y=1.f-y;
+        float radius=HB*.86f,rr=radius*radius,tip=.28f+.035f,base=.86f-.012f;
+        if(y+radius<tip||y-radius>base)return false;
+        for(int i=0;i<3;i++){
+            float left=.10f+i*(.80f/3.f)+.018f,right=.10f+(i+1)*(.80f/3.f)-.018f,mid=(left+right)*.5f;
+            if(x+radius<left||x-radius>right)continue;
+            if(y>=tip&&y<=base){
+                float half=(right-left)*.5f*(y-tip)/(base-tip);
+                if(x>=mid-half&&x<=mid+half)return true;
+            }
+            if(segDist2(x,y,left,base,mid,tip)<rr||segDist2(x,y,mid,tip,right,base)<rr||segDist2(x,y,right,base,left,base)<rr)return true;
+        }
+        return false;
+    }
     float downhill(State const &s) const {
         if(!s.ground) return 0;
         float feet=s.y+HB,result=0.f;
@@ -184,10 +206,9 @@ struct Map {
         for(int r=max(0,int(floor(s.y-HB)));r<=min(h-1,int(floor(s.y+HB)));r++){
             for(int c=max(0,int(floor(s.x-HB)));c<=min(w-1,int(floor(s.x+HB)));c++){
                 char ch=at(c,r);
-                if((ch=='^'&&hit(s,c+.25f,r+.55f,c+.75f,r+1.f)) ||
-                   (ch=='v'&&hit(s,c+.25f,r,c+.75f,r+.45f)) ||
+                if(((ch=='^'||ch=='v')&&spikeHit(s,c,r,ch=='v')) ||
                    ((ch=='~'||ch=='!'||ch=='x')&&s.y+HB>r+.35f) ||
-                   (ch=='a'&&((s.x-(c+.5f))*(s.x-(c+.5f))+(s.y-(r+.55f))*(s.y-(r+.55f)))<(HB+.30f)*(HB+.30f))){
+                   (ch=='a'&&((s.x-(c+.5f))*(s.x-(c+.5f))+(s.y-(r+.55f))*(s.y-(r+.55f)))<(HB*.86f+.32f)*(HB*.86f+.32f))){
                     s.event=1;return;
                 }
                 if(ch=='b'&&s.vy>=0&&hit(s,c+.08f,r+.40f,c+.92f,r+1.f)){

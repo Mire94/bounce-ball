@@ -3,6 +3,7 @@ from itertools import combinations
 from pathlib import Path
 from math import hypot
 import struct
+import re
 
 ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/'app/src/main/java/com/mire/bounce'
@@ -65,6 +66,12 @@ for size in sizes:
 print(f'PASS: {cases} pause/controls layouts across screen sizes, cutouts, all 4 button sizes and both handedness settings; live controls unobstructed.')
 
 # Equivalent bounded history model: positions advance solely in playing steps.
+trail_code=(SRC/'SpiritTrail.kt').read_text()
+art_code=(SRC/'SpiritArt.kt').read_text()
+capacity=int(re.search(r'const val CAPACITY = (\d+)',trail_code)[1])
+sample_steps=int(re.search(r'const val SAMPLE_STEPS = (\d+)',trail_code)[1])
+max_age=capacity*sample_steps
+max_distance=float(re.search(r'const val MAX_DISTANCE = ([\d.]+)f',trail_code)[1])
 samples=[]; tick=0; last=(0,0)
 def reset(point):
     global samples,tick,last
@@ -72,36 +79,75 @@ def reset(point):
 def step(point):
     global samples,tick,last
     tick+=1
-    if tick%4:return
+    if tick%sample_steps:return
     dist=hypot(point[0]-last[0],point[1]-last[1])
-    if dist>1.5:reset(point);return
-    if dist>=.015:samples=(samples+[(last,tick-4)])[-6:]
+    if dist>max_distance:reset(point);return
+    if dist>=.01:samples=(samples+[(last,tick-sample_steps)])[-capacity:]
     last=point
+def centerline(point, history):
+    points=[point];distance=[0];last_unit=None;opacity=0
+    for (tx,ty),strength in history:
+        dx=tx-points[-1][0];dy=ty-points[-1][1];d=hypot(dx,dy)
+        if strength<=0:break
+        if d<.008:continue
+        ux,uy=dx/d,dy/d
+        if last_unit is not None and ux*last_unit[0]+uy*last_unit[1]<-.25:break
+        remaining=max_distance-distance[-1]
+        if remaining<=.001:break
+        used=min(d,remaining)
+        points.append((points[-1][0]+ux*used,points[-1][1]+uy*used))
+        distance.append(distance[-1]+used)
+        if len(points)==2:opacity=strength
+        last_unit=(ux,uy)
+        if used<d:break
+    return points,distance,opacity
 def visible(point):
-    out=[]
-    for p,ts in reversed(samples):
-        a=max(0,1-(tick-ts)/24)
-        if a<=0 or hypot(point[0]-p[0],point[1]-p[1])>1.5:break
-        out.append((p,a))
-    return out
+    return centerline(point,[(p,max(0,1-(tick-ts)/max_age)) for p,ts in reversed(samples)])
 for i in range(1,121):step((i*5.2/120,0))
-assert 1<=len(visible(last))<=6 and len(samples)<=6
+points,dist,opacity=visible(last)
+assert 1.0<dist[-1]<max_distance and 1<len(points)<=capacity+1 and len(samples)<=capacity
 before=visible(last)
 assert visible(last)==before # no simulation while paused
 point=last
-for _ in range(24):step(point)
-assert not visible(point)
+for _ in range(max_age):step(point)
+assert len(visible(point)[0])==1
 reset((100,50))
-assert not visible((100,50))
+assert len(visible((100,50))[0])==1
 for i in range(1,121):step((100,50+i*22/120))
-assert all(hypot(p[0]-last[0],p[1]-last[1])<=1.5 for p,a in visible(last))
-assert visible(last)
-for _ in range(4):step((200,10))
+assert abs(visible(last)[1][-1]-max_distance)<1e-6
+for _ in range(sample_steps):step((200,10))
 assert not samples
-print('PASS: bounded trail follows motion, fades after stopping, freezes on pause, resets on teleport and limits fall streaks.')
+print('PASS: bounded wind follows motion, fades after stopping, freezes on pause, resets on teleport and limits curved fall streaks.')
+
+# Full-width head, monotonic taper, symmetric normals and tip closure for
+# horizontal, climbing, falling and twisting centerlines. Width is relative
+# to the exact same HB radius used to draw the orb and resolve collision.
+radius=.4
+curves=[[(0,0),(-.3,0),(-.8,0),(-1.4,0)],
+        [(0,0),(0,-.4),(0,-1),(0,-3)],
+        [(0,0),(-.2,.1),(-.5,.4),(-1,.6),(-1.5,.6)],
+        [(0,0),(.3,.15),(.65,.5),(1,.8),(1.5,.85)]]
+for curve in curves:
+    points,dist,_=centerline(curve[0],[(p,1) for p in curve[1:]])
+    width=[radius*(1-(d/dist[-1])**2) for d in dist]
+    assert abs(width[0]*2-2*radius)<1e-6 and abs(width[-1])<1e-6
+    assert all(a>=b for a,b in zip(width,width[1:]))
+    for i,(x,y) in enumerate(points):
+        a=points[max(0,i-1)];b=points[min(len(points)-1,i+1)]
+        dx=b[0]-a[0];dy=b[1]-a[1];d=hypot(dx,dy)
+        nx,ny=-dy/d,dx/d
+        assert abs(hypot(nx,ny)-1)<1e-6
+        edges=((x+nx*width[i],y+ny*width[i]),(x-nx*width[i],y-ny*width[i]))
+        assert abs(hypot(edges[0][0]-edges[1][0],edges[0][1]-edges[1][1])-width[i]*2)<1e-6
+    assert dist[-1]<=max_distance+1e-6
+points,_,_=centerline((0,0),[((-.3,0),1),((.2,0),1),((.7,0),1)])
+assert len(points)==2,"sharp reversal must stop the older wake"
+assert 'radius, 0f, 1f, 0f' in art_code and 'radius * (1f - u * u)' in art_code
+assert 'windPath.quadTo' in art_code and 'if (!low) {' in art_code
+print('PASS: wind root equals the ball diameter, curved edges taper to a point, sharp reversals do not fold; 4 paths Smooth / 2 Low.')
 
 game=(SRC/'GameView.kt').read_text(); menu=(SRC/'MenuArt.kt').read_text()
-assert 'MenuArt(spiritArt)' in game and 'spiritArt.draw(c, bx, by, br' in game and 'spiritArt.draw(c, bx, by, br' in menu
+assert 'MenuArt(spiritArt, context.resources)' in game and 'spiritArt.draw(c, bx, by, br' in game and 'spiritArt.draw(c, bx, by, br' in menu
 assert 'spiritArt.draw(c, lx, ly, lr)' in game
 assert 'B_PAUSE_CONTROLS -> {' in game and 'B_PAUSE_BACK -> pauseControls = false' in game
 assert 'if (paused && pauseControls) pauseControls = false' in game

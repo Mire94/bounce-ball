@@ -41,7 +41,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val PASSIVE_SLOPE_ACCEL = 6f
         const val PASSIVE_SLOPE_DRAG = 2f
         const val SLOPE_COAST_BRAKE = 12f
-        const val SAW_HIT_RADIUS = 0.30f
         const val JUMP_V = 12f
         const val SPRING_V = 19f
 
@@ -62,12 +61,15 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_GRAPHICS = 15
         const val B_PAUSE_CONTROLS = 16
         const val B_PAUSE_BACK = 17
+        const val B_NEW_GAME = 18
+        const val B_CHAPTER_BACK = 19
+        const val B_CHAPTER_BASE = 200
         const val B_LEVEL_BASE = 100
 
         val LIFE_OPTIONS = intArrayOf(3, 5, 2)
     }
 
-    private enum class Screen { MENU, LEVELS, SETTINGS, GAME }
+    private enum class Screen { MENU, LEVELS, CHAPTER, SETTINGS, GAME }
     private enum class State { PLAYING, DEAD, LEVEL_DONE, GAME_OVER, WON }
 
     private class Btn(val id: Int, val label: String, val rect: RectF, val enabled: Boolean = true)
@@ -152,7 +154,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private val spiritArt = SpiritArt(context.resources)
     private val spiritTrail = SpiritTrail()
-    private val menuArt = MenuArt(spiritArt)
+    private val menuArt = MenuArt(spiritArt, context.resources)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scenery = LevelScenery(context.resources)
     private val mapArt = MapArt(context.resources)
@@ -196,6 +198,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     // screen / game state
     private var screen = Screen.MENU
+    private var selectedChapter = 0
     @Volatile private var paused = false
     private var pauseControls = false
     private var cachedPauseLayout: PauseLayout? = null
@@ -216,6 +219,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var vx = 0f
     private var vy = 0f
     private var angle = 0f
+    private var camY = 0f
     private var onGround = false
     private var springBoost = false
     private var slopeCoasting = false
@@ -602,6 +606,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + if (pauseControls) 1 else 0
         sig = sig * 31 + state.ordinal
         sig = sig * 31 + levelIndex
+        sig = sig * 31 + selectedChapter
         if (sig == buttonsSig) return cachedButtons
         buttonsSig = sig
 
@@ -630,7 +635,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val frame = menuFrame(w, h)
         when (screen) {
             Screen.MENU -> {
-                out.add(menuBtn(B_PLAY, "Play", frame.play))
+                out.add(menuBtn(B_PLAY, "Continue · Level $unlocked", frame.play))
+                out.add(menuBtn(B_NEW_GAME, "New Game", frame.newGame))
                 out.add(menuBtn(B_LEVELS, "Levels", frame.levels))
                 out.add(menuBtn(B_SETTINGS, "Settings", frame.settings))
                 out.add(menuBtn(B_QUIT, "Quit", frame.quit))
@@ -657,10 +663,18 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_BACK, "Back", options[7]))
             }
             Screen.LEVELS -> {
-                for (i in LEVELS.indices) {
-                    out.add(menuBtn(B_LEVEL_BASE + i, "${i + 1}", frame.levelCards[i], isUnlocked(i)))
+                for (i in CHAPTERS.indices) {
+                    out.add(menuBtn(B_CHAPTER_BASE + i, CHAPTERS[i].name, frame.chapterCards[i]))
                 }
                 out.add(menuBtn(B_BACK, "Back", frame.levelBack))
+            }
+            Screen.CHAPTER -> {
+                val first = selectedChapter * LEVELS_PER_CHAPTER
+                for (i in 0 until LEVELS_PER_CHAPTER) {
+                    val level = first + i
+                    out.add(menuBtn(B_LEVEL_BASE + level, LEVELS[level].name, frame.levelCards[i], isUnlocked(level)))
+                }
+                out.add(menuBtn(B_CHAPTER_BACK, "Worlds", frame.levelBack))
             }
             else -> {}
         }
@@ -680,8 +694,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun onButton(id: Int) {
         when (id) {
-            B_PLAY -> startGame(0)
+            B_PLAY -> startGame(unlocked - 1)
+            B_NEW_GAME -> startGame(0) // keep unlocked progress and high score
             B_LEVELS -> screen = Screen.LEVELS
+            B_CHAPTER_BACK -> screen = Screen.LEVELS
             B_SETTINGS -> screen = Screen.SETTINGS
             B_QUIT -> onQuit()
             B_RESUME -> resumeGame()
@@ -730,7 +746,17 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 savePrefs()
             }
             B_BACK -> screen = Screen.MENU
-            else -> if (id >= B_LEVEL_BASE) startGame(id - B_LEVEL_BASE)
+            else -> when (id) {
+                in B_CHAPTER_BASE until B_CHAPTER_BASE + CHAPTERS.size -> {
+                    selectedChapter = id - B_CHAPTER_BASE
+                    screen = Screen.CHAPTER
+                }
+                in B_LEVEL_BASE until B_LEVEL_BASE + LEVELS.size -> {
+                    val index = id - B_LEVEL_BASE
+                    if (isUnlocked(index)) startGame(index)
+                }
+                else -> Unit
+            }
         }
     }
 
@@ -742,6 +768,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 else if (state == State.PLAYING) pauseGame()
                 else goMenu()
             }
+            Screen.CHAPTER -> screen = Screen.LEVELS
             Screen.LEVELS, Screen.SETTINGS -> screen = Screen.MENU
             Screen.MENU -> {}
         }
@@ -755,6 +782,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         score = 0
         scoreAtStart = 0
         screen = Screen.GAME
+        menuArt.clearArtwork()
         resumeGame()
         loadLevel()
         audio.setTrack("game")
@@ -796,6 +824,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
         }
         spiritTrail.reset(x, y)
+        camY = 0f
         vx = 0f
         vy = 0f
         angle = 0f
@@ -815,6 +844,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         x = cpX
         y = cpY
         spiritTrail.reset(x, y)
+        camY = 0f
         vx = 0f
         vy = 0f
         onGround = false
@@ -1186,16 +1216,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         for (r in r0..r1) {
             for (c in c0..c1) {
                 when (grid[r][c]) {
-                    '^' -> if (hit(c + 0.25f, r + 0.55f, c + 0.75f, r + 1f)) { die(); return }
-                    'v' -> if (hit(c + 0.25f, r.toFloat(), c + 0.75f, r + 0.45f)) { die(); return }
-                    '~', '!', 'x' -> if (y + HB > r + 0.35f) { die(); return }
-                    'a' -> {
-                        // Teeth are cosmetic; the forgiving circular hit area is fixed.
-                        val dx = x - (c + 0.5f)
-                        val dy = y - (r + 0.55f)
-                        val radius = HB + SAW_HIT_RADIUS
-                        if (dx * dx + dy * dy < radius * radius) { die(); return }
+                    '^', 'v' -> if (HazardGeometry.hitsSpikes(x - c, y - r, HB, grid[r][c] == 'v')) {
+                        die(); return
                     }
+                    '~', '!', 'x' -> if (y + HB > r + 0.35f) { die(); return }
+                    'a' -> if (HazardGeometry.hitsSaw(x - c, y - r, HB)) { die(); return }
                     'o' -> { grid[r][c] = ' '; score += 10; audio.sfx("ring") }
                     'C' -> {
                         grid[r][c] = 'c'
@@ -1276,22 +1301,34 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val visibleUnlocked = if (unlockAll) LEVELS.size else unlocked
         when (screen) {
             Screen.MENU -> menuArt.drawHome(c, frame, best, visibleUnlocked, LEVELS.size, time, lowGraphics)
-            Screen.LEVELS -> menuArt.drawSection(c, frame, "Select level", visibleUnlocked, LEVELS.size)
+            Screen.LEVELS -> menuArt.drawSection(c, frame, "Select world", visibleUnlocked, LEVELS.size)
+            Screen.CHAPTER -> {
+                menuArt.drawSection(c, frame, CHAPTERS[selectedChapter].name)
+                menuArt.drawChapterBanner(c, frame.stageBanner, selectedChapter)
+            }
             Screen.SETTINGS -> menuArt.drawSection(c, frame, "Settings")
             else -> return
         }
         for (b in currentButtons()) {
+            if (b.id in B_CHAPTER_BASE until B_CHAPTER_BASE + CHAPTERS.size) {
+                menuArt.drawChapter(c, frame.chapterCards[b.id - B_CHAPTER_BASE], b.id - B_CHAPTER_BASE, visibleUnlocked)
+                continue
+            }
+            if (b.id in B_LEVEL_BASE until B_LEVEL_BASE + LEVELS.size) {
+                val i = b.id - B_LEVEL_BASE
+                menuArt.drawStage(c, b.rect, i, b.label, b.enabled, i == unlocked - 1)
+                continue
+            }
             val kind = when {
-                b.id >= B_LEVEL_BASE -> MenuButtonKind.LEVEL
                 b.id == B_PLAY -> MenuButtonKind.PLAY
+                b.id == B_NEW_GAME -> MenuButtonKind.RESTART
                 b.id == B_LEVELS -> MenuButtonKind.LEVELS
                 b.id == B_SETTINGS -> MenuButtonKind.SETTINGS
                 b.id == B_QUIT -> MenuButtonKind.QUIT
-                b.id == B_BACK -> MenuButtonKind.BACK
+                b.id == B_BACK || b.id == B_CHAPTER_BACK -> MenuButtonKind.BACK
                 else -> MenuButtonKind.OPTION
             }
-            val accent = if (b.id >= B_LEVEL_BASE) themeForLevel(b.id - B_LEVEL_BASE).skyTop else Color.TRANSPARENT
-            menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, accent)
+            menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, Color.TRANSPARENT)
         }
     }
 
@@ -1308,6 +1345,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val theme = themeForLevel(levelIndex)
         val camMax = max(0f, lw * ts - w)
         val camX = (x * ts - w / 2f).coerceIn(0f, camMax)
+        camY = PlayCamera.offset(camY, y, HB, ts,
+            minOf(leftBtn.top, rightBtn.top, jumpBtn.top), insetT, h)
 
         if (!scenery.draw(c, w, h, camX, camMax, lowGraphics)) {
             drawLowSky(c, w, h, theme, camX)
@@ -1316,26 +1355,38 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val c0 = max(0, floor(camX / ts).toInt() - 1)
         val c1 = min(lw - 1, floor((camX + w) / ts).toInt() + 1)
 
+        c.save()
+        c.translate(0f, -camY)
         // Batch solid strips in both graphics modes. Their texture coordinates
         // are continuous in world space, so tiles no longer form a brick grid.
         mapArt.beginFrame(ts, camX, time, lowGraphics)
-        mapArt.drawTunnels(c, tunnels, w, h)
-        for (r in 0 until lh) {
+        mapArt.drawTunnels(c, tunnels, w, h + camY)
+        // Extend the visible bedrock/pit below the authored map, purely as
+        // scenery. Physics, hazards and death bounds retain the original rows.
+        val renderRows = max(lh, kotlin.math.ceil((h + camY) / ts).toInt())
+        for (r in 0 until renderRows) {
+            if ((r + 1) * ts < camY - ts) continue
+            val artRow = grid[min(r, lh - 1)]
             var col = c0
             while (col <= c1) {
-                val ch = grid[r][col]
+                val ch = artRow[col]
                 if (ch == '#') {
-                    val top = blockTopExposed(col, r)
-                    val bottom = blockBottomExposed(col, r)
+                    val top = r < lh && blockTopExposed(col, r)
+                    val bottom = r < lh - 1 && blockBottomExposed(col, r)
                     val start = col
                     do {
                         col++
-                    } while (col <= c1 && grid[r][col] == '#' &&
-                        blockTopExposed(col, r) == top &&
-                        blockBottomExposed(col, r) == bottom)
+                    } while (col <= c1 && artRow[col] == '#' &&
+                        (r < lh && blockTopExposed(col, r)) == top &&
+                        (r < lh - 1 && blockBottomExposed(col, r)) == bottom)
                     mapArt.drawStrip(c, start * ts - camX, r * ts, col * ts - camX,
-                        top, bottom, !isTerrainTile(tileAt(start - 1, r)),
-                        !isTerrainTile(tileAt(col, r)))
+                        top, bottom, start == 0 || !isTerrainTile(artRow[start - 1]),
+                        col >= lw || !isTerrainTile(artRow[col]))
+                    continue
+                }
+                if (r >= lh) {
+                    if (ch == '~' || ch == '!' || ch == 'x') mapArt.drawLowerFill(c, ch, col * ts - camX, r * ts)
+                    col++
                     continue
                 }
                 if (ch == '=') {
@@ -1363,6 +1414,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             drawBallAt(c, x * ts - camX, y * ts, HB * ts, angle, shadowY, shadowY != null)
         }
 
+        c.restore()
         drawHud(c, w, h, ts, theme)
         if (!paused) drawControls(c)
         drawOverlay(c, w, h, ts)

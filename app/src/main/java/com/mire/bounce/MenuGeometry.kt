@@ -17,11 +17,14 @@ internal data class MenuLayout(
     val hero: MenuBox,
     val progress: MenuBox,
     val play: MenuBox,
+    val newGame: MenuBox,
     val levels: MenuBox,
     val settings: MenuBox,
     val quit: MenuBox,
     val credit: MenuBox,
     val options: List<MenuBox>,
+    val chapterCards: List<MenuBox>,
+    val stageBanner: MenuBox,
     val levelCards: List<MenuBox>,
     val levelBack: MenuBox
 )
@@ -45,6 +48,7 @@ internal object MenuGeometry {
         val hero: MenuBox
         val progress: MenuBox
         val play: MenuBox
+        val newGame: MenuBox
         val levels: MenuBox
         val settings: MenuBox
         val quit: MenuBox
@@ -53,24 +57,26 @@ internal object MenuGeometry {
             val rail = min(sw * 0.435f, sh * 0.95f) / sw
             val gap = sh * 0.052f / sw
             val scene = rail + gap
-            title = box(0f, 0.025f, rail, 0.355f)
-            play = box(0f, 0.40f, rail, 0.56f)
-            levels = box(0f, 0.585f, (rail - gap * 0.45f) / 2f, 0.725f)
-            settings = box((rail + gap * 0.45f) / 2f, 0.585f, rail, 0.725f)
-            quit = box(0f, 0.75f, rail, 0.865f)
-            credit = box(0f, 0.916f, rail, 0.99f)
+            title = box(0f, 0.005f, rail, 0.30f)
+            play = box(0f, 0.325f, rail, 0.475f)
+            newGame = box(0f, 0.495f, rail, 0.62f)
+            levels = box(0f, 0.64f, (rail - gap * 0.45f) / 2f, 0.77f)
+            settings = box((rail + gap * 0.45f) / 2f, 0.64f, rail, 0.77f)
+            quit = box(0f, 0.79f, rail, 0.905f)
+            credit = box(0f, 0.93f, rail, 0.99f)
             hero = box(scene, 0f, 1f, 0.744f)
             progress = box(scene, 0.775f, 1f, 0.99f)
         } else {
-            // Compact fallback for unusual aspect ratios and configuration changes.
-            title = box(0f, 0f, 1f, 0.17f)
-            hero = box(0f, 0.19f, 1f, 0.46f)
-            progress = box(0f, 0.48f, 1f, 0.603f)
-            play = box(0f, 0.625f, 1f, 0.735f)
-            levels = box(0f, 0.75f, 0.485f, 0.844f)
-            settings = box(0.515f, 0.75f, 1f, 0.844f)
-            quit = box(0f, 0.86f, 1f, 0.939f)
-            credit = box(0f, 0.95f, 1f, 0.997f)
+            // Compact fallback during unexpected configuration changes.
+            title = box(0f, 0f, 1f, 0.14f)
+            hero = box(0f, 0.15f, 1f, 0.40f)
+            progress = box(0f, 0.42f, 1f, 0.51f)
+            play = box(0f, 0.53f, 1f, 0.64f)
+            newGame = box(0f, 0.66f, 1f, 0.76f)
+            levels = box(0f, 0.78f, 0.485f, 0.86f)
+            settings = box(0.515f, 0.78f, 1f, 0.86f)
+            quit = box(0f, 0.88f, 1f, 0.95f)
+            credit = box(0f, 0.965f, 1f, 0.997f)
         }
 
         val options = ArrayList<MenuBox>(8)
@@ -89,25 +95,34 @@ internal object MenuGeometry {
             }
         }
 
-        val cols = when {
-            sw / sh >= 1.65f -> 10
-            sw / sh >= 1.25f -> 8
-            else -> 5
+        // Six illustrated worlds, each containing exactly five levels.
+        val chapterCols = if (landscape) 3 else 2
+        val chapterRows = 6 / chapterCols
+        val gapX = 0.024f
+        val gapY = 0.028f
+        val cw = (1f - gapX * (chapterCols - 1)) / chapterCols
+        val ch = (0.66f - gapY * (chapterRows - 1)) / chapterRows
+        val chapters = List(6) { i ->
+            val x = (i % chapterCols) * (cw + gapX)
+            val y = 0.17f + (i / chapterCols) * (ch + gapY)
+            box(x, y, x + cw, y + ch)
         }
-        val rows = max(1, (count + cols - 1) / cols)
-        val cell = min(sw / cols, sh * 0.65f / rows)
-        val gap = cell * 0.105f
-        val firstX = safe.cx - cols * cell / 2f
-        val firstY = safe.top + sh * 0.175f + (sh * 0.65f - rows * cell) / 2f
-        val cards = ArrayList<MenuBox>(count)
-        for (i in 0 until count) {
-            val x = firstX + i % cols * cell
-            val y = firstY + i / cols * cell
-            cards.add(MenuBox(x + gap / 2f, y + gap / 2f, x + cell - gap / 2f, y + cell - gap / 2f))
+
+        val banner = if (landscape) box(0f, 0.17f, 1f, 0.53f) else box(0f, 0.17f, 1f, 0.35f)
+        val stageCols = if (landscape) 5 else 2
+        val stageRows = (5 + stageCols - 1) / stageCols
+        val stageY = if (landscape) 0.57f else 0.38f
+        val stageW = (1f - gapX * (stageCols - 1)) / stageCols
+        val stageH = (0.83f - stageY - gapY * (stageRows - 1)) / stageRows
+        val cards = List(5) { i ->
+            val x = (i % stageCols) * (stageW + gapX)
+            val y = stageY + (i / stageCols) * (stageH + gapY)
+            box(x, y, x + stageW, y + stageH)
         }
         val backWidth = min(sw * 0.40f, sh * 0.72f)
         val levelBack = MenuBox(safe.cx - backWidth / 2f, safe.top + sh * 0.865f,
             safe.cx + backWidth / 2f, safe.top + sh * 0.99f)
-        return MenuLayout(safe, title, hero, progress, play, levels, settings, quit, credit, options, cards, levelBack)
+        return MenuLayout(safe, title, hero, progress, play, newGame, levels, settings, quit, credit,
+            options, chapters, banner, cards, levelBack)
     }
 }

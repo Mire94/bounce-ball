@@ -46,7 +46,7 @@ internal class MapArt(private val resources: Resources) {
     private val fallbackFadeIn = LinearGradient(0f, 0f, 1f, 0f, 0x00141920, 0xff141920.toInt(), Shader.TileMode.CLAMP)
     private val fallbackFadeOut = LinearGradient(0f, 0f, 1f, 0f, 0xff141920.toInt(), 0x00141920, Shader.TileMode.CLAMP)
     private val roofShade = LinearGradient(0f, 0f, 0f, 1f,
-        intArrayOf(0xb9000509.toInt(), 0x64000509, 0x08000509),
+        intArrayOf(0x590e1620, 0x260e1620, 0x000e1620),
         floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
     private var wall: Texture? = null
     private var wallIn: Shader? = null
@@ -187,7 +187,7 @@ internal class MapArt(private val resources: Resources) {
             if (right < -ts || left > width + ts) continue
             val fade = minOf(ts * 2.2f, (right - left) * 0.30f)
             val wallTop = maxOf(0f, (span.maxDepth - 0.9f) * ts)
-            val wallH = maxOf(ts * 3f, height - wallTop)
+            val wallH = maxOf(ts * 3f, ts * 12f - wallTop)
             place(wall, wallH * 1.35f, wallH, -camera, wallTop)
             // Three batched draws per wall, including smooth portal fades.
             fill(wall, 0xff141920.toInt())
@@ -220,10 +220,10 @@ internal class MapArt(private val resources: Resources) {
             }
             shape.lineTo(right, 0f)
             shape.close()
-            // Shadow underneath the solid boundary gives the passage depth.
-            solid(0xa000080c.toInt())
+            // Subtle reflected shade, not a black band dividing the lit arch.
+            solid(0x260e1823)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = ts * 0.30f
+            paint.strokeWidth = ts * 0.23f
             paint.strokeJoin = Paint.Join.ROUND
             paint.strokeCap = Paint.Cap.ROUND
             c.drawPath(roofLine, paint)
@@ -236,46 +236,24 @@ internal class MapArt(private val resources: Resources) {
             c.drawPath(shape, paint)
             paint.shader = null
 
-            // Each collinear run gets a continuous textured overhang, not
-            // a border around the old square tiles. Cull runs outside view.
-            val tex = edge
-            if (tex != null && !low) {
-                val inside = ts * 0.29f
-                val outside = ts * (if (material == Material.FOREST) 0.19f else 0.11f)
-                fill(tex, Color.WHITE)
-                for (run in span.runs) {
-                    val x1 = run.first * 0.5f * ts - camera
-                    val x2 = run.last * 0.5f * ts - camera
-                    if (x2 < -ts || x1 > width + ts) continue
-                    val y1 = layout.depth[run.first] * ts
-                    val y2 = layout.depth[run.last] * ts
-                    val length = sqrt(1f + run.grade * run.grade)
-                    matrix.setScale(ts * 2.45f / tex.width, (inside + outside) / length / tex.height)
-                    matrix.postTranslate(-run.first * 0.5f * ts * length, 0f)
-                    matrix.postRotate(atan(run.grade) * 57.29578f)
-                    matrix.postTranslate(x1, y1 - inside)
-                    tex.shader.setLocalMatrix(matrix)
-                    shape.reset()
-                    shape.moveTo(x1, maxOf(0f, y1 - inside))
-                    shape.lineTo(x2, maxOf(0f, y2 - inside))
-                    shape.lineTo(x2, y2 + outside)
-                    shape.lineTo(x1, y1 + outside)
-                    shape.close()
-                    c.drawPath(shape, paint)
-                }
-                paint.shader = null
-            } else {
-                // Low retains the full arch and a continuous material bevel,
-                // without a separate textured draw for every slope run.
-                solid((material.cap and 0x00ffffff) or 0xb0000000.toInt())
+            // One continuous, rounded material join along the real roof.
+            // No dark gaps or overlapping trim rectangles at each V/shoulder.
+            fill(body, material.base)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = ts * 0.18f
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeCap = Paint.Cap.ROUND
+            c.drawPath(roofLine, paint)
+            solid((material.cap and 0x00ffffff) or 0x79000000)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = ts * 0.095f
+            c.drawPath(roofLine, paint)
+            if (!low) {
+                solid((material.accent and 0x00ffffff) or 0x36000000)
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = ts * 0.09f
+                paint.strokeWidth = ts * 0.025f
                 c.drawPath(roofLine, paint)
             }
-            solid(0x50000810)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = ts * 0.035f
-            c.drawPath(roofLine, paint)
             paint.style = Paint.Style.FILL
         }
     }
@@ -290,24 +268,49 @@ internal class MapArt(private val resources: Resources) {
                   bottom: Boolean, leftEdge: Boolean, rightEdge: Boolean) {
         val base = t + ts
         fill(body, material.base)
-        // Soften exposed lower corners without changing the playable top.
+        // Round every exposed corner a little, including Low graphics.
+        // Flat centers and ramp contact surfaces stay on their physics lines.
         val tex = edge
-        if (tex != null && bottom && (leftEdge || rightEdge)) {
-            val bevel = ts * 0.11f
+        val round = ts * 0.10f
+        val tl = if (top && leftEdge) round else 0f
+        val tr = if (top && rightEdge) round else 0f
+        val bl = if (bottom && leftEdge) round else 0f
+        val br = if (bottom && rightEdge) round else 0f
+        val r = right + if (rightEdge) 0f else 0.5f
+        if (tl + tr + bl + br > 0f) {
             shape.reset()
-            shape.moveTo(l, t)
-            shape.lineTo(right + 0.5f, t)
-            shape.lineTo(right + 0.5f, base - (if (rightEdge) bevel else 0f))
-            shape.lineTo(right - (if (rightEdge) bevel else 0f), base)
-            shape.lineTo(l + (if (leftEdge) bevel else 0f), base)
-            shape.lineTo(l, base - (if (leftEdge) bevel else 0f))
+            shape.moveTo(l + tl, t)
+            shape.lineTo(r - tr, t)
+            shape.quadTo(r, t, r, t + tr)
+            shape.lineTo(r, base - br)
+            shape.quadTo(r, base, r - br, base)
+            shape.lineTo(l + bl, base)
+            shape.quadTo(l, base, l, base - bl)
+            shape.lineTo(l, t + tl)
+            shape.quadTo(l, t, l + tl, t)
             shape.close()
             c.drawPath(shape, paint)
-        } else {
-            c.drawRect(l, t, right + 0.5f, base + 0.5f, paint)
-        }
+        } else c.drawRect(l, t, r, base + 0.5f, paint)
         paint.shader = null
-        if (top) flatRim(c, l, t, right + 0.5f, ts * 0.22f)
+        if (top) {
+            if (tl + tr == 0f) flatRim(c, l, t, r, ts * 0.22f)
+            else {
+                val depth = ts * 0.22f
+                place(rim, ts * 1.65f, depth, -camera, t)
+                fill(rim, material.cap)
+                shape.reset()
+                shape.moveTo(l + tl, t)
+                shape.lineTo(r - tr, t)
+                shape.quadTo(r, t, r, t + tr)
+                shape.lineTo(r, t + depth)
+                shape.lineTo(l, t + depth)
+                shape.lineTo(l, t + tl)
+                shape.quadTo(l, t, l + tl, t)
+                shape.close()
+                c.drawPath(shape, paint)
+                paint.shader = null
+            }
+        }
 
         if (tex != null) {
             val inside = ts * 0.23f
@@ -422,10 +425,10 @@ internal class MapArt(private val resources: Resources) {
         shape.reset()
         shape.moveTo(l, t)
         shape.lineTo(r, t)
-        shape.lineTo(r, t + ts * 0.11f)
-        shape.lineTo(lowerR, t + depth)
+        shape.lineTo(r, t + ts * 0.075f)
+        shape.quadTo(r, t + ts * 0.17f, lowerR, t + depth)
         shape.lineTo(lowerL, t + depth)
-        shape.lineTo(l, t + ts * 0.11f)
+        shape.quadTo(l, t + ts * 0.17f, l, t + ts * 0.075f)
         shape.close()
         val engineered = material == Material.CITY || material == Material.ROOFTOP
         fill(if (engineered) metal else body, material.base)
@@ -475,56 +478,93 @@ internal class MapArt(private val resources: Resources) {
         }
     }
 
-    /** Same spike base/tip positions as the previous art; steel fill and beveled edge. */
+    /** Continuation below the original bottom row after the vertical camera shifts.
+     * This is decorative only, never a new hazard or collidable tile. */
+    fun drawLowerFill(c: Canvas, ch: Char, l: Float, t: Float) {
+        fill(when (ch) { '~' -> water; '!' -> lava; else -> pit },
+            when (ch) { '~' -> 0xff12435f.toInt(); '!' -> 0xff8c3118.toInt(); else -> 0xff121c29.toInt() })
+        c.drawRect(l, t, l + ts + 0.5f, t + ts + 0.5f, paint)
+        solid(0x42070f19)
+        c.drawRect(l, t, l + ts + 0.5f, t + ts + 0.5f, paint)
+    }
+
+    /** Bright silver teeth with a dark backing and a reflective edge in both
+     * rendering modes. Artwork dimensions are shared with round collision. */
     fun drawSpikes(c: Canvas, l: Float, t: Float, down: Boolean) {
         val baseTop = t + (if (down) 0f else ts * 0.85f)
         val baseBottom = t + (if (down) ts * 0.15f else ts)
-        solid(0xff303b49.toInt())
-        c.drawRect(l + ts * 0.05f, baseTop, l + ts * 0.95f, baseBottom, paint)
-        solid(0xffc59046.toInt())
-        c.drawRect(l + ts * 0.07f, baseTop + ts * 0.035f, l + ts * 0.93f, baseTop + ts * 0.074f, paint)
-        val sw = ts * 0.8f / 3f
-        val base = t + ts * (if (down) 0.14f else 0.86f)
-        val tip = t + ts * (if (down) 0.72f else 0.28f)
+        solid(0xff1d2b3d.toInt())
+        c.drawRoundRect(l + ts * 0.05f, baseTop, l + ts * 0.95f, baseBottom,
+            ts * 0.027f, ts * 0.027f, paint)
+        solid(0xffffc46f.toInt())
+        c.drawRect(l + ts * 0.08f, baseTop + ts * 0.04f, l + ts * 0.92f, baseTop + ts * 0.076f, paint)
+        val sw = ts * HazardGeometry.SPIKE_WIDTH
+        val origin = l + ts * HazardGeometry.SPIKE_FIRST
+        val base = t + ts * (if (down) 1f - HazardGeometry.SPIKE_BASE else HazardGeometry.SPIKE_BASE)
+        val tip = t + ts * (if (down) 1f - HazardGeometry.SPIKE_TIP else HazardGeometry.SPIKE_TIP)
+        shape.reset()
         for (i in 0..2) {
-            val sx = l + ts * 0.1f + i * sw
-            shape.reset()
+            val sx = origin + i * sw
             shape.moveTo(sx, base)
             shape.lineTo(sx + sw / 2f, tip)
             shape.lineTo(sx + sw, base)
             shape.close()
-            fill(metal, 0xffc7d1da.toInt())
-            c.drawPath(shape, paint)
-            paint.shader = null
-            paint.style = Paint.Style.STROKE
-            paint.color = 0xff263640.toInt()
-            paint.strokeWidth = maxOf(1f, ts * 0.025f)
-            c.drawPath(shape, paint)
-            if (!low) {
-                paint.color = 0xbbe6f3fc.toInt()
-                paint.strokeWidth = maxOf(0.6f, ts * 0.016f)
-                c.drawLine(sx + sw * 0.08f, base, sx + sw * 0.49f, tip + (if (down) -ts * 0.04f else ts * 0.04f), paint)
-            }
         }
+        // A dark outline separates the bright edge from light sand/snow;
+        // a white-blue edge separates the steel from dark rock or concrete.
+        solid(0xff233344.toInt())
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = maxOf(1.5f, ts * 0.052f)
+        paint.strokeJoin = Paint.Join.ROUND
+        c.drawPath(shape, paint)
+        solid(0xff9facbf.toInt())
+        c.drawPath(shape, paint)
+        shape.reset()
+        for (i in 0..2) {
+            val sx = origin + i * sw
+            shape.moveTo(sx, base)
+            shape.lineTo(sx + sw / 2f, tip)
+            shape.lineTo(sx + sw * 0.48f, base)
+            shape.close()
+        }
+        solid(0xffe4f6ff.toInt())
+        c.drawPath(shape, paint)
+        shape.reset()
+        for (i in 0..2) {
+            val sx = origin + i * sw
+            shape.moveTo(sx, base)
+            shape.lineTo(sx + sw / 2f, tip)
+            shape.lineTo(sx + sw, base)
+            shape.close()
+        }
+        solid(0xfff0fbff.toInt())
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = maxOf(0.85f, ts * 0.021f)
+        c.drawPath(shape, paint)
+        paint.style = Paint.Style.FILL
     }
 
     fun drawSaw(c: Canvas, sawPath: Path, col: Int, l: Float, t: Float, time: Float) {
-        val cx = l + ts * 0.5f
-        val cy = t + ts * 0.55f
-        val r = ts * 0.37f
+        val cx = l + ts * HazardGeometry.SAW_X
+        val cy = t + ts * HazardGeometry.SAW_Y
+        val r = ts * HazardGeometry.SAW_ART_RADIUS
         fill(metal, 0xff52616d.toInt())
         c.drawRect(cx - ts * 0.12f, cy, cx + ts * 0.12f, t + ts, paint)
         c.save()
         c.translate(cx, cy)
         if (!low) c.rotate(time * 180f + col * 29f)
         c.scale(r, r)
-        solid(Color.WHITE)
-        if (!low) paint.shader = sawShade else paint.color = 0xffc2ccd5.toInt()
-        c.drawPath(sawPath, paint)
-        paint.shader = null
+        solid(0xff1b2a3b.toInt())
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.045f
-        paint.color = 0xff344350.toInt()
+        paint.strokeWidth = 0.15f
+        paint.strokeJoin = Paint.Join.ROUND
+        c.drawPath(sawPath, paint)
+        solid(Color.WHITE)
+        if (!low) paint.shader = sawShade else paint.color = 0xffbecddd.toInt()
+        c.drawPath(sawPath, paint)
+        solid(0xffeafaff.toInt())
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.06f
         c.drawPath(sawPath, paint)
         solid(0xff36434e.toInt())
         c.drawCircle(0f, 0f, 0.59f, paint)
