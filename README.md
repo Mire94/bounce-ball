@@ -10,9 +10,10 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 - Gravity-driven rolling on slopes with gradual acceleration and momentum.
 - Floor and ceiling spikes, saws, water, lava and pits.
 - Springs and floating platforms.
+- Blue magical spirit ball with a short glowing movement trail.
 - Collectible rings, checkpoints and lives.
 - Level selection and unlockable progression.
-- Music, sound effects and adjustable touch controls.
+- Music, sound effects and adjustable touch controls, with live preview in the pause menu.
 - Auto, Smooth and Low graphics settings.
 
 ## How to play

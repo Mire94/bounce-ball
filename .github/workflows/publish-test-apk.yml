@@ -137,7 +137,7 @@ jobs:
           apk="release/BounceBall.apk"
           test -s "$apk"
           tag="test-${GITHUB_SHA:0:7}"
-          notes="$(printf 'Consistently signed test APK built from commit %s on the test branch.\n\nIncludes carved tunnel geometry and themed recessed passages across all 30 levels, sloped pit lips, seamless terrain materials and tapered platforms. Both the release APK and an independent higher-version build were verified against the same pinned signing certificate.\n\nIf you still have an old debug-signed copy of Bounce Ball, a one-time reinstall is necessary. Subsequent signed test updates use the same key. Uninstalling erases local game progress.' "$GITHUB_SHA")"
+          notes="$(printf 'Consistently signed test APK built from commit %s on the test branch.\n\nIncludes a blue magical spirit ball with a short movement trail, matching main menu and lives icons, and a revamped pause menu with live control-size and handedness settings. Retains the polished terrain and carved tunnels in all 30 levels. Both the release APK and an independent higher-version build were verified against the same pinned signing certificate.\n\nIf you still have an old debug-signed copy of Bounce Ball, a one-time reinstall is necessary. Subsequent signed test updates use the same key. Uninstalling erases local game progress.' "$GITHUB_SHA")"
           gh release create "$tag" "$apk#BounceBall.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -15,10 +14,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-internal enum class MenuButtonKind { PLAY, LEVELS, SETTINGS, QUIT, BACK, OPTION, LEVEL }
+internal enum class MenuButtonKind { PLAY, LEVELS, SETTINGS, QUIT, BACK, OPTION, LEVEL, RESTART }
 
 /** Original, lightweight illustrated menu. Its landscape is rasterized once per layout. */
-internal class MenuArt {
+internal class MenuArt(private val spiritArt: SpiritArt) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
@@ -31,6 +30,7 @@ internal class MenuArt {
     private val ivory = Color.rgb(250, 242, 222)
     private val muted = Color.rgb(164, 191, 192)
     private val coral = Color.rgb(255, 119, 92)
+    private val azure = Color.rgb(112, 223, 255)
     private val gold = Color.rgb(255, 206, 118)
 
     private var layout: MenuLayout? = null
@@ -44,8 +44,6 @@ internal class MenuArt {
     private var heroBitmap: Bitmap? = null
     private var heroW = -1
     private var heroH = -1
-    private var ballR = -1f
-    private var ballShade: RadialGradient? = null
     private var lastBest = -1
     private var scoreText = "0"
     private var lastUnlocked = -1
@@ -110,7 +108,7 @@ internal class MenuArt {
         val t = frame.title
         // Oversized two-line title. No release number or filler copy.
         text(c, "BOUNCE", t.left, t.top + t.height * 0.27f, t.height * 0.52f, t.width, ivory, true)
-        text(c, "BALL", t.left, t.top + t.height * 0.73f, t.height * 0.60f, t.width, coral, true)
+        text(c, "BALL", t.left, t.top + t.height * 0.73f, t.height * 0.60f, t.width, azure, true)
 
         drawHero(c, frame.hero, time, low)
 
@@ -133,7 +131,7 @@ internal class MenuArt {
         val barY = p.bottom - pad - barH * 0.5f
         rounded(c, barLeft, barY, barRight, barY + barH, barH * 0.5f, border)
         val fill = (unlocked.toFloat() / max(1, total)).coerceIn(0f, 1f)
-        if (fill > 0f) rounded(c, barLeft, barY, barLeft + (barRight - barLeft) * fill, barY + barH, barH * 0.5f, coral)
+        if (fill > 0f) rounded(c, barLeft, barY, barLeft + (barRight - barLeft) * fill, barY + barH, barH * 0.5f, azure)
         val credit = frame.credit
         text(c, "Made by Mire", credit.left, credit.cy, credit.height * 0.48f, credit.width, muted)
     }
@@ -153,6 +151,23 @@ internal class MenuArt {
         c.drawRect(s.left, y, s.right, y + max(1f, s.height * 0.004f), paint)
     }
 
+    fun drawPause(c: Canvas, layout: PauseLayout, editing: Boolean, level: String) {
+        val p = layout.panel
+        val t = layout.title
+        val radius = p.height * 0.065f
+        val shade = Color.argb(240, 12, 27, 39)
+        rounded(c, p.left, p.top + radius * 0.25f, p.right, p.bottom + radius * 0.25f,
+            radius, Color.argb(100, 0, 0, 0))
+        rounded(c, p.left, p.top, p.right, p.bottom, radius, shade)
+        rim(c, p.left, p.top, p.right, p.bottom, radius, border, max(1f, p.height * 0.005f))
+        text(c, if (editing) "Controls" else "Paused", t.left, t.top + t.height * 0.38f,
+            t.height * 0.61f, t.width * 0.64f, ivory, true)
+        text(c, if (editing) "Live preview below" else level, t.right, t.top + t.height * 0.45f,
+            t.height * 0.26f, t.width * 0.36f, azure, align = Paint.Align.RIGHT)
+        flat(border)
+        c.drawRect(t.left, t.bottom, t.right, t.bottom + max(1f, p.height * 0.004f), paint)
+    }
+
     fun drawButton(c: Canvas, b: RectF, label: String, kind: MenuButtonKind, enabled: Boolean, accent: Int) {
         val h = b.height()
         val w = b.width()
@@ -160,7 +175,7 @@ internal class MenuArt {
         val primary = kind == MenuButtonKind.PLAY
         val quiet = kind == MenuButtonKind.QUIT || kind == MenuButtonKind.BACK
         val fill = when {
-            primary -> coral
+            primary -> azure
             !enabled -> Color.rgb(18, 34, 45)
             quiet -> navy
             else -> panel
@@ -234,6 +249,13 @@ internal class MenuArt {
                 c.drawCircle(x + s * 0.36f, y, s * 0.29f, paint)
                 c.drawCircle(x - s * 0.21f, y + s * 0.63f, s * 0.29f, paint)
             }
+            MenuButtonKind.RESTART -> {
+                paint.style = Paint.Style.STROKE
+                c.drawArc(x - s * 0.85f, y - s * 0.85f, x + s * 0.85f, y + s * 0.85f,
+                    -90f, 290f, false, paint)
+                c.drawLine(x - s * 0.8f, y - s * 0.38f, x - s * 0.8f, y - s, paint)
+                c.drawLine(x - s * 0.8f, y - s * 0.38f, x - s * 0.15f, y - s * 0.38f, paint)
+            }
             MenuButtonKind.QUIT -> {
                 paint.style = Paint.Style.STROKE
                 c.drawRoundRect(x - s, y - s, x + s * 0.18f, y + s, s * 0.18f, s * 0.18f, paint)
@@ -289,42 +311,9 @@ internal class MenuArt {
         flat(Color.argb(90, 10, 26, 34))
         c.drawOval(bx - br * 0.73f, box.top + box.height * 0.638f,
             bx + br * 0.73f, box.top + box.height * 0.661f, paint)
-        drawHeroBall(c, bx, by, br, if (low) 22f else time * 31f, low)
+        spiritArt.draw(c, bx, by, br, if (low) 22f else time * 31f)
         rim(c, box.left, box.top, box.right, box.bottom, box.height * 0.055f,
             Color.rgb(80, 111, 119), max(1f, box.height * 0.005f))
-    }
-
-    private fun drawHeroBall(c: Canvas, x: Float, y: Float, r: Float, angle: Float, low: Boolean) {
-        c.save()
-        c.translate(x, y)
-        flat(Color.rgb(236, 62, 54))
-        if (!low) {
-            if (ballShade == null || abs(ballR - r) > 0.5f) {
-                ballR = r
-                ballShade = RadialGradient(-r * 0.35f, -r * 0.42f, r * 1.52f,
-                    intArrayOf(Color.rgb(255, 178, 133), Color.rgb(243, 70, 63), Color.rgb(138, 22, 42)),
-                    floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
-            }
-            paint.shader = ballShade
-        }
-        c.drawCircle(0f, 0f, r, paint)
-        paint.shader = null
-        c.save()
-        c.rotate(angle)
-        paint.style = Paint.Style.STROKE
-        paint.color = Color.rgb(157, 35, 44)
-        paint.strokeWidth = r * 0.12f
-        c.drawOval(-r * 0.48f, -r * 0.83f, r * 0.48f, r * 0.83f, paint)
-        c.drawLine(-r * 0.77f, 0f, r * 0.77f, 0f, paint)
-        c.restore()
-        flat(Color.argb(190, 255, 247, 223))
-        c.drawOval(-r * 0.56f, -r * 0.70f, -r * 0.14f, -r * 0.38f, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1f, r * 0.055f)
-        paint.color = Color.rgb(110, 24, 39)
-        c.drawCircle(0f, 0f, r, paint)
-        c.restore()
-        paint.style = Paint.Style.FILL
     }
 
     private fun drawScenery(c: Canvas, w: Float, h: Float) {

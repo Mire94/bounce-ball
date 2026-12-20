@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -61,6 +60,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_ALL = 13
         const val B_BACK = 14
         const val B_GRAPHICS = 15
+        const val B_PAUSE_CONTROLS = 16
+        const val B_PAUSE_BACK = 17
         const val B_LEVEL_BASE = 100
 
         val LIFE_OPTIONS = intArrayOf(3, 5, 2)
@@ -112,26 +113,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun themeForLevel(i: Int): Theme = themes[LEVELS[i].theme.coerceIn(0, themes.size - 1)]
 
-    private fun ballShader(r: Float): RadialGradient {
-        if (ballShade == null || abs(ballShadeR - r) > 0.5f) {
-            ballShadeR = r
-            ballShade = RadialGradient(-r * 0.3f, -r * 0.35f, r * 1.4f,
-                intArrayOf(Color.rgb(255, 110, 100), Color.rgb(190, 25, 25)),
-                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-        }
-        return ballShade!!
-    }
-
-    private fun lifeShader(r: Float): RadialGradient {
-        if (lifeShade == null || abs(lifeShadeR - r) > 0.5f) {
-            lifeShadeR = r
-            lifeShade = RadialGradient(-r * 0.3f, -r * 0.3f, r * 1.3f,
-                intArrayOf(Color.rgb(255, 150, 140), Color.rgb(200, 35, 45)),
-                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-        }
-        return lifeShade!!
-    }
-
     /** Stable pseudo-random value for a world column (never changes as the camera moves). */
     private fun hash01(n: Int): Int {
         var v = n
@@ -169,7 +150,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var hardwareCanvasEnabled = false
     private var hardwareCanvasUsed = false
 
-    private val menuArt = MenuArt()
+    private val spiritArt = SpiritArt(context.resources)
+    private val spiritTrail = SpiritTrail()
+    private val menuArt = MenuArt(spiritArt)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scenery = LevelScenery(context.resources)
     private val mapArt = MapArt(context.resources)
@@ -192,10 +175,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val levelLabels = Array(LEVELS.size) { "LEVEL ${it + 1}/${LEVELS.size}" }
 
     // cached drawing resources - created once, reused every frame (avoids GC stutter)
-    private var ballShadeR = -1f
-    private var ballShade: RadialGradient? = null
-    private var lifeShadeR = -1f
-    private var lifeShade: RadialGradient? = null
     @Volatile private var ctlShades = arrayOfNulls<LinearGradient>(6)
     @Volatile private var goalCol = -1
     @Volatile private var goalRow = -1
@@ -217,7 +196,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     // screen / game state
     private var screen = Screen.MENU
-    private var paused = false
+    @Volatile private var paused = false
+    private var pauseControls = false
+    private var cachedPauseLayout: PauseLayout? = null
+    private var cachedPauseSafe: MenuBox? = null
+    private var cachedPauseTop = -1f
+    private var cachedPauseEditing = false
     private var state = State.PLAYING
     private var levelIndex = 0
     private var lives = 3
@@ -296,7 +280,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         thread = null
         scenery.clear()
         mapArt.clear()
-        if (screen == Screen.GAME && state == State.PLAYING) paused = true
+        if (screen == Screen.GAME && state == State.PLAYING) pauseGame()
         left = false
         right = false
         jump = false
@@ -427,7 +411,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         var acc = 0f
         while (running) {
             if (activityPaused) {
-                if (screen == Screen.GAME && state == State.PLAYING) paused = true
+                if (screen == Screen.GAME && state == State.PLAYING) pauseGame()
                 sleepFor(50_000_000L)
                 last = System.nanoTime()
                 acc = 0f
@@ -547,14 +531,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun isUnlocked(i: Int): Boolean = unlockAll || i < unlocked
 
-    private fun colBtn(
-        id: Int, label: String, i: Int, top: Float, bh: Float, step: Float, bw: Float, w: Float
-    ): Btn {
-        val l = (w - bw) / 2f
-        val t = top + i * step
-        return Btn(id, label, RectF(l, t, l + bw, t + bh))
-    }
-
     private fun menuFrame(w: Float, h: Float): MenuLayout =
         menuArt.frame(w, h, insetL, insetT, insetR, insetB, LEVELS.size)
 
@@ -562,6 +538,48 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         Btn(id, label, RectF(box.left, box.top, box.right, box.bottom), enabled)
 
     private fun onOff(b: Boolean): String = if (b) "ON" else "OFF"
+
+    private fun controlSizeName(): String = when (ctlSize) {
+        0 -> "Small"
+        1 -> "Medium"
+        2 -> "Large"
+        else -> "XL"
+    }
+
+    private fun controlLayoutName(): String = if (lefty) "Left-handed" else "Right-handed"
+
+    private fun pauseFrame(w: Float, h: Float): PauseLayout {
+        val safe = menuFrame(w, h).safe
+        val controlsTop = minOf(leftBtn.top, rightBtn.top, jumpBtn.top)
+        if (cachedPauseLayout == null || safe != cachedPauseSafe ||
+            controlsTop != cachedPauseTop || pauseControls != cachedPauseEditing) {
+            cachedPauseSafe = safe
+            cachedPauseTop = controlsTop
+            cachedPauseEditing = pauseControls
+            cachedPauseLayout = PauseGeometry.calculate(safe, controlsTop, pauseControls)
+        }
+        return cachedPauseLayout!!
+    }
+
+    private fun clearInput() {
+        left = false
+        right = false
+        jump = false
+        jumpPressed = false
+        jumpBuf = 0f
+    }
+
+    private fun pauseGame() {
+        if (!paused) pauseControls = false
+        paused = true
+        clearInput()
+    }
+
+    private fun resumeGame() {
+        pauseControls = false
+        clearInput()
+        paused = false
+    }
 
     private fun currentButtons(): List<Btn> {
         var sig = screen.ordinal
@@ -581,6 +599,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + unlocked
         sig = sig * 31 + best
         sig = sig * 31 + if (paused) 1 else 0
+        sig = sig * 31 + if (pauseControls) 1 else 0
         sig = sig * 31 + state.ordinal
         sig = sig * 31 + levelIndex
         if (sig == buttonsSig) return cachedButtons
@@ -590,11 +609,19 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val h = height.toFloat()
         val out = ArrayList<Btn>(if (screen == Screen.LEVELS) LEVELS.size else 8)
         if (screen == Screen.GAME) {
-            if (paused) {
-                val bw = min(w * 0.5f, h * 1.2f)
-                out.add(colBtn(B_RESUME, "Resume", 0, h * 0.32f, h * 0.14f, h * 0.17f, bw, w))
-                out.add(colBtn(B_RESTART, "Restart level", 1, h * 0.32f, h * 0.14f, h * 0.17f, bw, w))
-                out.add(colBtn(B_MENU, "Main menu", 2, h * 0.32f, h * 0.14f, h * 0.17f, bw, w))
+            if (paused && w > 0f && h > 0f) {
+                val boxes = pauseFrame(w, h).buttons
+                if (pauseControls) {
+                    out.add(menuBtn(B_CTL, "Button size: ${controlSizeName()}", boxes[0]))
+                    out.add(menuBtn(B_HAND, "Layout: ${controlLayoutName()}", boxes[1]))
+                    out.add(menuBtn(B_PAUSE_BACK, "Back", boxes[2]))
+                    out.add(menuBtn(B_RESUME, "Resume", boxes[3]))
+                } else {
+                    out.add(menuBtn(B_RESUME, "Resume", boxes[0]))
+                    out.add(menuBtn(B_PAUSE_CONTROLS, "Controls", boxes[1]))
+                    out.add(menuBtn(B_RESTART, "Restart level", boxes[2]))
+                    out.add(menuBtn(B_MENU, "Main menu", boxes[3]))
+                }
             }
             cachedButtons = out
             return out
@@ -614,12 +641,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     3 -> "Normal"
                     else -> "Hard"
                 }
-                val sizeName = when (ctlSize) {
-                    0 -> "Small"
-                    1 -> "Medium"
-                    2 -> "Large"
-                    else -> "XL"
-                }
                 val graphics = when (performance.mode) {
                     1 -> "Smooth (60 FPS)"
                     2 -> "Low (30 FPS)"
@@ -629,8 +650,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_MUSIC, "Music: ${onOff(musicOn)}", options[0]))
                 out.add(menuBtn(B_SFX, "Sound effects: ${onOff(sfxOn)}", options[1]))
                 out.add(menuBtn(B_LIVES, "Lives: $lifeSetting ($lifeName)", options[2]))
-                out.add(menuBtn(B_CTL, "Button size: $sizeName", options[3]))
-                out.add(menuBtn(B_HAND, "Layout: ${if (lefty) "Left-handed" else "Right-handed"}", options[4]))
+                out.add(menuBtn(B_CTL, "Button size: ${controlSizeName()}", options[3]))
+                out.add(menuBtn(B_HAND, "Layout: ${controlLayoutName()}", options[4]))
                 out.add(menuBtn(B_ALL, "All levels: ${if (unlockAll) "Unlocked" else "Locked"}", options[5]))
                 out.add(menuBtn(B_GRAPHICS, "Graphics: $graphics", options[6]))
                 out.add(menuBtn(B_BACK, "Back", options[7]))
@@ -663,9 +684,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             B_LEVELS -> screen = Screen.LEVELS
             B_SETTINGS -> screen = Screen.SETTINGS
             B_QUIT -> onQuit()
-            B_RESUME -> paused = false
+            B_RESUME -> resumeGame()
+            B_PAUSE_CONTROLS -> {
+                clearInput()
+                pauseControls = true
+            }
+            B_PAUSE_BACK -> pauseControls = false
             B_RESTART -> {
-                paused = false
+                resumeGame()
                 score = scoreAtStart
                 loadLevel()
             }
@@ -711,13 +737,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun processBack() {
         when (screen) {
             Screen.GAME -> {
-                if (paused) paused = false
-                else if (state == State.PLAYING) {
-                    paused = true
-                    left = false
-                    right = false
-                    jump = false
-                } else goMenu()
+                if (paused && pauseControls) pauseControls = false
+                else if (paused) resumeGame()
+                else if (state == State.PLAYING) pauseGame()
+                else goMenu()
             }
             Screen.LEVELS, Screen.SETTINGS -> screen = Screen.MENU
             Screen.MENU -> {}
@@ -732,10 +755,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         score = 0
         scoreAtStart = 0
         screen = Screen.GAME
-        paused = false
-        left = false
-        right = false
-        jump = false
+        resumeGame()
         loadLevel()
         audio.setTrack("game")
     }
@@ -746,7 +766,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         screen = Screen.MENU
         scenery.clear()
         mapArt.clear()
-        paused = false
+        resumeGame()
+        spiritTrail.reset(x, y)
         audio.setTrack("menu")
     }
 
@@ -774,6 +795,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 }
             }
         }
+        spiritTrail.reset(x, y)
         vx = 0f
         vy = 0f
         angle = 0f
@@ -792,6 +814,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun respawnAtCheckpoint() {
         x = cpX
         y = cpY
+        spiritTrail.reset(x, y)
         vx = 0f
         vy = 0f
         onGround = false
@@ -824,6 +847,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun die() {
+        spiritTrail.reset(x, y)
         lives--
         audio.sfx("die")
         if (lives > 0) {
@@ -839,6 +863,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun levelComplete() {
+        spiritTrail.reset(x, y)
         state = State.LEVEL_DONE
         stateTime = 0f
         score += 100
@@ -962,10 +987,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             return
         }
         if (tap && pauseBtn.contains(tapX, tapY)) {
-            paused = true
-            left = false
-            right = false
-            jump = false
+            pauseGame()
             audio.sfx("click")
             return
         }
@@ -1079,6 +1101,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
         checkTiles()
         if (state == State.PLAYING && y > lh + 2f) die()
+        if (state == State.PLAYING) spiritTrail.advance(x, y)
     }
 
     private fun collideX(oldX: Float) {
@@ -1272,47 +1295,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
     }
 
-    private fun drawUiBtn(c: Canvas, b: Btn) {
-        val rad = b.rect.height() * 0.3f
-        // shadow
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(50, 0, 0, 0)
-        rect.set(b.rect.left + 3f, b.rect.top + 4f, b.rect.right + 3f, b.rect.bottom + 4f)
-        c.drawRoundRect(rect, rad, rad, paint)
-
-        val base = if (!b.enabled) Color.rgb(170, 175, 180)
-            else if (b.id >= B_LEVEL_BASE) {
-                val idx = b.id - B_LEVEL_BASE
-                val th = themeForLevel(idx)
-                if (idx < unlocked - 1) Color.rgb(120, 200, 130) else th.skyTop
-            } else Color.rgb(255, 250, 240)
-        paint.color = base
-        c.drawRoundRect(b.rect, rad, rad, paint)
-
-        // top sheen
-        paint.color = Color.argb(55, 255, 255, 255)
-        rect.set(b.rect.left + 4f, b.rect.top + 3f, b.rect.right - 4f, b.rect.centerY())
-        c.drawRoundRect(rect, rad, rad, paint)
-
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(3f, b.rect.height() * 0.05f)
-        paint.color = if (b.enabled) Color.rgb(35, 45, 80) else Color.rgb(120, 120, 130)
-        c.drawRoundRect(b.rect, rad, rad, paint)
-
-        // level number color marker for level buttons
-        if (b.id >= B_LEVEL_BASE && b.enabled) {
-            val idx = b.id - B_LEVEL_BASE
-            val th = themeForLevel(idx)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb(60, Color.red(th.skyTop), Color.green(th.skyTop), Color.blue(th.skyTop))
-            c.drawRoundRect(b.rect, rad, rad, paint)
-        }
-
-        paint.style = Paint.Style.FILL
-        paint.color = if (b.enabled) Color.rgb(25, 35, 70) else Color.rgb(120, 120, 130)
-        fitText(c, b.label, b.rect.centerX(), b.rect.centerY(), b.rect.width() * 0.88f, b.rect.height() * 0.45f)
-    }
-
     private fun fitText(c: Canvas, text: String, cx: Float, cy: Float, maxW: Float, size: Float) {
         paint.textSize = size
         val tw = paint.measureText(text)
@@ -1377,11 +1359,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             // below the center of a ball resting on a diagonal.
             val contactShadow = !lowGraphics && onGround && drawGroundContactShadow(c, ts, camX)
             val shadowY = if (lowGraphics || contactShadow) null else findShadowSurfaceY(x, y, ts)
+            spiritArt.drawTrail(c, spiritTrail, x, y, ts, camX, HB * ts, lowGraphics)
             drawBallAt(c, x * ts - camX, y * ts, HB * ts, angle, shadowY, shadowY != null)
         }
 
         drawHud(c, w, h, ts, theme)
-        drawControls(c)
+        if (!paused) drawControls(c)
         drawOverlay(c, w, h, ts)
     }
 
@@ -1569,41 +1552,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             c.drawOval(bx - rx, surfaceY - ry, bx + rx, surfaceY + ry, paint)
         }
 
-        // body
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(225, 40, 40)
-        c.drawCircle(bx, by, br, paint)
-        // shading (cached shader positioned via canvas translate)
-        if (!lowGraphics) {
-            paint.shader = ballShader(br)
-            c.save()
-            c.translate(bx, by)
-            c.drawCircle(0f, 0f, br, paint)
-            c.restore()
-            paint.shader = null
-        }
-
-        c.save()
-        c.rotate(Math.toDegrees(ang.toDouble()).toFloat(), bx, by)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = br * 0.18f
-        paint.color = Color.rgb(120, 10, 10)
-        c.drawLine(bx - br * 0.7f, by, bx + br * 0.7f, by, paint)
-        c.drawLine(bx, by - br * 0.7f, bx, by + br * 0.7f, paint)
-        c.restore()
-
-        // highlight
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(180, 255, 255, 255)
-        c.drawCircle(bx - br * 0.35f, by - br * 0.38f, br * 0.22f, paint)
-        paint.color = Color.argb(70, 255, 255, 255)
-        c.drawCircle(bx - br * 0.15f, by - br * 0.15f, br * 0.45f, paint)
-
-        // outline
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = br * 0.08f
-        paint.color = Color.rgb(100, 10, 10)
-        c.drawCircle(bx, by, br, paint)
+        spiritArt.draw(c, bx, by, br, Math.toDegrees(ang.toDouble()).toFloat())
     }
 
     private fun drawHud(c: Canvas, w: Float, h: Float, ts: Float, theme: Theme) {
@@ -1633,19 +1582,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             val lx = livesRect.left + ts * 0.42f + i * ts * 0.46f
             val ly = livesRect.centerY()
             val lr = ts * 0.15f
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(235, 60, 70)
-            c.drawCircle(lx, ly, lr, paint)
-            if (!lowGraphics) {
-                paint.shader = lifeShader(lr)
-                c.save()
-                c.translate(lx, ly)
-                c.drawCircle(0f, 0f, lr, paint)
-                c.restore()
-                paint.shader = null
-            }
-            paint.color = Color.argb(170, 255, 255, 255)
-            c.drawCircle(lx - lr * 0.3f, ly - lr * 0.35f, lr * 0.32f, paint)
+            spiritArt.draw(c, lx, ly, lr)
         }
 
         // score pill (left of pause)
@@ -1805,18 +1742,23 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun drawOverlay(c: Canvas, w: Float, h: Float, ts: Float) {
         if (paused) {
+            paint.shader = null
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(140, 10, 15, 30)
+            paint.color = Color.argb(160, 7, 17, 32)
             c.drawRect(0f, 0f, w, h, paint)
-            paint.color = Color.WHITE
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = ts * 1.0f
-            c.drawText("Paused", w / 2f, h * 0.24f, paint)
-            paint.textSize = ts * 0.35f
-            paint.color = Color.argb(200, 220, 230, 255)
-            c.drawText("Tap Resume or press Back", w / 2f, h * 0.24f + ts * 0.55f, paint)
-            for (b in currentButtons()) drawUiBtn(c, b)
-            paint.textAlign = Paint.Align.LEFT
+            if (pauseControls) drawControls(c)
+            menuArt.drawPause(c, pauseFrame(w, h), pauseControls, levelLabels[levelIndex])
+            for (b in currentButtons()) {
+                val kind = when (b.id) {
+                    B_RESUME -> MenuButtonKind.PLAY
+                    B_PAUSE_CONTROLS -> MenuButtonKind.SETTINGS
+                    B_RESTART -> MenuButtonKind.RESTART
+                    B_MENU -> MenuButtonKind.QUIT
+                    B_PAUSE_BACK -> MenuButtonKind.BACK
+                    else -> MenuButtonKind.OPTION
+                }
+                menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, Color.TRANSPARENT)
+            }
             return
         }
         if (state == State.PLAYING) return
