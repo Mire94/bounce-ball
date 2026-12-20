@@ -1,9 +1,10 @@
-PASS: 30 new curved courses, 55 hazardous gaps, 32 tunnels, 45 alternate bridges.
-PASS: 675 individual rings and 855 direct traps; every marker has physical support and clearance.
-World 1: mean width 262.6, mean hazards 9.4, 5 forks, mean elevation change 18.0
-World 2: mean width 296.8, mean hazards 13.6, 5 forks, mean elevation change 17.6
-World 3: mean width 343.6, mean hazards 20.2, 7 forks, mean elevation change 21.9
-World 4: mean width 420.6, mean hazards 32.8, 8 forks, mean elevation change 25.4
-World 5: mean width 471.4, mean hazards 43.8, 10 forks, mean elevation change 28.7
-World 6: mean width 524.6, mean hazards 51.2, 10 forks, mean elevation change 32.0
-PASS: increasing average course length and hazards, more alternate routes toward later worlds.
+PASS: 30 individually authored compact courses, 83 hazardous gaps, 19 tunnels, 20 alternate bridges.
+PASS: 675 individual rings and 382 direct traps; hazards/checkpoints are mounted and rings have visible clearance.
+PASS: 675 visible pickup centers clear terrain and tunnel roofs; 91 rings lifted from authored tile centers.
+World 1: mean width 117.4, mean hazards 7.0, 3 forks, mean elevation change 4.5
+World 2: mean width 144.0, mean hazards 8.8, 2 forks, mean elevation change 6.2
+World 3: mean width 147.6, mean hazards 12.6, 3 forks, mean elevation change 5.1
+World 4: mean width 170.6, mean hazards 12.8, 3 forks, mean elevation change 12.0
+World 5: mean width 178.0, mean hazards 18.4, 4 forks, mean elevation change 6.0
+World 6: mean width 198.6, mean hazards 16.8, 5 forks, mean elevation change 9.6
+PASS: 30 unique blueprints, compact staged progression, distinct climbing, cavern, gap-island, spring-platform and branching courses.

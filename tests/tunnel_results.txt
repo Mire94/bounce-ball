@@ -1,1 +1,1 @@
-PASS: 32 continuous fine-sampled tunnels; spike mounts intact and clearance throughout.
+PASS: 19 continuous fine-sampled tunnels; spike mounts intact and clearance throughout.

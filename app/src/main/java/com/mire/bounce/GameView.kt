@@ -884,8 +884,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         ringCells = IntArray(ringTotal)
         ringCentersY = FloatArray(ringTotal)
         val originalIds = ORIGINAL_RING_IDS[index]
-        // Legacy pickups keep their original bits. New rings use the remaining
-        // slots, so an update neither loses nor reassigns existing collections.
+        // Retain the established album slots across redesigned stages.
+        // The bit count/progress persists even though pickup locations changed.
         for (i in originalIds.indices) ringBits[originalIds[i]] = 1 shl i
         var ringIndex = originalIds.size
         goalCol = -1

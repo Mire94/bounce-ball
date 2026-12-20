@@ -1,6 +1,6 @@
 # Bounce Ball
 
-A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce through obstacle courses to reach the finish flag.
+A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce through 30 individually designed compact courses across six themed worlds to reach the finish flag. Collect 675 rings, explore caves and branching paths, and cross floating islands with precisely timed jumps.
 
 ## How to play
 

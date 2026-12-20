@@ -345,7 +345,7 @@ struct Map {
 struct Node {State s;int parent,action,depth;};
 uint64_t key(State const &s) {
     uint64_t k=llround(s.x*20);
-    k=(k<<9)|uint64_t(llround(s.y*20));
+    k=(k<<12)|uint64_t(llround(s.y*20));
     k=(k<<6)|uint64_t(llround((s.vx+6)*4));
     k=(k<<8)|uint64_t(llround((s.vy+20)*4));
     k=(k<<1)|s.ground;k=(k<<1)|s.boost;k=(k<<1)|s.jump;k=(k<<1)|s.coasting;
@@ -413,7 +413,7 @@ bool replay(Map const &m,Proof const &proof,char lane,State &end){
         if(s.event)break;
     }
     end=s;
-    return s.event==2&&(lane=='-'||m.allRings(s));
+    return s.event==2&&(lane!='A'||m.allRings(s));
 }
 // Independent closest-point distance to the actual visible top segments,
 // rather than using the new floorSurface() implementation to judge itself.
@@ -699,58 +699,105 @@ bool smoke(){
     }
     return all;
 }
+// Candidate rings actually touched by a successful control trace. Reject
+// hidden placements and separate rings from the visible hazards and decks.
+void emitRingSites(Map const &m,Proof const &p,char lane,int level){
+    State q=m.spawn('S');
+    vector<vector<float>> score(m.h,vector<float>(m.w,INF));
+    vector<vector<char>> kind(m.h,vector<char>(m.w,'g'));
+    constexpr array<int,6> dirs={1,1,0,0,-1,-1};
+    for(char a:p.route)for(int j=0;j<p.ticks&&!q.event;j++){
+        m.tick(q,dirs[a-'0'],(a-'0')%2==1);
+        for(int c=max(3,int(floor(q.x-1)));c<=min(m.w-4,int(floor(q.x+1)));c++){
+            float x=c+.5f;
+            if(abs(x-q.x)>.63f)continue;
+            for(int r=max(1,int(floor(q.y-1)));r<=min(m.h-2,int(floor(q.y+1)));r++){
+                if(m.at(c,r)!=' ')continue;
+                float limit=m.groundFeet(x,nullptr,Map::RING_BODY)-Map::RING_BODY-Map::RING_CLEARANCE;
+                float cy=min(r+.5f,limit);
+                if(r+.5f-cy>.45f||cy<m.roofLimit(x)+.025f)continue;
+                float dist=hypot(q.x-x,q.y-cy);
+                if(dist>.60f)continue;
+                bool clear=true,onDeck=false,nearRisk=false;
+                for(int cc=max(0,c-2);cc<=min(m.w-1,c+2);cc++){
+                    for(int rr=max(0,r-4);rr<=min(m.h-1,r+4);rr++){
+                        char ch=m.at(cc,rr);
+                        if(ch=='='&&abs(x-cc-.5f)<.85f){
+                            // Artwork has a physical-looking underside up to
+                            // .62 tiles thick; rings must not overlap it.
+                            if(cy+.34f>rr&&cy-.34f<rr+.65f)clear=false;
+                            if(cy<rr&&rr-cy<.85f&&cc==c)onDeck=true;
+                        }
+                        if(ch=='^'||ch=='a'||ch=='v'||ch=='b'){
+                            float d=hypot(x-cc-.5f,cy-rr-.5f);
+                            if(d<1.05f)clear=false;
+                            if(d<2.7f)nearRisk=true;
+                        }
+                        if(ch=='S'||ch=='C'||ch=='G')if(hypot(x-cc-.5f,cy-rr-.5f)<1.0f)clear=false;
+                        if((ch=='~'||ch=='!'||ch=='x')&&cc==c&&cy+.34f>=rr+.2f)clear=false;
+                    }
+                }
+                if(!clear)continue;
+                float ground=m.groundFeet(x)-HB;
+                bool airborne=!isfinite(ground)||ground-cy>1.0f;
+                // Prefer a pickup on a deck, or following a purposeful jump
+                // arc. Do not float rings randomly above an empty flat.
+                if(airborne&&!onDeck&&!nearRisk&&isfinite(ground))continue;
+                char type=onDeck?'d':airborne?'a':'g';
+                float val=dist+(type=='g'?.15f:0.f);
+                if(val<score[r][c]){score[r][c]=val;kind[r][c]=type;}
+            }
+        }
+    }
+    cout<<"SITES "<<level;
+    for(int r=0;r<m.h;r++)for(int c=0;c<m.w;c++)if(isfinite(score[r][c]))
+        cout<<" "<<c<<","<<r<<","<<kind[r][c]<<","<<int(score[r][c]*1000);
+    cout<<endl;
+}
+
 int main(int argc,char**argv){
+    bool lowerPlan=argc>1&&string(argv[1])=="--plan-lower";
+    bool plan=(argc>1&&string(argv[1])=="--plan")||lowerPlan;
     map<pair<int,char>,Proof> witnesses;
     if(argc>2&&string(argv[1])=="--witnesses"){
         ifstream file(argv[2]);int level,ticks;char lane;string route;
         while(file>>level>>lane>>ticks>>route)witnesses[{level,lane}]={ticks,route};
     }
+    int selected=0;
+    if(plan&&argc>2)selected=stoi(argv[2]);
+    else if(argc>3&&string(argv[1])=="--witnesses")selected=stoi(argv[3]);
+    else if(argc>1&&!plan&&string(argv[1])!="--witnesses")selected=stoi(argv[1]);
     int count;cin>>count;cin.ignore();bool all=smoke();
     for(int i=1;i<=count;i++){
         string name;getline(cin,name);Map m;cin>>m.h;cin.ignore();
         for(int r=0;r<m.h;r++){string line;getline(cin,line);m.rows.push_back(line);}
-        m.w=m.rows[0].size();string profile,land;getline(cin,profile);m.setRoof(profile);getline(cin,land);m.setLand(land);
+        m.w=m.rows[0].size();string profile,land;getline(cin,profile);getline(cin,land);m.setRoof(profile);m.setLand(land);
         int gates;cin>>gates;
         for(int j=0;j<gates;j++){Map::Gate g;cin>>g.left>>g.right>>g.top>>g.floor;m.gates.push_back(g);}
         cin>>m.landmark>>m.landmarkFloor;cin.ignore();
         m.chapter=(i-1)/5;m.stage=i-1;
         m.setRings();
-        if(argc>1&&string(argv[1])!="--trace"&&string(argv[1])!="--witnesses"&&stoi(argv[1])!=i)continue;
-        if(argc>3&&string(argv[1])=="--witnesses"&&stoi(argv[3])!=i)continue;
-        for(char lane:{'L','U','-'}){
+        if(selected&&selected!=i)continue;
+        vector<char> lanes=plan?vector<char>{'A'}:m.gates.empty()?vector<char>{'A','-'}:vector<char>{'A','L','U','-'};
+        for(char lane:lanes){
             char start=lane=='-'?'C':'S';
-            if(start=='C'&&m.spawn('C').x==0)continue;
+            char constraint=plan&&!m.gates.empty()?(lowerPlan?'L':'U'):lane;
             string route;State end;size_t visited=0;bool ok=false;int ticks=8;
             auto found=witnesses.find({i,lane});
             if(found!=witnesses.end()){
                 Proof p=found->second;
-                ok=replay(m,p,lane,end);
+                ok=replay(m,p,constraint,end);
                 if(ok){ticks=p.ticks;route=p.route;}
             }
-            if(!ok)for(int t:{12,8,6,4}){ticks=t;if((ok=search(m,start,route,end,visited,t,lane,lane!='-')))break;}
-            // The ring positions were authored along both known viable routes.
-            // Completion of each full-route proof now also checks every ring.
-            bool collectedAll=lane=='-'||m.allRings(end);
-            bool routeOk=ok&&collectedAll;
-            cout<<i<<" "<<name<<" "<<(lane=='U'?"UPPER":lane=='L'?"LOWER":"CHECKPOINT")<<" "<<(routeOk?"PASS":"FAIL")<<" ("<<visited<<" states)";
-            if(ok) cout<<" rings="<<m.ringCount(end)<<"/"<<m.ringCells.size()<<" launches="<<end.launches<<" decks="<<end.decks<<" ticks="<<ticks<<" route="<<route;
-            cout<<endl;all&=routeOk;
-            if(ok && argc>1 && string(argv[1])=="--trace" && lane!='-'){
-                State q=m.spawn(start);
-                vector<vector<bool>> touch(m.h,vector<bool>(m.w,false));
-                constexpr array<int,6> dirs={1,1,0,0,-1,-1};
-                for(char a:route){
-                    for(int j=0;j<ticks&&!q.event;j++){
-                        m.tick(q,dirs[a-'0'],(a-'0')%2==1);
-                        for(int r=max(0,int(floor(q.y-HB)));r<=min(m.h-1,int(floor(q.y+HB)));r++)
-                            for(int c=max(0,int(floor(q.x-HB)));c<=min(m.w-1,int(floor(q.x+HB)));c++)
-                                if((m.at(c,r)==' '||m.at(c,r)=='o')&&hypot(q.x-c-.5f,q.y-r-.5f)<=HB+.28f)touch[r][c]=true;
-                    }
-                }
-                cout<<"TRACE "<<i<<" "<<lane;
-                for(int r=0;r<m.h;r++)for(int c=0;c<m.w;c++)if(touch[r][c])cout<<" "<<c<<","<<r;
-                cout<<endl;
+            if(!ok)for(int t:{12,8,6,4}){
+                ticks=t;
+                if((ok=search(m,start,route,end,visited,t,constraint,!plan&&lane=='A')))break;
             }
+            bool routeOk=ok&&(plan||lane!='A'||m.allRings(end));
+            cout<<i<<" "<<name<<" "<<(lane=='A'?"ALL-RINGS":lane=='U'?"UPPER":lane=='L'?"LOWER":"CHECKPOINT")<<" "<<(routeOk?"PASS":"FAIL")<<" ("<<visited<<" states)";
+            if(ok)cout<<" rings="<<m.ringCount(end)<<"/"<<m.ringCells.size()<<" launches="<<end.launches<<" decks="<<end.decks<<" ticks="<<ticks<<" route="<<route;
+            cout<<endl;all&=routeOk;
+            if(plan&&ok)emitRingSites(m,{ticks,route},constraint,i);
         }
     }
     return all?0:1;

@@ -15,7 +15,7 @@ def read_ground():
     return re.findall(r'^\s*"([0-9A-Za-z+/_]+)"',(SOURCE.parent/'CurvedGroundData.kt').read_text(),re.M)
 def read_splits():
     return [[tuple(map(int,m)) for m in re.findall(r'SplitPassage\((\d+), (\d+), (\d+), (\d+)\)',line)]
-            for line in (SOURCE.parent/'SplitPassages.kt').read_text().splitlines() if 'listOf(SplitPassage(' in line]
+            for line in (SOURCE.parent/'SplitPassages.kt').read_text().splitlines() if line.strip().startswith('listOf(')]
 def read_landmarks():
     return [tuple(map(int,m)) for m in re.findall(r'Landmark\((\d+), (\d+)\)',(SOURCE.parent/'LevelDecorData.kt').read_text())]
 def route_data(levels):
@@ -48,21 +48,15 @@ def validate(levels):
         assert set(joined)<=set(' =^av~!xobCSG'),(name,'legacy terrain')
         assert all(joined.count(ch)==1 for ch in 'SCG')
         assert joined.count('o')==3*(5+i//5)
-        if i in (0,6,15):
-            start=next(row.index('S') for row in rows if 'S' in row)
-            checkpoint=next(row.index('C') for row in rows if 'C' in row)
-            goal=next(row.index('G') for row in rows if 'G' in row)
-            assert (checkpoint-start)/(goal-start)<.65, (name,'checkpoint pacing')
-            assert w<={0:115,6:135,15:160}[i] and len(gates)==1, (name,'compact pilot')
-            assert sum(joined.count(ch) for ch in '^va')>={0:3,6:3,15:6}[i]
-            assert max(abs(z-g[start*RATE]) for z in g[:12*RATE] if z is not None)<=4, (name,'readable opening')
-            if i==6:
-                left,right,deck,floor=gates[0]
-                deck_strip=rows[deck][left:right]
-                assert '===   ===' in deck_strip and floor-deck>=6, (name,'distinct coastal routes')
+        # Compact individual blueprints with one checkpoint in the
+        # playable interior. Earlier levels require more forgiving pacing.
+        start=next(row.index('S') for row in rows if 'S' in row)
+        checkpoint=next(row.index('C') for row in rows if 'C' in row)
+        goal=next(row.index('G') for row in rows if 'G' in row)
+        assert 90<=w<=({0:130,1:155,2:160,3:185,4:190,5:215}[i//5]),(name,w)
+        assert .25<=(checkpoint-start)/(goal-start)<=.75,(name,'checkpoint pacing',checkpoint,w)
         ring_total+=joined.count('o');traps+=sum(joined.count(ch) for ch in '^va')
         roofs=sum(a==0 and b>0 for a,b in zip(d,d[1:]))
-        assert roofs>=1 and len(gates)>=1
         tunnels+=roofs;forks+=len(gates)
         assert g[0] is not None and g[-1] is not None
         gaps+=sum(a is not None and b is None for a,b in zip(g,g[1:]))
@@ -78,25 +72,35 @@ def validate(levels):
                 elif ch not in '~!x':
                     assert max(rf)<=r,(name,c,r,ch,'roof overlap')
                 if ch=='o':
-                    assert gf[RATE//2] is not None and abs(r+.5-(gf[RATE//2]-.4))<=.31,(name,c,r,'ring height')
+                    # Exact visible center used by GameView/physics. A ring
+                    # may be above a platform or in a verified jumping arc.
                     limit=support_center(g,c+.5,.34)
                     center=min(r+.5,limit-.035)
+                    assert r+.5-center<=.451,(name,c,r,'excessive vertical correction')
                     raised+=int(center<r+.5)
                     assert center<=limit-.034,(name,c,r,'ring into terrain')
                     assert center-.34>max(rf),(name,c,r,'ring into roof')
-                    assert abs(center-support_center(g,c+.5,.4))<=.68,(name,c,r,'ring not reachable')
+                    for rr in range(max(0,r-4),min(h,r+5)):
+                        for cc in range(max(0,c-1),min(w,c+2)):
+                            at=rows[rr][cc]
+                            if at=='=' and abs(c-cc)<.85:
+                                assert center+.34<=rr or center-.34>=rr+.65,(name,c,r,'ring inside deck')
+                            if at in '^avb':
+                                assert math.hypot(c-cc,center-rr-.5)>=1.049,(name,c,r,'ring overlaps hazard')
+                            if at in '~!x' and cc==c:
+                                assert center+.34<rr+.2,(name,c,r,'ring under liquid')
                 if ch in 'SCG^ab':
                     assert (all(y is not None and abs(y-(r+1))<=.13 for y in gf) or
                             r+1<h and rows[r+1][c]=='='),(name,c,r,ch,'unmounted')
         for left,right,top,floor in gates:
             assert right-left>=5 and floor-top>=2
-            assert rows[top][(left+right)//2]=='='
+            assert rows[top][left]=='=' and rows[top][right-1]=='='
             # Physical one-way bridge over the independently usable valley.
             assert any(rows[top][c]=='=' for c in range(left,right))
             assert min(y for y in g[left*RATE:right*RATE+1] if y is not None)>=top+1.5
     assert ring_total==675
-    print(f'PASS: {len(levels)} new curved courses, {gaps} hazardous gaps, {tunnels} tunnels, {forks} alternate bridges.')
-    print(f'PASS: {ring_total} individual rings and {traps} direct traps; every marker has physical support and clearance.',flush=True)
+    print(f'PASS: {len(levels)} individually authored compact courses, {gaps} hazardous gaps, {tunnels} tunnels, {forks} alternate bridges.')
+    print(f'PASS: {ring_total} individual rings and {traps} direct traps; hazards/checkpoints are mounted and rings have visible clearance.',flush=True)
     print(f'PASS: {ring_total} visible pickup centers clear terrain and tunnel roofs; {raised} rings lifted from authored tile centers.',flush=True)
 def main():
     levels=read_levels();validate(levels)

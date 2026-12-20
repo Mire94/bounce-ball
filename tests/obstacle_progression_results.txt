@@ -1,8 +1,8 @@
-World 1: 47 direct hazards, 3.6 per 100 columns, 9–10 per stage.
-World 2: 68 direct hazards, 4.6 per 100 columns, 12–15 per stage.
-World 3: 101 direct hazards, 5.9 per 100 columns, 18–22 per stage.
-World 4: 164 direct hazards, 7.8 per 100 columns, 27–39 per stage.
-World 5: 219 direct hazards, 9.3 per 100 columns, 38–47 per stage.
-World 6: 256 direct hazards, 9.8 per 100 columns, 46–55 per stage.
-PASS: 855 traps in the new campaign; chapter-level density increases.
+World 1: 35 direct traps, 1 springs, 9.0% challenge columns.
+World 2: 44 direct traps, 2 springs, 14.6% challenge columns.
+World 3: 63 direct traps, 2 springs, 11.8% challenge columns.
+World 4: 64 direct traps, 5 springs, 13.0% challenge columns.
+World 5: 92 direct traps, 2 springs, 14.8% challenge columns.
+World 6: 84 direct traps, 7 springs, 17.3% challenge columns.
+PASS: 382 traps and 83 gaps; longest stretch without horizontal hazard/gap/spring columns is 34 tiles (versus 83 in the previous maps).
 Real player difficulty and pacing still require device playtesting.

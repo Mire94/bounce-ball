@@ -43,8 +43,9 @@ assert 'prefs.getInt("ring_mask_v1_$i", 0) and validBits' in game
 assert 'pref' in game and '.remove("best")' in game
 assert 'unlocked = prefs.getInt("unlocked"' in game
 assert 'val combined = previous or runRingMask' in game
-assert 'grid[r][c] = \' \'\n                            runRingMask' in game
+assert "grid[cell / lw][col] = ' '\n            runRingMask = runRingMask or bit" in game
 assert 'ringTotal = def.ringTotal\n        rings = 0\n        runRingMask = 0' in game
+assert 'drawRing(c, col, l, ringCentersY[slot] * ts, ts)' in game and 'val dy = y - ringCentersY[slot]' in game
 respawn=game.split('private fun respawnAtCheckpoint()',1)[1].split('private fun onTap()',1)[0]
 assert not re.search(r'\b(rings|runRingMask|ringTotal|ringBits)\b',respawn)
 assert 'c.drawText("RINGS "' in game and '"Rings $ringText"' in menu
@@ -63,13 +64,17 @@ for i,((_,rows,_),legacy) in enumerate(zip(levels,ids)):
     assert (1<<len(order))-1<=0x7fffffff
 assert 'ringBits[originalIds[i]] = 1 shl i' in game
 assert 'var ringIndex = originalIds.size' in game
-print('PASS: original ring cells keep their old bit identities; expanded 30-bit masks retain saved progress.')
+print('PASS: redesigned ring cells retain the existing album bit count and saved completion progress.')
 print('PASS: actual source wires ring totals, unique persistent identities, checkpoint/restart, HUD, menu, level cards and completion overlays; no score labels or calculation.')
 
 results=(ROOT/'tests/route_results.txt').read_text()
-matches=re.findall(r'^(\d+) .*? (LOWER|UPPER) PASS \(\d+ states\) rings=(\d+)/(\d+)',results,re.M)
-assert len(matches)==60
-assert all(int(got)==int(total)==totals[int(i)-1] for i,lane,got,total in matches)
+matches=re.findall(r'^([0-9]+) .*? ALL-RINGS PASS \(\d+ states\) rings=(\d+)/(\d+)',results,re.M)
+assert len(matches)==30
+assert all(int(got)==int(total)==totals[int(i)-1] for i,got,total in matches)
 assert len(re.findall(r' CHECKPOINT PASS ',results))==30
-print('PASS: all rings collected on 60 complete upper/lower physics-model routes; all 30 checkpoints reach the finish.')
+from validate_levels import read_splits
+branch_courses=sum(bool(g) for g in read_splits())
+assert len(re.findall(r' LOWER PASS ',results))==branch_courses
+assert len(re.findall(r' UPPER PASS ',results))==branch_courses
+print(f'PASS: all 675 rings collected across 30 full physics-model routes, all 30 checkpoints reach the finish and both branches of {branch_courses} split courses are playable.')
 print('Source/model verification only; APK and real device not tested.')
