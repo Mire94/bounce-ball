@@ -1,1 +1,1 @@
-Build new terrain and difficulty update
+fix camera
