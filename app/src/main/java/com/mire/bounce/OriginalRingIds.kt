@@ -2,13 +2,13 @@ package com.mire.bounce
 
 /** Original pickup cells in legacy bit order, preserving completed albums. */
 internal val ORIGINAL_RING_IDS = listOf(
-    intArrayOf(3612, 3616, 4059, 4064, 4067),
+    intArrayOf(2727, 2731, 2941, 2945, 2966),
     intArrayOf(6888, 6964, 7014, 7075, 7132),
     intArrayOf(7423, 7745, 7833, 7888, 7942),
     intArrayOf(7369, 7677, 7755, 7834, 7865),
     intArrayOf(8722, 8733, 8827, 8861, 8963),
     intArrayOf(7833, 7902, 7943, 8005, 8047, 8092),
-    intArrayOf(5103, 5110, 5633, 5637, 5642, 5647),
+    intArrayOf(3993, 3997, 4000, 4274, 4277, 4281),
     intArrayOf(9055, 9276, 9336, 9417, 9449, 9503),
     intArrayOf(10115, 10317, 10381, 10420, 10476, 10570),
     intArrayOf(10980, 11074, 11146, 11180, 11245, 11256),
@@ -17,7 +17,7 @@ internal val ORIGINAL_RING_IDS = listOf(
     intArrayOf(6863, 6902, 6963, 7005, 7070, 7134, 11025),
     intArrayOf(7713, 7811, 7846, 7984, 8054, 12141, 12216),
     intArrayOf(12013, 12435, 12503, 12523, 12591, 12661, 12673),
-    intArrayOf(5639, 5645, 6475, 6480, 6484, 7313, 7317, 7322),
+    intArrayOf(4401, 4406, 4855, 4858, 4860, 5307, 5311, 5313),
     intArrayOf(8939, 13618, 13700, 13752, 13831, 13852, 13887, 13936),
     intArrayOf(14035, 14058, 14131, 14237, 14353, 14402, 14547, 14624),
     intArrayOf(10779, 10820, 10888, 11004, 11064, 11137, 11191, 16801),

@@ -22,11 +22,24 @@ def route_data(levels):
     return str(len(levels))+"\n"+"".join(name+"\n"+str(len(rows))+"\n"+"\n".join(rows)+"\n"+
         roof+"\n"+g+"\n"+str(len(splits))+" "+" ".join(" ".join(map(str,gate)) for gate in splits)+"\n"+
         " ".join(map(str,mark))+"\n" for (name,rows,_),roof,g,splits,mark in zip(levels,read_profiles(),read_ground(),read_splits(),read_landmarks()))
+def support_center(profile,x,radius):
+    """Uppermost circle tangent across the pickup width, as in CurvedTerrain."""
+    supports=[]
+    for k in range(max(0,math.floor((x-radius)*RATE)),min(len(profile)-2,math.floor((x+radius)*RATE))+1):
+        left,right=profile[k:k+2]
+        if left is None or right is None:continue
+        slope=(right-left)*RATE
+        start=k/RATE
+        px=min(start+1/RATE,max(start,x-radius*slope/math.sqrt(1+slope*slope)))
+        if abs(x-px)>=radius:continue
+        supports.append(left+slope*(px-start)-math.sqrt(radius*radius-(x-px)**2))
+    return min(supports,default=math.inf)
+
 def validate(levels):
     profiles=read_profiles();ground=read_ground();splits=read_splits();marks=read_landmarks()
     assert len(levels)==len(profiles)==len(ground)==len(splits)==len(marks)==30
     assert len({n for n,_,_ in levels})==len(set(ground))==30
-    ring_total=traps=tunnels=forks=gaps=0
+    ring_total=traps=tunnels=forks=gaps=raised=0
     for i,((name,rows,theme),roof,land,gates,mark) in enumerate(zip(levels,profiles,ground,splits,marks)):
         w=len(rows[0]);h=len(rows);d=decode(roof[1:]);g=decode(land)
         assert len(d)==len(g)==w*RATE+1 and max(d)<=h-3 and d[0]==d[-1]==0
@@ -40,7 +53,8 @@ def validate(levels):
             checkpoint=next(row.index('C') for row in rows if 'C' in row)
             goal=next(row.index('G') for row in rows if 'G' in row)
             assert (checkpoint-start)/(goal-start)<.65, (name,'checkpoint pacing')
-            assert w<220 and len(gates)==1, (name,'compact pilot')
+            assert w<={0:115,6:135,15:160}[i] and len(gates)==1, (name,'compact pilot')
+            assert sum(joined.count(ch) for ch in '^va')>={0:3,6:3,15:6}[i]
             assert max(abs(z-g[start*RATE]) for z in g[:12*RATE] if z is not None)<=4, (name,'readable opening')
             if i==6:
                 left,right,deck,floor=gates[0]
@@ -65,6 +79,12 @@ def validate(levels):
                     assert max(rf)<=r,(name,c,r,ch,'roof overlap')
                 if ch=='o':
                     assert gf[RATE//2] is not None and abs(r+.5-(gf[RATE//2]-.4))<=.31,(name,c,r,'ring height')
+                    limit=support_center(g,c+.5,.34)
+                    center=min(r+.5,limit-.035)
+                    raised+=int(center<r+.5)
+                    assert center<=limit-.034,(name,c,r,'ring into terrain')
+                    assert center-.34>max(rf),(name,c,r,'ring into roof')
+                    assert abs(center-support_center(g,c+.5,.4))<=.68,(name,c,r,'ring not reachable')
                 if ch in 'SCG^ab':
                     assert (all(y is not None and abs(y-(r+1))<=.13 for y in gf) or
                             r+1<h and rows[r+1][c]=='='),(name,c,r,ch,'unmounted')
@@ -77,6 +97,7 @@ def validate(levels):
     assert ring_total==675
     print(f'PASS: {len(levels)} new curved courses, {gaps} hazardous gaps, {tunnels} tunnels, {forks} alternate bridges.')
     print(f'PASS: {ring_total} individual rings and {traps} direct traps; every marker has physical support and clearance.',flush=True)
+    print(f'PASS: {ring_total} visible pickup centers clear terrain and tunnel roofs; {raised} rings lifted from authored tile centers.',flush=True)
 def main():
     levels=read_levels();validate(levels)
     if '--routes' in sys.argv:

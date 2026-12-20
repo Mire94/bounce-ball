@@ -27,6 +27,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private companion object {
         const val STEP = 1f / 120f
+        const val RING_BODY = 0.34f // includes the pulsing gold stroke
+        const val RING_CLEARANCE = 0.035f
+        const val RING_PICKUP_RADIUS = 0.28f
         const val HB = 0.4f            // ball radius / hazard half box, in tiles
         const val RAMP_CONTACT_X = HB * 0.70710678f // projection onto 45° incline
         const val SHALLOW_CONTACT_X = HB * 0.44721360f // projection onto 26.6° incline
@@ -217,6 +220,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var runRingMask = 0
     // One small lookup table per loaded map, allocated once on load.
     private var ringBits = IntArray(0)
+    private var ringCells = IntArray(0)
+    private var ringCentersY = FloatArray(0)
     private var grid: Array<CharArray> = arrayOf()
     private var tunnels = TunnelLayout("0")
     private var ground = CurvedTerrain("")
@@ -876,6 +881,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         ground = CurvedTerrain(CURVED_GROUND[index])
         decor.load(index, ground)
         ringBits = IntArray(lw * lh)
+        ringCells = IntArray(ringTotal)
+        ringCentersY = FloatArray(ringTotal)
         val originalIds = ORIGINAL_RING_IDS[index]
         // Legacy pickups keep their original bits. New rings use the remaining
         // slots, so an update neither loses nor reassigns existing collections.
@@ -895,6 +902,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                         ringBits[cell] = 1 shl ringIndex
                         ringIndex++
                     }
+                    val slot = Integer.numberOfTrailingZeros(ringBits[cell])
+                    ringCells[slot] = cell
+                    // Use the rounded surface across the full ring, not just the tile center.
+                    val floor = ground.feet(c + 0.5f, RING_BODY)
+                    ringCentersY[slot] = min(r + 0.5f, floor - RING_BODY - RING_CLEARANCE)
                 } else if (grid[r][c] == 'G') {
                     goalCol = c
                     goalRow = r
@@ -1331,7 +1343,31 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun hit(l: Float, t: Float, r: Float, b: Float): Boolean =
         x + HB > l && x - HB < r && y + HB > t && y - HB < b
 
+    /** Collect from the position actually drawn; the authored tile stays the save ID. */
+    private fun checkRings() {
+        val reach = HB + RING_PICKUP_RADIUS
+        val reach2 = reach * reach
+        var pending = ((1 shl ringCells.size) - 1) and runRingMask.inv()
+        while (pending != 0) {
+            val slot = Integer.numberOfTrailingZeros(pending)
+            val bit = 1 shl slot
+            pending = pending xor bit
+            val cell = ringCells[slot]
+            val col = cell % lw
+            val dx = x - col - 0.5f
+            if (abs(dx) > reach) continue
+            val dy = y - ringCentersY[slot]
+            if (dx * dx + dy * dy > reach2) continue
+            grid[cell / lw][col] = ' '
+            runRingMask = runRingMask or bit
+            rings++
+            updateRingText()
+            audio.sfx("ring")
+        }
+    }
+
     private fun checkTiles() {
+        checkRings()
         val r0 = max(0, floor(y - HB).toInt())
         val r1 = min(lh - 1, floor(y + HB).toInt())
         val c0 = max(0, floor(x - HB).toInt())
@@ -1344,18 +1380,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     }
                     '~', '!', 'x' -> if (y + HB > r + 0.35f) { die(); return }
                     'a' -> if (HazardGeometry.hitsSaw(x - c, y - r, HB)) { die(); return }
-                    'o' -> {
-                        val dx = x - c - 0.5f
-                        val dy = y - r - 0.5f
-                        val reach = HB + 0.28f
-                        if (dx * dx + dy * dy <= reach * reach) {
-                            grid[r][c] = ' '
-                            runRingMask = runRingMask or ringBits[r * lw + c]
-                            rings++
-                            updateRingText()
-                            audio.sfx("ring")
-                        }
-                    }
                     'C' -> {
                         grid[r][c] = 'c'
                         hasCp = true
@@ -1587,7 +1611,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             '!' -> mapArt.drawLiquid(c, l, t, tileAt(col, r - 1) != '!', true, col, time)
             'a' -> mapArt.drawSaw(c, sawPath, col, l, t, time)
             'x' -> mapArt.drawPit(c, l, t, tileAt(col, r - 1) != 'x')
-            'o' -> drawRing(c, col, l, t, ts)
+            'o' -> {
+                val slot = Integer.numberOfTrailingZeros(ringBits[r * lw + col])
+                drawRing(c, col, l, ringCentersY[slot] * ts, ts)
+            }
             'b' -> mapArt.drawSpring(c, l, t)
             'G' -> drawGoal(c, col, r, l, t, ts)
             'C', 'c' -> drawCheckpoint(c, ch, l, t, ts)
@@ -1600,10 +1627,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun blockBottomExposed(col: Int, row: Int): Boolean =
         row + 1 < lh && !isTerrainTile(grid[row + 1][col])
 
-    private fun drawRing(c: Canvas, col: Int, l: Float, t: Float, ts: Float) {
+    private fun drawRing(c: Canvas, col: Int, l: Float, cy: Float, ts: Float) {
         val pulse = if (lowGraphics) 1f else 1f + 0.12f * sin(time * 5f + col)
         val cx = l + ts / 2f
-        val cy = t + ts / 2f
         val r = ts * 0.24f * pulse
         // glow
         paint.style = Paint.Style.FILL

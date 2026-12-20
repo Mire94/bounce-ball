@@ -43,15 +43,15 @@ struct Map {
             landGrade.push_back(g);landTangent.push_back(g/sqrt(1.f+g*g));
         }
     }
-    float groundFeet(float x,float *outGrade=nullptr) const {
+    float groundFeet(float x,float *outGrade=nullptr,float radius=HB) const {
         float best=INF;if(outGrade)*outGrade=0;
         if(landGrade.empty())return best;
-        int first=max(0,int(floor((x-HB)*8.f))),last=min(int(landGrade.size())-1,int(floor((x+HB)*8.f)));
+        int first=max(0,int(floor((x-radius)*8.f))),last=min(int(landGrade.size())-1,int(floor((x+radius)*8.f)));
         for(int i=first;i<=last;i++){
             float g=landGrade[i];if(!isfinite(g))continue;
-            float l=i*.125f,px=clamp(x-HB*landTangent[i],l,l+.125f),dx=abs(x-px);
-            if(dx>=HB)continue;
-            float feet=land[i]+g*(px-l)+HB-sqrt(max(0.f,HB*HB-dx*dx));
+            float l=i*.125f,px=clamp(x-radius*landTangent[i],l,l+.125f),dx=abs(x-px);
+            if(dx>=radius)continue;
+            float feet=land[i]+g*(px-l)+radius-sqrt(max(0.f,radius*radius-dx*dx));
             if(feet<best){best=feet;if(outGrade)*outGrade=g;}
         }
         return best;
@@ -82,9 +82,14 @@ struct Map {
     int w=0,h=0;
     int landmark=-1,landmarkFloor=0,chapter=-1,stage=0;
     vector<pair<int,int>> ringCells;
+    vector<float> ringCentersY;
+    static constexpr float RING_BODY=.34f, RING_CLEARANCE=.035f;
     void setRings(){
-        ringCells.clear();
-        for(int r=0;r<h;r++)for(int c=0;c<w;c++)if(at(c,r)=='o')ringCells.emplace_back(c,r);
+        ringCells.clear();ringCentersY.clear();
+        for(int r=0;r<h;r++)for(int c=0;c<w;c++)if(at(c,r)=='o'){
+            ringCells.emplace_back(c,r);
+            ringCentersY.push_back(min(r+.5f,groundFeet(c+.5f,nullptr,RING_BODY)-RING_BODY-RING_CLEARANCE));
+        }
     }
     int ringCount(State const &s) const {return __builtin_popcount(unsigned(s.rings));}
     bool allRings(State const &s) const {return ringCount(s)==int(ringCells.size());}
@@ -101,7 +106,7 @@ struct Map {
             if(s.rings&(1u<<i))continue;
             auto [c,r]=ringCells[i];
             float dx=abs(s.x-c-.5f);
-            if(dx<3.f)bias+=max(0.f,3.f-dx-abs(s.y-r-.5f)*.75f);
+            if(dx<3.f)bias+=max(0.f,3.f-dx-abs(s.y-ringCentersY[i])*.75f);
         }
         return bias;
     }
@@ -313,6 +318,13 @@ struct Map {
         }
         float ceiling=roofLimit(s.x);
         if(s.y<ceiling){s.y=ceiling;s.vy=max(s.vy,0.f);s.boost=false;s.ground=false;}
+        for(size_t j=0;j<ringCells.size();j++){
+            if(s.rings&(1u<<j))continue;
+            float dx=s.x-ringCells[j].first-.5f;
+            if(abs(dx)>HB+.28f)continue;
+            float dy=s.y-ringCentersY[j];
+            if(dx*dx+dy*dy<=(HB+.28f)*(HB+.28f))s.rings|=uint32_t(1u<<j);
+        }
         for(int r=max(0,int(floor(s.y-HB)));r<=min(h-1,int(floor(s.y+HB)));r++){
             for(int c=max(0,int(floor(s.x-HB)));c<=min(w-1,int(floor(s.x+HB)));c++){
                 char ch=at(c,r);
@@ -320,13 +332,6 @@ struct Map {
                    ((ch=='~'||ch=='!'||ch=='x')&&s.y+HB>r+.35f) ||
                    (ch=='a'&&((s.x-(c+.5f))*(s.x-(c+.5f))+(s.y-(r+.55f))*(s.y-(r+.55f)))<(HB*.86f+.32f)*(HB*.86f+.32f))){
                     s.event=1;return;
-                }
-                if(ch=='o'){
-                    float dx=s.x-c-.5f,dy=s.y-r-.5f;
-                    if(dx*dx+dy*dy<=(HB+.28f)*(HB+.28f)){
-                        for(size_t j=0;j<ringCells.size();j++)
-                            if(ringCells[j]==make_pair(c,r))s.rings|=uint32_t(1u<<j);
-                    }
                 }
                 if(ch=='b'&&s.vy>=0&&hit(s,c+.08f,r+.40f,c+.92f,r+1.f)){
                     s.vy=-19.f;s.ground=false;s.boost=true;s.coasting=false;s.coyote=0;s.buf=0;s.launches++;
