@@ -1,1 +1,1 @@
-fix camera
+Build rolling terrain, full pause menu and 675 rings; remove superseded test APKs.

@@ -145,7 +145,7 @@ jobs:
             --notes "$notes" \
             --prerelease --latest=false
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isPrerelease,assets
-      - name: Remove explicitly obsolete debug-signed prereleases
+      - name: Remove explicitly superseded test prereleases
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -153,12 +153,12 @@ jobs:
           set -euo pipefail
           current="test-${GITHUB_SHA:0:7}"
           # Confirm the replacement contains the expected downloadable APK before
-          # deleting anything. Only these three user-approved obsolete releases
+          # deleting anything. Only these explicitly approved superseded releases
           # are removed; their Git tags and all other releases remain unchanged.
           verified="$(gh release view "$current" --repo "$GITHUB_REPOSITORY" --json isPrerelease,assets --jq '.isPrerelease and any(.assets[]; .name == "BounceBall.apk" and .size > 0)')"
           test "$verified" = true
           releases="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isPrerelease,isDraft)"
-          for tag in test-b4fd3f3 test-4ad6879 test-2aac9fa; do
+          for tag in test-da0c427 test-ad68f7c; do
             if ! jq -e --arg tag "$tag" 'any(.[]; .tagName == $tag)' <<< "$releases" >/dev/null; then
               echo "Already removed: $tag"
               continue
