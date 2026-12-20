@@ -27,16 +27,17 @@ def control_boxes(w,h,il,it,ir,ib,size,lefty):
     return [(l,b-j,l+j,b),(r-s*2-gap,b-s,r-s-gap,b),(r-s,b-s,r,b)] if lefty else [(l,b-s,l+s,b),(l+s+gap,b-s,l+2*s+gap,b),(r-j,b-j,r,b)]
 def pause(safe_box,control_top,editing):
     l,t,r,b=safe_box;sh=b-t
-    width=min((r-l)*.96,sh*(1.8 if editing else 1.48))
-    ptop=t if editing else t+sh*.18
-    pbot=max(t+sh*.30,min(t+sh*.56,control_top-sh*.025)) if editing else t+sh*.82
+    width=min((r-l)*.96,sh*(1.8 if editing else 1.85))
+    ptop=t if editing else t+sh*.08
+    pbot=max(t+sh*.30,min(t+sh*.56,control_top-sh*.025)) if editing else t+sh*.92
     pl=(l+r-width)/2;pr=pl+width
     pad=min((pbot-ptop)*.09,width*.04);gap=pad*.65
-    start=ptop+(pbot-ptop)*.34;end=pbot-pad
-    bh=(end-start-gap)/2;bw=(pr-pl-pad*2-gap)/2
-    title=(pl+pad,ptop+pad*.6,pr-pad,ptop+(pbot-ptop)*.28)
+    start=ptop+(pbot-ptop)*(.34 if editing else .25);end=pbot-pad
+    rows=2 if editing else 4
+    bh=(end-start-gap*(rows-1))/rows;bw=(pr-pl-pad*2-gap)/2
+    title=(pl+pad,ptop+pad*.6,pr-pad,ptop+(pbot-ptop)*(.28 if editing else .20))
     boxes=[(pl+pad+i%2*(bw+gap),start+i//2*(bh+gap),
-            pl+pad+i%2*(bw+gap)+bw,start+i//2*(bh+gap)+bh) for i in range(4)]
+            pl+pad+i%2*(bw+gap)+bw,start+i//2*(bh+gap)+bh) for i in range(rows*2)]
     return (pl,ptop,pr,pbot),[title]+boxes
 def inside(a,b):
     return a[2]>a[0] and a[3]>a[1] and a[0]>=b[0]-1e-6 and a[1]>=b[1]-1e-6 and a[2]<=b[2]+1e-6 and a[3]<=b[3]+1e-6
@@ -157,5 +158,14 @@ assert 'spiritArt.draw(c, lx, ly, lr)' in game
 assert 'B_PAUSE_CONTROLS -> {' in game and 'B_PAUSE_BACK -> pauseControls = false' in game
 assert 'if (paused && pauseControls) pauseControls = false' in game
 assert 'if (screen != Screen.GAME || paused)' in game
+# Same menus/actions in a paused session, without replacing the live level.
+for label in ('B_RESUME', 'B_RESTART', 'B_SETTINGS', 'B_PAUSE_CONTROLS', 'B_LEVELS', 'B_NEW_GAME', 'B_MENU', 'B_QUIT'):
+    assert re.search(r'out.add\(menuBtn\('+label+r',.*?boxes\[\d\]',game)
+for label in ('B_SETTINGS', 'B_LEVELS', 'B_NEW_GAME'):
+    assert label+' -> openMenuPage(' in game
+assert 'if (screen == Screen.GAME && paused) menuFromPause = true' in game
+assert 'B_BACK -> backFromMenuPage()' in game
+assert 'screen = Screen.GAME // still paused' in game
+assert 'if (menuFromPause) goMenu() // discard the paused run only after confirmation' in game
 print('PASS: shared ball art references, pause navigation, and existing preference actions wired.')
 print('Independent layout/history model; real device rendering and input still need testing.')

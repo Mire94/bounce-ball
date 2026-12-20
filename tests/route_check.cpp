@@ -21,7 +21,7 @@ struct State {
     bool ground=false,boost=false,jump=false,coasting=false;
     int event=0; // 0 playing, 1 dead, 2 complete
     int launches=0, decks=0;
-    uint16_t rings=0;
+    uint32_t rings=0;
 };
 vector<float> decodeCurve(string const &s){
     const string digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/";
@@ -325,7 +325,7 @@ struct Map {
                     float dx=s.x-c-.5f,dy=s.y-r-.5f;
                     if(dx*dx+dy*dy<=(HB+.28f)*(HB+.28f)){
                         for(size_t j=0;j<ringCells.size();j++)
-                            if(ringCells[j]==make_pair(c,r))s.rings|=uint16_t(1u<<j);
+                            if(ringCells[j]==make_pair(c,r))s.rings|=uint32_t(1u<<j);
                     }
                 }
                 if(ch=='b'&&s.vy>=0&&hit(s,c+.08f,r+.40f,c+.92f,r+1.f)){
@@ -350,10 +350,17 @@ uint64_t key(State const &s) {
 }
 bool search(Map const &m,char start,string &route,State &end,size_t &visitedCount,int ticks,char lane='-',bool collect=false,size_t cap=350000) {
     vector<Node> nodes; nodes.reserve(cap);
-    unordered_set<uint64_t> visited;
+    struct SearchKey {
+        uint64_t motion; uint32_t rings;
+        bool operator==(const SearchKey &other) const {return motion==other.motion && rings==other.rings;}
+    };
+    struct SearchKeyHash {
+        size_t operator()(const SearchKey &k) const {return hash<uint64_t>{}(k.motion) ^ (uint64_t(k.rings)*0x9e3779b97f4a7c15ULL);}
+    };
+    unordered_set<SearchKey,SearchKeyHash> visited;
     priority_queue<pair<float,int>> pq;
     State init=m.spawn(start);
-    auto stateKey=[&](State const &s){return collect?(key(s)<<10)|s.rings:key(s);};
+    auto stateKey=[&](State const &s){return SearchKey{key(s),collect?s.rings:0u};};
     nodes.push_back({init,-1,-1,0});pq.push({init.x,0});visited.insert(stateKey(init));
     constexpr array<int,6> dirs={1,1,0,0,-1,-1};
     while(!pq.empty()&&nodes.size()<cap){

@@ -171,7 +171,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         rounded(c, p.left, p.top, p.right, p.bottom, radius, shade)
         rim(c, p.left, p.top, p.right, p.bottom, radius, border, max(1f, p.height * 0.005f))
         text(c, if (editing) "Controls" else "Paused", t.left, t.top + t.height * 0.38f,
-            t.height * 0.61f, t.width * 0.64f, ivory, true)
+            t.height * 0.65f, t.width * 0.64f, ivory, true)
         text(c, if (editing) "Live preview below" else level, t.right, t.top + t.height * 0.45f,
             t.height * 0.26f, t.width * 0.36f, azure, align = Paint.Align.RIGHT)
         flat(border)

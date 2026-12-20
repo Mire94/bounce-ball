@@ -80,7 +80,7 @@ assert .4*.86+.32<.4+.37
 print('PASS: three visible spike teeth, mirrored ceiling contacts, forgiving near-tip and square-corner grazes; saw circle inside visible radius.')
 
 game=(SRC/'GameView.kt').read_text()
-assert 'B_PLAY -> startGame(unlocked - 1)' in game and 'B_NEW_GAME -> screen = Screen.DIFFICULTY' in game and 'startGame(0)' in game
+assert 'B_PLAY -> startGame(unlocked - 1)' in game and 'B_NEW_GAME -> openMenuPage(Screen.DIFFICULTY)' in game and 'startGame(0)' in game
 assert 'B_CHAPTER_BACK -> screen = Screen.LEVELS' in game
 assert 'if (isUnlocked(index)) startGame(index)' in game
 assert 'PlayCamera.offset(y, HB' in game and 'c.translate(0f, -camY)' in game

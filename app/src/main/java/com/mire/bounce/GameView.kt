@@ -209,6 +209,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var selectedChapter = 0
     @Volatile private var paused = false
     private var pauseControls = false
+    private var menuFromPause = false
     private var cachedPauseLayout: PauseLayout? = null
     private var cachedPauseSafe: MenuBox? = null
     private var cachedPauseTop = -1f
@@ -523,6 +524,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     /** Explicit confirmation is required. Reset progress only, not the
      * user's difficulty, controls, sound, graphics or FPS preferences. */
     private fun resetProgress() {
+        if (menuFromPause) goMenu() // discard the paused run only after confirmation
         unlocked = 1
         unlockAll = false
         albumRings = 0
@@ -654,6 +656,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + unlocked
         sig = sig * 31 + if (paused) 1 else 0
         sig = sig * 31 + if (pauseControls) 1 else 0
+        sig = sig * 31 + if (menuFromPause) 1 else 0
         sig = sig * 31 + state.ordinal
         sig = sig * 31 + levelIndex
         sig = sig * 31 + selectedChapter
@@ -673,9 +676,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     out.add(menuBtn(B_RESUME, "Resume", boxes[3]))
                 } else {
                     out.add(menuBtn(B_RESUME, "Resume", boxes[0]))
-                    out.add(menuBtn(B_PAUSE_CONTROLS, "Controls", boxes[1]))
-                    out.add(menuBtn(B_RESTART, "Restart level", boxes[2]))
-                    out.add(menuBtn(B_MENU, "Main menu", boxes[3]))
+                    out.add(menuBtn(B_RESTART, "Restart level", boxes[1]))
+                    out.add(menuBtn(B_SETTINGS, "Settings", boxes[2]))
+                    out.add(menuBtn(B_PAUSE_CONTROLS, "Controls", boxes[3]))
+                    out.add(menuBtn(B_LEVELS, "Levels", boxes[4]))
+                    out.add(menuBtn(B_NEW_GAME, "New Game", boxes[5]))
+                    out.add(menuBtn(B_MENU, "Main menu", boxes[6]))
+                    out.add(menuBtn(B_QUIT, "Quit", boxes[7]))
                 }
             }
             cachedButtons = out
@@ -695,7 +702,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 for (mode in Difficulty.MODES) {
                     out.add(menuBtn(B_DIFFICULTY_BASE + mode.ordinal, mode.title, frame.difficultyCards[mode.ordinal]))
                 }
-                out.add(menuBtn(B_BACK, "Back", frame.levelBack))
+                out.add(menuBtn(B_BACK, if (menuFromPause) "Back to pause" else "Back", frame.levelBack))
             }
             Screen.SETTINGS -> {
                 val graphics = when (performance.mode) {
@@ -712,7 +719,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_ALL, "Unlock all: ${onOff(unlockAll)}", options[5]))
                 out.add(menuBtn(B_GRAPHICS, "Graphics: $graphics", options[6]))
                 out.add(menuBtn(B_RESET_PROGRESS, "Reset progress", options[7]))
-                out.add(menuBtn(B_BACK, "Back", frame.levelBack))
+                out.add(menuBtn(B_BACK, if (menuFromPause) "Back to pause" else "Back", frame.levelBack))
             }
             Screen.RESET_CONFIRM -> {
                 out.add(menuBtn(B_RESET_CANCEL, "Cancel", frame.resetActions[0]))
@@ -722,7 +729,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 for (i in CHAPTERS.indices) {
                     out.add(menuBtn(B_CHAPTER_BASE + i, CHAPTERS[i].name, frame.chapterCards[i]))
                 }
-                out.add(menuBtn(B_BACK, "Back", frame.levelBack))
+                out.add(menuBtn(B_BACK, if (menuFromPause) "Back to pause" else "Back", frame.levelBack))
             }
             Screen.CHAPTER -> {
                 val first = selectedChapter * LEVELS_PER_CHAPTER
@@ -748,13 +755,27 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
     }
 
+    /** Visit the same main-menu destinations without unloading the active run. */
+    private fun openMenuPage(target: Screen) {
+        if (screen == Screen.GAME && paused) menuFromPause = true
+        screen = target
+    }
+
+    private fun backFromMenuPage() {
+        if (menuFromPause) {
+            menuFromPause = false
+            menuArt.clearArtwork()
+            screen = Screen.GAME // still paused; return to the exact run
+        } else screen = Screen.MENU
+    }
+
     private fun onButton(id: Int) {
         when (id) {
             B_PLAY -> startGame(unlocked - 1)
-            B_NEW_GAME -> screen = Screen.DIFFICULTY
-            B_LEVELS -> screen = Screen.LEVELS
+            B_NEW_GAME -> openMenuPage(Screen.DIFFICULTY)
+            B_LEVELS -> openMenuPage(Screen.LEVELS)
             B_CHAPTER_BACK -> screen = Screen.LEVELS
-            B_SETTINGS -> screen = Screen.SETTINGS
+            B_SETTINGS -> openMenuPage(Screen.SETTINGS)
             B_QUIT -> onQuit()
             B_RESUME -> resumeGame()
             B_PAUSE_CONTROLS -> {
@@ -803,7 +824,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             B_RESET_PROGRESS -> if (screen == Screen.SETTINGS) screen = Screen.RESET_CONFIRM
             B_RESET_CANCEL -> if (screen == Screen.RESET_CONFIRM) screen = Screen.SETTINGS
             B_RESET_CONFIRM -> if (screen == Screen.RESET_CONFIRM) resetProgress()
-            B_BACK -> screen = Screen.MENU
+            B_BACK -> backFromMenuPage()
             else -> when (id) {
                 in B_DIFFICULTY_BASE until B_DIFFICULTY_BASE + Difficulty.MODES.size -> {
                     if (screen == Screen.DIFFICULTY) {
@@ -836,7 +857,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             Screen.CHAPTER -> screen = Screen.LEVELS
             Screen.RESET_CONFIRM -> screen = Screen.SETTINGS
-            Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> screen = Screen.MENU
+            Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> backFromMenuPage()
             Screen.MENU -> {}
         }
     }
@@ -844,6 +865,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     // ---------------------------------------------------------------- game flow
 
     private fun startGame(index: Int) {
+        menuFromPause = false
         levelIndex = index.coerceIn(0, LEVELS.size - 1)
         lives = difficulty.lives
         screen = Screen.GAME
@@ -854,6 +876,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun goMenu() {
+        menuFromPause = false
         savePrefs()
         screen = Screen.MENU
         scenery.clear()
@@ -881,7 +904,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         ground = CurvedTerrain(CURVED_GROUND[index])
         decor.load(index, ground)
         ringBits = IntArray(lw * lh)
-        var ringIndex = 0
+        val originalIds = ORIGINAL_RING_IDS[index]
+        // Legacy pickups keep their original bits. New rings use the remaining
+        // slots, so an update neither loses nor reassigns existing collections.
+        for (i in originalIds.indices) ringBits[originalIds[i]] = 1 shl i
+        var ringIndex = originalIds.size
         goalCol = -1
         goalRow = -1
         for (r in 0 until lh) {
@@ -891,8 +918,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     y = r + 0.5f
                     grid[r][c] = ' '
                 } else if (grid[r][c] == 'o') {
-                    ringBits[r * lw + c] = 1 shl ringIndex
-                    ringIndex++
+                    val cell = r * lw + c
+                    if (ringBits[cell] == 0) {
+                        ringBits[cell] = 1 shl ringIndex
+                        ringIndex++
+                    }
                 } else if (grid[r][c] == 'G') {
                     goalCol = c
                     goalRow = r
@@ -1814,7 +1844,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         paint.textSize = ts * 0.36f
         paint.textAlign = Paint.Align.LEFT
         val ringLabelW = paint.measureText("RINGS ")
-        val ringNumW = paint.measureText("10/10")
+        val ringNumW = paint.measureText("30/30")
         val ringW = ringLabelW + ringNumW + ts * 0.6f
         val ringRect = hudRectB.apply { set(pauseBtn.left - m * 0.7f - ringW, top, pauseBtn.left - m * 0.7f, top + pillH) }
         pill(ringRect)
@@ -1970,9 +2000,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             for (b in currentButtons()) {
                 val kind = when (b.id) {
                     B_RESUME -> MenuButtonKind.PLAY
-                    B_PAUSE_CONTROLS -> MenuButtonKind.SETTINGS
-                    B_RESTART -> MenuButtonKind.RESTART
-                    B_MENU -> MenuButtonKind.QUIT
+                    B_PAUSE_CONTROLS, B_SETTINGS -> MenuButtonKind.SETTINGS
+                    B_RESTART, B_NEW_GAME -> MenuButtonKind.RESTART
+                    B_LEVELS -> MenuButtonKind.LEVELS
+                    B_MENU -> MenuButtonKind.BACK
+                    B_QUIT -> MenuButtonKind.QUIT
                     B_PAUSE_BACK -> MenuButtonKind.BACK
                     else -> MenuButtonKind.OPTION
                 }

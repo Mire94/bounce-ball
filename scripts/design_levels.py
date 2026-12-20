@@ -229,6 +229,63 @@ class Course:
         if self.world>=4:
             self.put(mid+4,valley-1,'^')
         self.gates.append((left,right,upperY,valley))
+    def undulate(self):
+        """Local rolls between set pieces; preserve marker seats and cliff lips."""
+        rng=random.Random(91271+self.i*211)
+        blocked=set()
+        for c,col in enumerate(self.columns):
+            if any(ch in 'SCG^avbo=' for ch in col):
+                blocked.update(range(max(0,c-1),min(self.x,c+2)))
+        # Avoid the first and last few tiles and keep spring/gap landings predictable.
+        for c in range(self.x):
+            if any(z is None for z in self.samples[c*RATE:(c+1)*RATE+1]):
+                blocked.update(range(max(0,c-2),min(self.x,c+3)))
+        blocked.update(range(0,3))
+        blocked.update(range(self.x-4,self.x))
+        c=0
+        while c<self.x:
+            a=c
+            base=self.samples[c*RATE]
+            while c<self.x and c not in blocked and base is not None and all(
+                z is not None and abs(z-base)<.001 for z in self.samples[c*RATE:(c+1)*RATE+1]):
+                c+=1
+            if c==a:
+                c+=1
+                continue
+            # Each roll begins/ends horizontally, with no sharp tile corner.
+            while c-a>=3:
+                n=min(c-a,rng.randint(3,6))
+                if c-a-n in (1,2):n=c-a
+                amplitude=rng.uniform(.25,.58)*rng.choice((-1,1))
+                # Don't push into the ceiling or outside the world.
+                if base+amplitude<8 or base+amplitude>self.h-3:amplitude=-amplitude
+                for j in range(1,n*RATE):
+                    self.samples[a*RATE+j]=base+amplitude*(.5-.5*math.cos(2*math.pi*j/(n*RATE)))
+                a+=n
+
+    def extra_rings(self, chosen):
+        """Spread the new pickups along the common route, not exclusive forks."""
+        candidates=[]
+        for c in range(6,self.x-5):
+            if any(left-8<=c<=right+6 for left,right,_,_ in self.gates):continue
+            if any(any(ch in '^avb=SCG' for ch in self.columns[k]) for k in range(c-3,c+4)):continue
+            window=self.samples[(c-3)*RATE:(c+4)*RATE+1]
+            if any(z is None for z in window):continue
+            z=self.samples[c*RATE+RATE//2]
+            r=round(z-1)
+            if not 0<=r<self.h or self.columns[c][r]!=' ':continue
+            local=self.samples[c*RATE:(c+1)*RATE+1]
+            if abs(r+.5-(z-.4))>.29 or max(abs(b-a)*RATE for a,b in zip(local,local[1:]))>.66:continue
+            if max(self.roof[c*RATE:(c+1)*RATE+1])>r-.2:continue
+            candidates.append((c,r))
+        known=[c for c,r in chosen]
+        for _ in range(2*len(chosen)):
+            assert candidates,(self.i,'not enough safe pickup sites')
+            c,r=max(candidates,key=lambda p:(min(abs(p[0]-k) for k in known),-abs(self.samples[p[0]*RATE+RATE//2]-(p[1]+1))))
+            self.put(c,r,'o')
+            known.append(c)
+            candidates=[p for p in candidates if abs(p[0]-c)>=2]
+
     def finish(self):
         self.flat(6)
         self.put(self.x-3,self.y-1,'G')
@@ -261,8 +318,11 @@ class Course:
             if any(abs(c-other)<5 for other in used):continue
             self.put(c,r,'a' if self.rng.random()<.37 else '^')
             used.append(c)
+        self.undulate()
+        self.extra_rings(chosen)
         rows=[''.join(c[r] for c in self.columns) for r in range(self.h)]
-        return rows,encode(self.samples),'@'+encode(self.roof),self.gates,self.landmark,self.sequence
+        original=sorted(r*self.x+c for c,r in chosen)
+        return rows,encode(self.samples),'@'+encode(self.roof),self.gates,self.landmark,self.sequence,original
 
 def build(i,seed=0):
     c=Course(i,seed)
@@ -300,34 +360,47 @@ def prop_sites(i,rows,ground,roof):
     sizes=((1.1,2.0,2.4),(2.65,1.1,1.4),(1.3,1.9,1.35),(1.5,2.5,1.65),(1.0,2.25,1.4),(1.2,1.95,1.35))[i//5]
     next_x=2.5+rng.random()
     for c in range(2,w-2):
-        x=c+rng.choice((.26,.47,.68,.81))
-        if x<next_x:continue
-        cell=(len(out)+i)%3
-        height=sizes[cell]*rng.uniform(.88,1.04)
-        l,t,r,b,anchor=BOUNDS[i//5][cell]
-        left=x-height*(anchor-l)/(b-t);right=x+height*(r-anchor)/(b-t)
-        # Support the whole visible sprite on fairly level terrain and
-        # exclude overhangs, gaps, traps, spawn, checkpoints, rings and decks.
-        points=[surface(samples,p/RATE) for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)]
-        if not points or any(y is None for y in points):continue
-        if max(points)-min(points)>.24:continue
-        y=max(points) # seat base into the ground; no light gap at either side
-        x0=max(0,math.floor(left-.2));x1=min(w,math.ceil(right+.2))
-        r0=max(0,math.floor(y-height-.15));r1=min(len(rows),math.ceil(y+.1))
-        if any(rows[rr][cc] in 'oCSG^avb=' for rr in range(r0,r1) for cc in range(x0,x1)):continue
-        if max(ceiling[x0*RATE:x1*RATE+1])>y-height-.18:continue
-        y=round(y+.035,4)
-        out.append((round(x,3),y,cell,round(height,3)))
-        next_x=x+rng.uniform(5.0,8.5)
+        if c+1<next_x:continue
+        # Try alternate sizes and anchor offsets on curved ground. A broad
+        # tree may need a flatter shoulder than a little stone or fern.
+        options=[(len(out)+i+j)%3 for j in range(3)]
+        options.sort(key=lambda k:sum(p[2]==k for p in out))
+        found=False
+        offsets=[.26,.47,.68,.81]
+        rng.shuffle(offsets)
+        for cell in options:
+            for scale in (1.,.83,.70):
+                height=sizes[cell]*rng.uniform(.88,1.04)*scale
+                l,t,r,b,anchor=BOUNDS[i//5][cell]
+                for off in offsets:
+                    x=c+off
+                    if x<next_x:continue
+                    left=x-height*(anchor-l)/(b-t);right=x+height*(r-anchor)/(b-t)
+                    points=[surface(samples,p/RATE) for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)]
+                    if not points or any(y is None for y in points):continue
+                    if max(points)-min(points)>.265:continue
+                    y=max(points)
+                    x0=max(0,math.floor(left-.2));x1=min(w,math.ceil(right+.2))
+                    r0=max(0,math.floor(y-height-.15));r1=min(len(rows),math.ceil(y+.1))
+                    if any(rows[rr][cc] in 'oCSG^avb=' for rr in range(r0,r1) for cc in range(x0,x1)):continue
+                    if max(ceiling[x0*RATE:x1*RATE+1])>y-height-.18:continue
+                    y=round(y+.035,4)
+                    out.append((round(x,3),y,cell,round(height,3)))
+                    next_x=x+rng.uniform(4.5,7.5)
+                    found=True
+                    break
+                if found:break
+            if found:break
     return out
 
 SEEDS=[2]+[0]*29
 
 def main(seeds=None):
     seeds=SEEDS if seeds is None else seeds
-    levels=[];grounds=[];roofs=[];splits=[];marks=[];props=[]
+    levels=[];grounds=[];roofs=[];splits=[];marks=[];props=[];ring_ids=[]
     for i,seed in enumerate(seeds):
-        rows,ground,roof,gates,landmark,sequence=build(i,seed)
+        rows,ground,roof,gates,landmark,sequence,original=build(i,seed)
+        ring_ids.append("    intArrayOf("+", ".join(map(str,original))+"),")
         palette,back=THEMES[i//5]
         levels.append('    LevelDef('+json.dumps(NAMES[i])+', arrayOf(\n'+',\n'.join('        '+json.dumps(row) for row in rows)+'\n    ), '+str(palette)+', Backdrop.'+back+'),')
         grounds.append('    '+json.dumps(ground)+', // '+NAMES[i])
@@ -337,6 +410,7 @@ def main(seeds=None):
         decor=prop_sites(i,rows,ground,roof)
         props.append('    listOf('+', '.join('SceneryProp(%.3ff, %.4ff, %d, %.3ff)'%p for p in decor)+'),')
         print(f'{i+1:2d} {NAMES[i]:20} {len(rows[0]):3d} columns, {sum(row.count(ch) for ch in "^av" for row in rows):2d} traps, {len(gates)} forks, {len(decor)} props')
+    (SRC/'OriginalRingIds.kt').write_text('package com.mire.bounce\n\n/** Original pickup cells in legacy bit order, preserving completed albums. */\ninternal val ORIGINAL_RING_IDS = listOf(\n'+'\n'.join(ring_ids)+'\n)\n')
     (SRC/'Levels.kt').write_text('''package com.mire.bounce
 
 class LevelDef(val name: String, val rows: Array<String>, val theme: Int = 0, val backdrop: Backdrop = Backdrop.FOREST) {

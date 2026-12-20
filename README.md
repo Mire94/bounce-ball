@@ -6,16 +6,16 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 
 - 30 brand-new courses across six themed worlds, five per world, with cinematic scenery.
 - Six matching terrain styles, grounded themed props, rounded cliff edges, integrated themed tunnel mouths, and real curved underground rooms.
-- Distinct seeded layouts with centered camera, continuous tall curved hills, deep valleys, layered terrain, ledges and spring-assisted gaps. Layouts stay consistent when replayed.
+- Distinct seeded layouts with centered camera, continuous tall curved hills, short rolling slopes, deep valleys, layered terrain, ledges and spring-assisted gaps. Layouts stay consistent when replayed.
 - Local terrain effects: soft moss, sea breeze, grippy stone, slippery ice, conveyor belts and rooftop updrafts.
 - Split passages with optional upper bridges and lower tunnel routes.
 - Round-ball collision and gravity-driven rolling follow the actual curved terrain.
 - Increasingly tight spike and saw combinations, staggered ceiling traps, water, lava and pits; forgiving circular hazard contacts.
 - Springs and floating platforms with rounded edges.
 - Blue magical spirit ball with a flowing, full-width wind trail.
-- 5–10 collectible rings per level (225 total), with saved unique per-stage collection progress, checkpoints and spare lives.
+- 15–30 collectible rings per level (675 total), with saved unique per-stage collection progress, checkpoints and spare lives.
 - Simple main menu and settings. Continue from your latest unlocked level, choose a stage by world, or start a new game in Easy (5), Normal (3), Hard (1), or Hardcore (0 spare lives).
-- Music, sound effects and adjustable touch controls, with live preview in the pause menu.
+- Music, sound effects and adjustable touch controls, with live preview in the pause menu. Pause, restart, open all settings, choose a level or difficulty, or return to the main menu.
 - Auto, Smooth and Low graphics settings and an optional live gameplay FPS counter. Reset progress from Settings with confirmation.
 
 ## How to play

@@ -34,7 +34,7 @@ def validate(levels):
         joined=''.join(rows)
         assert set(joined)<=set(' =^av~!xobCSG'),(name,'legacy terrain')
         assert all(joined.count(ch)==1 for ch in 'SCG')
-        assert joined.count('o')==5+i//5
+        assert joined.count('o')==3*(5+i//5)
         ring_total+=joined.count('o');traps+=sum(joined.count(ch) for ch in '^va')
         roofs=sum(a==0 and b>0 for a,b in zip(d,d[1:]))
         assert roofs>=1 and len(gates)>=1
@@ -52,7 +52,9 @@ def validate(levels):
                     assert max(abs(y-r) for y in rf)<=.002,(name,c,r,'ceiling spike')
                 elif ch not in '~!x':
                     assert max(rf)<=r,(name,c,r,ch,'roof overlap')
-                if ch in 'SCG^abo':
+                if ch=='o':
+                    assert gf[RATE//2] is not None and abs(r+.5-(gf[RATE//2]-.4))<=.31,(name,c,r,'ring height')
+                if ch in 'SCG^ab':
                     assert (all(y is not None and abs(y-(r+1))<=.13 for y in gf) or
                             r+1<h and rows[r+1][c]=='='),(name,c,r,ch,'unmounted')
         for left,right,top,floor in gates:
@@ -61,7 +63,7 @@ def validate(levels):
             # Physical one-way bridge over the independently usable valley.
             assert any(rows[top][c]=='=' for c in range(left,right))
             assert min(y for y in g[left*RATE:right*RATE+1] if y is not None)>=top+1.5
-    assert ring_total==225
+    assert ring_total==675
     print(f'PASS: {len(levels)} new curved courses, {gaps} hazardous gaps, {tunnels} tunnels, {forks} alternate bridges.')
     print(f'PASS: {ring_total} individual rings and {traps} direct traps; every marker has physical support and clearance.',flush=True)
 def main():

@@ -56,6 +56,7 @@ internal class MapArt(private val resources: Resources) {
     private var body: Texture? = null
     private var deepBody: Texture? = null
     private var rim: Texture? = null
+    private var curvedRim: Texture? = null
     private var edge: Texture? = null
     private var water: Texture? = null
     private var lava: Texture? = null
@@ -97,6 +98,7 @@ internal class MapArt(private val resources: Resources) {
         body = null
         deepBody = null
         rim = null
+        curvedRim = null
         edge = null
         wall = null; entranceLight = null
         if (reloadCommon) {
@@ -111,6 +113,7 @@ internal class MapArt(private val resources: Resources) {
         // deeper strata. This costs only a shader, not another bitmap.
         deepBody = body?.let { Texture(it.bitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
         rim = load(material.rim, low, Shader.TileMode.CLAMP)
+        curvedRim = rim?.let { Texture(it.bitmap, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR) }
         edge = load(material.edge, low, Shader.TileMode.CLAMP, alpha = true)
         wall = load(material.tunnel, low, Shader.TileMode.CLAMP)
         // A little reflected daylight on the curved mouth itself, not a
@@ -125,7 +128,7 @@ internal class MapArt(private val resources: Resources) {
 
     fun clear() {
         paint.shader = null
-        body = null; deepBody = null; rim = null; edge = null; wall = null; entranceLight = null; water = null; lava = null; pit = null; metal = null
+        body = null; deepBody = null; rim = null; curvedRim = null; edge = null; wall = null; entranceLight = null; water = null; lava = null; pit = null; metal = null
         loaded = null
     }
 
@@ -144,6 +147,7 @@ internal class MapArt(private val resources: Resources) {
         // Seam-matched, non-mirrored tiles keep the material grain natural.
         place(body, ts * 7.2f, ts * 7.2f, -camera, 0f)
         place(deepBody, ts * 10.6f, ts * 10.6f, -camera + ts * 3.1f, ts * 2.5f)
+        place(curvedRim, ts * 2.4f, ts * .80f, -camera, 0f)
         val waterW = ts * 2.6f
         val lavaW = ts * 2.15f
         // Wrap at two texture widths (the period of MIRROR); no animation in Low.
@@ -606,7 +610,9 @@ internal class MapArt(private val resources: Resources) {
             for (i in last downTo first)
                 shape.lineTo(i * step - camera, (ground.height[i] + .18f) * ts)
             shape.close()
-            solid((material.cap and 0x00ffffff) or 0xa6000000.toInt())
+            // A world-anchored textured skin instead of a flat coloured ribbon.
+            // Share the existing rim bitmap; no new texture allocations.
+            fill(curvedRim, material.cap)
             c.drawPath(shape, paint)
             solid((material.accent and 0x00ffffff) or 0x82000000.toInt())
             paint.style = Paint.Style.STROKE
@@ -629,9 +635,13 @@ internal class MapArt(private val resources: Resources) {
         shape.rewind()
         shape.moveTo(l, t)
         shape.lineTo(r, t)
-        shape.cubicTo(r, t + depth * .35f, lowerR + lip * .2f, t + depth, lowerR, t + depth)
-        shape.quadTo((l+r)*.5f, t + depth * 1.2f, lowerL, t + depth)
-        shape.cubicTo(lowerL - lip * .2f, t + depth, l, t + depth * .35f, l, t)
+        if (rightEnd) shape.cubicTo(r, t + depth * .35f, lowerR + lip * .2f, t + depth, lowerR, t + depth)
+        else shape.lineTo(r, t + depth)
+        // Constant underside keeps the same silhouette even while the
+        // camera clips a longer strip. Rounded ends belong only to real ends.
+        shape.lineTo(lowerL, t + depth)
+        if (leftEnd) shape.cubicTo(lowerL - lip * .2f, t + depth, l, t + depth * .35f, l, t)
+        else shape.lineTo(l, t)
         shape.close()
         fill(if (engineered) metal else body, material.base)
         c.drawPath(shape, paint)
@@ -640,7 +650,8 @@ internal class MapArt(private val resources: Resources) {
         flatRim(c, l, t, r, ts * .10f)
         c.restore()
         solid((material.accent and 0x00ffffff) or 0x99000000.toInt())
-        c.drawLine(l + lip * .2f, t + ts * .115f, r - lip * .2f, t + ts * .115f, paint)
+        c.drawLine(l + (if (leftEnd) lip * .2f else 0f), t + ts * .115f,
+            r - (if (rightEnd) lip * .2f else 0f), t + ts * .115f, paint)
         if (!low && engineered) {
             solid(0xffd0dbe1.toInt())
             var xx = l + ts * 0.5f

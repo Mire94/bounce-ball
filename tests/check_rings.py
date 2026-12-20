@@ -7,9 +7,9 @@ ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/'app/src/main/java/com/mire/bounce'
 levels=read_levels()
 totals=[sum(row.count('o') for row in rows) for _,rows,_ in levels]
-assert totals==[5+i//5 for i in range(30)]
-assert sum(totals)==225
-print('PASS: 30 independent ring pools, exactly 5–10 rings per level, 225 overall.')
+assert totals==[3*(5+i//5) for i in range(30)]
+assert sum(totals)==675
+print('PASS: 30 independent ring pools, exactly 15–30 rings per level, 675 overall.')
 
 # Independent state model: contact is idempotent, restarting resets the
 # current run, checkpoint preserves it, and successful replays merge only
@@ -33,7 +33,7 @@ for i,n in enumerate(totals):
     records[i]|=attempt
     records[i]|=attempt
     assert records[i].bit_count()==n
-assert sum(m.bit_count() for m in records)==225
+assert sum(m.bit_count() for m in records)==675
 print('PASS: unique collections cannot double-count; retries reset live progress, checkpoint preserves pickups, completed replays combine distinct rings.')
 
 game=(SRC/'GameView.kt').read_text()
@@ -50,6 +50,20 @@ assert not re.search(r'\b(rings|runRingMask|ringTotal|ringBits)\b',respawn)
 assert 'c.drawText("RINGS "' in game and '"Rings $ringText"' in menu
 assert 'stageRingLabels[i]' in game and 'ringLabel' in menu
 assert 'ringCountText' in game and 'Rings $ringCountText' in game
+original=(SRC/'OriginalRingIds.kt').read_text()
+ids=[[int(n) for n in part.split(', ')] for part in re.findall(r'intArrayOf\(([^)]+)\)',original)]
+assert len(ids)==30
+for i,((_,rows,_),legacy) in enumerate(zip(levels,ids)):
+    width=len(rows[0])
+    new_cells=[r*width+c for r,row in enumerate(rows) for c,ch in enumerate(row) if ch=='o']
+    assert len(legacy)==5+i//5 and sorted(set(legacy))==legacy
+    assert set(legacy)<=set(new_cells)
+    order=legacy+[cell for cell in new_cells if cell not in legacy]
+    assert len(order)==totals[i] and len(set(order))==totals[i]
+    assert (1<<len(order))-1<=0x7fffffff
+assert 'ringBits[originalIds[i]] = 1 shl i' in game
+assert 'var ringIndex = originalIds.size' in game
+print('PASS: original ring cells keep their old bit identities; expanded 30-bit masks retain saved progress.')
 print('PASS: actual source wires ring totals, unique persistent identities, checkpoint/restart, HUD, menu, level cards and completion overlays; no score labels or calculation.')
 
 results=(ROOT/'tests/route_results.txt').read_text()

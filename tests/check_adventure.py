@@ -15,7 +15,7 @@ sequences=[]
 for i,((name,rows,theme),land,roof,split,mark,props) in enumerate(zip(levels,curves,roofs,gates,landmarks,placed)):
     generated=build(i,SEEDS[i])
     assert generated[:5]==(rows,land,roof,split,mark) and (name,theme)==(NAMES[i],THEMES[i//5][0])
-    sequences.append(tuple(generated[-1]))
+    sequences.append(tuple(generated[5]))
     samples=decode(land);d=decode(roof[1:]);w=len(rows[0])
     grades=[None if a is None or b is None else (b-a)*RATE for a,b in zip(samples,samples[1:])]
     transitions=[abs(a-b) for a,b in zip(grades,grades[1:]) if a is not None and b is not None]

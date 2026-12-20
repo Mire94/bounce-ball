@@ -1,4 +1,4 @@
 PASS: 30 new curved courses, 55 hazardous gaps, 32 tunnels, 45 alternate bridges.
-PASS: 225 individual rings and 855 direct traps; every marker has physical support and clearance.
-PASS: 30 reproducible independent seeded course sequences, 42638 nonflat sampled segments, 777 alpha-anchored props with unobstructed support.
+PASS: 675 individual rings and 855 direct traps; every marker has physical support and clearance.
+PASS: 30 reproducible independent seeded course sequences, 53812 nonflat sampled segments, 1061 alpha-anchored props with unobstructed support.
 PASS: the visual path, circle tangency and rolling grade share the sampled curve data.

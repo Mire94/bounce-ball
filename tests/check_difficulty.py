@@ -7,14 +7,14 @@ modes=(SRC/"Difficulty.kt").read_text()
 art=(SRC/"MenuArt.kt").read_text()
 assert re.findall(r'(?m)^    (EASY|NORMAL|HARD|HARDCORE)\("[^"]+", (\d+),',modes)==[
     ("EASY","5"),("NORMAL","3"),("HARD","1"),("HARDCORE","0")]
-assert "B_NEW_GAME -> screen = Screen.DIFFICULTY" in game
+assert "B_NEW_GAME -> openMenuPage(Screen.DIFFICULTY)" in game
 assert "difficulty = Difficulty.MODES[id - B_DIFFICULTY_BASE]" in game
 assert "startGame(0)" in game and "lives = difficulty.lives" in game
 assert 'B_PLAY -> startGame(unlocked - 1)' in game
 assert '.putString("difficulty", difficulty.name)' in game
 assert 'Difficulty.restore(prefs.getString("difficulty", null)' in game
 assert '.remove("lives")' in game and 'B_LIVES' not in game and 'lifeSetting' not in game
-assert 'Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> screen = Screen.MENU' in game
+assert 'Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> backFromMenuPage()' in game
 assert "menuArt.drawDifficulty(c, b.rect, mode, mode == difficulty)" in game
 assert "mode.description" in art
 death=game[game.index("private fun die()"):game.index("private fun updateRingText()")]
