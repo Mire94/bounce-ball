@@ -1,1 +1,1 @@
-Compile compact pause menu; retire previous test APK and all three superseded test tags after publication.
+testing changed on 3lvl
