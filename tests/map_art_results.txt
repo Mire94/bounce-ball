@@ -1,0 +1,4 @@
+PASS: six material sets (including alpha cliff trims and recessed tunnel walls) and four shared hazard images; 634.9 KiB compressed.
+PASS: live MapArt pixel budget <= 2604.0 KiB Smooth, <= 651.0 KiB Low (ARGB worst case; preferred RGB_565 is smaller).
+PASS: all six ramp rims remain within the physical profile; no elevated visual lip.
+PASS: Low uses sampled textures and static liquids; periodic body textures and mirrored trim repeats in both modes.

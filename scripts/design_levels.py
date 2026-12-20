@@ -1,540 +1,353 @@
-"""Author the 30 fixed courses, not a runtime level generator.
-
-Each line is an intentionally composed route. Changes regenerate the committed
-Kotlin tile maps, quarter-tile roof contours and split-passage metadata.
-No random seeds, runtime generation or game-build dependency.
+"""Seeded offline world generator for an entirely new curved-terrain campaign.
+The APK ships frozen layouts, not uncontrolled runtime randomness. Rebuilding
+this file reproduces all thirty courses, markers, routes and prop anchors.
 """
 from pathlib import Path
-import json
+import math,json,random
 
-ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'app/src/main/java/com/mire/bounce'
-DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
-NAMES = [
-'Thornwood Hollow','Flooded Grove','Rootstone Ruins','Hanging Gardens','Emberwood Crossing',
-'Dune Serpents','Tidal Tunnels','Coastal Switchback','Coral Platforms','Sunset Ramparts',
-'Old Mill Shafts','Terrace Staircase','Village Storm Drain','Lanternstone Drop','Kiln Chimneys',
-'Obsidian Teeth','Alpine Labyrinth','Glacier Pass','Viper Valley','Ridgeline Fault',
-'Boiling Canal','Subway Catacombs','Harbour Wreck','Sawtooth Heights','Foundry Gauntlet',
-'Skyline Locks','Tower Breach','Overlook Crossing','Summit of Towers','The Final Spire']
-THEMES = [(0,'FOREST'),(5,'ISLAND'),(4,'VILLAGE'),(2,'MOUNTAIN'),(1,'CITY'),(3,'ROOFTOP')]
+ROOT=Path(__file__).resolve().parents[1]
+SRC=ROOT/'app/src/main/java/com/mire/bounce'
+RATE=8
+ALPHABET='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/'
+NAMES=[
+ 'Moonfern Meadow','Briar Run','Willow Basin','Ancient Canopy','Grove of Echoes',
+ 'Shellglass Bay','Driftwood Dunes','Pearl Inlet','Tidebreaker Cove','Azure Bluff',
+ 'Harvest Lane','Winding Millroad','Lantern Orchard','Bellstone Hollow','Twilight Market',
+ 'Snowberry Rise','Frostbite Basin','Cloudstep Pass','Crystal Ravine','Avalanche Crown',
+ 'Neon Underpass','Ironworks Loop','Railway Overlook','Metro Chasm','Copper Circuit',
+ 'Gale Garden','Antenna Alley','Skybridge Run','Stormline Heights','Celestial Summit']
+THEMES=[(0,'FOREST'),(5,'ISLAND'),(4,'VILLAGE'),(2,'MOUNTAIN'),(1,'CITY'),(3,'ROOFTOP')]
+# Unique chapter-specific terrain grammars: no previous course or grid reused.
+# Every sequence has a fork, a roof tunnel and a gap; each is permuted and
+# parameterized independently. Extra branches and gaps appear further along.
+COURSES=[
+ 'hill fork bowl tunnel gap roll traps',
+ 'roll tunnel hill gap fork traps bowl',
+ 'bowl gap wave fork tunnel hill traps',
+ 'hill spring tunnel bowl fork roll traps',
+ 'wave fork traps gap hill tunnel bowl spring',
+ 'dunes gap fork tunnel bowl roll traps',
+ 'bowl tunnel gap dunes spring fork traps',
+ 'dunes spring wave fork gap tunnel traps',
+ 'gap roll tunnel dunes fork spring hill traps',
+ 'wave gap fork tunnel dunes spring bowl traps',
+ 'terrace fork traps tunnel hill gap roll spring',
+ 'hill tunnel terrace fork spring gap traps bowl',
+ 'terrace bowl gap fork roll tunnel spring traps',
+ 'roll fork terrace tunnel gap hill fork traps',
+ 'terrace spring fork gap tunnel bowl traps fork',
+ 'climb bowl tunnel fork gap ridge traps spring',
+ 'ridge gap fork wave spring tunnel traps climb',
+ 'bowl spring ridge tunnel fork gap traps fork',
+ 'climb ridge gap fork tunnel bowl spring traps fork',
+ 'ridge fork spring tunnel climb gap traps fork bowl',
+ 'ramp fork tunnel gap terrace traps fork spring ramp',
+ 'terrace tunnel ramp fork gap spring traps fork bowl',
+ 'ramp gap tunnel fork wave traps spring fork terrace',
+ 'fork ramp spring tunnel gap terrace traps fork tunnel',
+ 'ramp fork traps gap tunnel spring fork terrace ramp',
+ 'ridge spring fork gap tunnel ramp fork traps wave',
+ 'ramp gap terrace fork spring tunnel ridge fork traps',
+ 'wave fork tunnel spring ramp gap fork terrace traps',
+ 'ridge fork gap tunnel ramp spring fork gap traps',
+ 'climb spring fork tunnel ridge gap fork traps tunnel']
+# Original sprite pixels: crop to alpha bounds and use art's base centroid,
+# not the center of its padded cell. Kept as a single source for art/tests.
+BOUNDS=[
+ [(6,58,256,185,131),(0,7,256,186,127.5),(0,8,251,183,124.5)],
+ [(50,3,244,187,105.5),(8,77,235,187,120),(5,55,247,185,128)],
+ [(22,53,234,189,128),(28,11,186,189,100),(5,75,248,189,124)],
+ [(7,49,256,185,131.5),(0,9,207,186,99.5),(2,15,239,186,120)],
+ [(9,92,252,188,130),(69,4,188,187,111),(28,31,224,187,91.5)],
+ [(29,68,217,181,123),(40,5,223,183,131),(41,64,221,182,120.5)]]
 
-# Exact (column, row) pickups, one set per level. Every ring is reachable by
-# both proven upper/lower courses, spacing increases with course length.
-RING_PLACEMENTS = [
-    ((4, 12), (15, 11), (43, 11), (62, 9), (79, 7)), # 1
-    ((4, 12), (21, 9), (45, 11), (60, 11), (82, 10)), # 2
-    ((4, 12), (21, 8), (35, 10), (64, 11), (81, 8)), # 3
-    ((4, 12), (31, 10), (51, 13), (74, 10), (95, 11)), # 4
-    ((4, 12), (25, 10), (50, 11), (68, 11), (89, 9)), # 5
-    ((4, 13), (22, 14), (34, 14), (59, 14), (74, 8), (95, 10)), # 6
-    ((4, 13), (21, 10), (37, 12), (60, 13), (76, 14), (95, 9)), # 7
-    ((4, 13), (17, 10), (43, 11), (57, 11), (74, 12), (89, 7)), # 8
-    ((4, 13), (26, 10), (51, 10), (66, 12), (86, 11), (107, 11)), # 9
-    ((4, 13), (24, 8), (44, 9), (64, 9), (81, 11), (104, 7)), # 10
-    ((4, 14), (24, 14), (47, 14), (62, 11), (92, 13), (100, 12), (123, 13)), # 11
-    ((4, 14), (19, 11), (29, 11), (50, 11), (65, 11), (83, 10), (96, 10)), # 12
-    ((4, 14), (19, 13), (44, 14), (54, 14), (79, 11), (99, 11), (116, 13)), # 13
-    ((4, 14), (17, 12), (43, 14), (61, 15), (81, 9), (96, 13), (119, 13)), # 14
-    ((4, 14), (24, 10), (42, 11), (68, 11), (84, 8), (107, 8), (124, 11)), # 15
-    ((4, 15), (18, 11), (33, 10), (49, 11), (68, 12), (80, 13), (95, 9), (110, 11)), # 16
-    ((4, 15), (21, 15), (38, 13), (53, 12), (72, 10), (86, 15), (110, 14), (123, 15)), # 17
-    ((4, 15), (22, 11), (41, 10), (57, 14), (75, 14), (93, 11), (113, 10), (128, 11)), # 18
-    ((4, 15), (21, 10), (44, 9), (57, 12), (78, 12), (95, 9), (119, 9), (134, 9)), # 19
-    ((4, 15), (24, 9), (45, 8), (63, 13), (82, 13), (100, 15), (121, 15), (141, 11)), # 20
-    ((4, 16), (22, 16), (36, 16), (55, 15), (74, 13), (92, 10), (111, 9), (126, 10), (142, 10)), # 21
-    ((4, 16), (18, 12), (34, 11), (52, 12), (71, 14), (83, 14), (101, 13), (116, 12), (131, 12)), # 22
-    ((4, 16), (21, 14), (37, 13), (63, 12), (70, 13), (87, 13), (97, 15), (121, 15), (137, 16)), # 23
-    ((4, 16), (18, 11), (40, 10), (56, 12), (73, 13), (89, 9), (115, 8), (127, 9), (142, 9)), # 24
-    ((4, 16), (23, 16), (37, 16), (65, 12), (82, 14), (110, 11), (118, 11), (145, 12), (160, 12)), # 25
-    ((4, 17), (20, 15), (30, 15), (46, 14), (65, 15), (80, 15), (95, 11), (113, 10), (125, 12), (141, 12)), # 26
-    ((4, 17), (20, 13), (42, 12), (53, 15), (68, 16), (87, 18), (99, 13), (119, 12), (131, 13), (147, 13)), # 27
-    ((4, 17), (31, 16), (36, 14), (51, 11), (67, 12), (82, 15), (105, 14), (117, 11), (129, 13), (145, 13)), # 28
-    ((4, 17), (18, 12), (36, 11), (49, 14), (72, 9), (85, 10), (94, 12), (120, 12), (133, 15), (149, 15)), # 29
-    ((4, 17), (23, 13), (43, 12), (60, 13), (83, 17), (98, 13), (120, 12), (132, 10), (154, 10), (173, 10)), # 30
-]
+def encode(heights):
+    out=[]
+    for y in heights:
+        if y is None: out.append('___'); continue
+        n=round(y*512)
+        assert 0<=n<262144
+        out.append(ALPHABET[n//4096]+ALPHABET[n//64%64]+ALPHABET[n%64])
+    return ''.join(out)
 
-# Additional close-set obstacle patterns, hand-frozen after validating both
-# branch routes, every ring, and the checkpoint route. Coordinates are
-# (column, row, hazard) and never replace existing terrain or pickups.
-# Density increases strictly from each stage to the next.
-TIGHT_OBSTACLES = [
-    ((77, 9, '^'), (26, 11, '^'), (13, 11, '^'), (22, 11, '^')), # 1
-    ((37, 11, '^'), (33, 11, '^'), (23, 11, '^'), (62, 12, '^'), (42, 11, '^'), (66, 9, 'v')), # 2
-    ((48, 11, '^'), (83, 10, '^'), (76, 10, '^'), (44, 11, '^')), # 3
-    ((25, 6, '^'), (76, 11, '^'), (21, 6, '^'), (35, 10, '^'), (22, 10, '^'), (28, 10, '^'), (81, 8, 'v')), # 4
-    ((80, 9, '^'), (40, 7, '^'), (47, 11, '^'), (10, 9, '^'), (40, 11, '^'), (43, 11, '^'), (42, 9, 'v')), # 5
-    ((19, 14, '^'), (35, 14, 'a'), (15, 14, 'a'), (44, 14, '^'), (42, 10, '^'), (11, 14, '^'), (21, 11, 'v')), # 6
-    ((97, 11, 'a'), (46, 13, '^'), (52, 13, '^'), (28, 11, '^'), (24, 11, '^'), (50, 11, 'v')), # 7
-    ((60, 12, 'a'), (84, 9, '^'), (59, 12, '^'), (55, 12, 'a'), (28, 10, '^'), (21, 10, '^'), (24, 8, 'v')), # 8
-    ((68, 13, 'a'), (47, 10, '^'), (44, 5, '^'), (40, 10, '^'), (64, 13, '^'), (43, 10, '^'), (105, 11, 'a'), (40, 5, '^'), (43, 7, 'v'), (76, 11, 'v')), # 9
-    ((52, 3, 'a'), (48, 9, '^'), (95, 7, '^'), (31, 9, 'a'), (18, 9, '^'), (60, 9, '^'), (27, 9, 'a'), (33, 7, 'v')), # 10
-    ((35, 14, 'a'), (38, 14, '^'), (99, 13, '^'), (41, 14, 'a'), (15, 14, 'a'), (102, 13, 'a'), (44, 14, '^'), (18, 14, '^'), (107, 11, 'v'), (44, 12, 'v')), # 11
-    ((59, 11, '^'), (37, 6, 'a'), (33, 11, 'a'), (62, 11, 'a'), (33, 6, 'a'), (36, 6, '^'), (32, 11, 'a'), (91, 10, '^'), (57, 9, 'v'), (40, 9, 'v')), # 12
-    ((93, 11, '^'), (59, 8, 'a'), (23, 14, 'a'), (96, 11, 'a'), (26, 14, '^'), (113, 13, '^'), (55, 14, '^'), (57, 11, 'v'), (94, 9, 'v')), # 13
-    ((102, 13, '^'), (100, 9, '^'), (105, 13, '^'), (103, 9, 'a'), (44, 15, '^'), (47, 15, 'a'), (26, 12, '^'), (114, 13, 'a'), (99, 9, '^'), (98, 11, 'v'), (20, 9, 'v'), (49, 13, 'v')), # 14
-    ((122, 11, '^'), (101, 8, '^'), (104, 8, '^'), (60, 11, 'a'), (115, 11, 'a'), (94, 8, '^'), (63, 11, '^'), (97, 8, 'a'), (57, 6, '^'), (97, 6, 'v'), (22, 8, 'v'), (53, 9, 'v')), # 15
-    ((38, 11, 'a'), (37, 11, '^'), (104, 11, 'a'), (26, 11, '^'), (23, 5, '^'), (107, 11, '^'), (69, 13, '^'), (29, 11, 'a'), (74, 11, 'v'), (30, 9, 'v'), (70, 11, 'v')), # 16
-    ((117, 15, '^'), (101, 10, '^'), (97, 15, '^'), (104, 10, 'a'), (100, 15, '^'), (47, 13, '^'), (50, 13, 'a'), (53, 13, '^'), (10, 13, 'v'), (103, 12, 'v'), (42, 10, 'v')), # 17
-    ((104, 6, '^'), (25, 11, '^'), (28, 11, '^'), (107, 11, 'a'), (33, 6, '^'), (123, 11, '^'), (110, 11, '^'), (53, 14, 'a'), (126, 11, 'a'), (113, 11, '^'), (59, 12, 'v'), (108, 9, 'v'), (35, 8, 'v')), # 18
-    ((127, 9, 'a'), (63, 12, '^'), (66, 12, '^'), (13, 10, '^'), (113, 9, 'a'), (69, 12, 'a'), (129, 9, '^'), (116, 9, '^'), (72, 12, '^'), (132, 9, 'a'), (108, 6, 'v'), (29, 8, 'v'), (105, 7, 'v')), # 19
-    ((136, 11, 'a'), (112, 15, 'a'), (59, 13, 'a'), (139, 11, 'a'), (115, 15, 'a'), (106, 10, 'a'), (102, 15, 'a'), (118, 15, '^'), (109, 10, '^'), (132, 11, '^'), (55, 13, '^'), (135, 11, 'a'), (30, 9, '^'), (111, 12, 'v'), (112, 13, 'v'), (103, 12, 'v'), (64, 11, 'v'), (39, 6, 'v')), # 20
-    ((125, 12, '^'), (40, 11, 'a'), (101, 10, 'a'), (43, 11, 'a'), (39, 16, 'a'), (13, 16, 'a'), (144, 12, 'a'), (104, 10, 'a'), (107, 10, '^'), (45, 16, 'a'), (110, 10, 'a'), (48, 16, 'a'), (100, 10, 'a'), (38, 13, 'v'), (102, 7, 'v'), (18, 14, 'v'), (103, 8, 'v')), # 21
-    ((120, 12, '^'), (126, 12, 'a'), (48, 12, 'a'), (129, 12, '^'), (51, 12, 'a'), (119, 12, '^'), (28, 12, 'a'), (44, 12, '^'), (31, 12, 'a'), (47, 12, 'a'), (34, 12, '^'), (30, 10, 'v'), (87, 12, 'v'), (21, 9, 'v'), (95, 11, 'v')), # 22
-    ((117, 16, 'a'), (57, 13, '^'), (13, 16, 'a'), (120, 16, '^'), (111, 11, 'a'), (107, 16, 'a'), (60, 13, 'a'), (123, 16, 'a'), (114, 11, '^'), (63, 13, '^'), (129, 16, '^'), (76, 11, 'v'), (59, 11, 'v'), (116, 13, 'v'), (50, 10, 'v')), # 23
-    ((102, 9, 'a'), (65, 13, 'a'), (38, 11, '^'), (29, 6, '^'), (32, 6, 'a'), (134, 9, 'a'), (58, 13, 'a'), (61, 13, '^'), (30, 11, 'a'), (33, 11, '^'), (20, 11, 'a'), (36, 11, 'a'), (103, 9, 'a'), (109, 6, 'v'), (62, 11, 'v'), (30, 8, 'v'), (101, 6, 'v'), (58, 11, 'v')), # 24
-    ((55, 16, 'a'), (46, 11, 'a'), (95, 12, 'a'), (49, 11, 'a'), (42, 10, 'a'), (117, 12, '^'), (15, 16, 'a'), (94, 12, 'a'), (149, 12, 'a'), (123, 12, 'a'), (47, 16, '^'), (126, 12, '^'), (50, 16, 'a'), (155, 12, 'a'), (119, 10, 'v'), (97, 9, 'v'), (37, 14, 'v'), (50, 14, 'v'), (16, 14, 'v')), # 25
-    ((56, 15, 'a'), (43, 15, '^'), (59, 15, 'a'), (46, 15, 'a'), (62, 15, '^'), (49, 15, 'a'), (40, 10, 'a'), (43, 10, '^'), (39, 15, 'a'), (36, 9, 'a'), (138, 12, 'a'), (42, 15, '^'), (98, 11, 'a'), (39, 10, 'a'), (99, 8, 'v'), (56, 13, 'v'), (108, 8, 'v'), (31, 13, 'v'), (109, 9, 'v')), # 26
-    ((141, 13, 'a'), (115, 13, 'a'), (102, 13, 'a'), (58, 16, 'a'), (118, 13, '^'), (105, 13, 'a'), (61, 16, '^'), (31, 8, 'a'), (134, 13, '^'), (121, 13, 'a'), (112, 8, 'a'), (34, 8, '^'), (137, 13, 'a'), (115, 8, 'a'), (30, 8, 'a'), (139, 13, '^'), (112, 10, 'v'), (27, 10, 'v'), (60, 14, 'v'), (104, 10, 'v'), (56, 14, 'v')), # 27
-    ((41, 13, 'a'), (94, 9, 'a'), (44, 13, 'a'), (20, 11, '^'), (93, 9, 'a'), (19, 11, '^'), (140, 13, 'a'), (136, 13, 'a'), (102, 10, 'a'), (98, 15, 'a'), (25, 12, 'a'), (101, 15, '^'), (88, 15, 'a'), (48, 13, '^'), (28, 12, '^'), (24, 17, '^'), (99, 12, 'v'), (43, 11, 'v'), (24, 14, 'v'), (91, 12, 'v'), (52, 11, 'v'), (16, 14, 'v')), # 28
-    ((109, 8, 'a'), (71, 10, 'a'), (112, 8, '^'), (108, 8, 'a'), (137, 15, 'a'), (25, 6, 'a'), (143, 15, 'a'), (136, 15, 'a'), (118, 13, 'a'), (33, 12, '^'), (20, 12, 'a'), (24, 6, '^'), (148, 15, 'a'), (74, 10, '^'), (36, 12, 'a'), (124, 13, 'a'), (77, 10, 'a'), (39, 12, 'a'), (113, 10, 'v'), (105, 10, 'v'), (78, 8, 'v'), (20, 10, 'v'), (74, 8, 'v'), (33, 10, 'v')), # 29
-    ((170, 10, 'a'), (117, 8, 'a'), (113, 13, 'a'), (116, 13, '^'), (52, 15, 'a'), (25, 13, '^'), (137, 10, 'a'), (119, 13, 'a'), (32, 8, 'a'), (28, 13, 'a'), (140, 10, 'a'), (122, 13, 'a'), (113, 8, 'a'), (35, 8, '^'), (116, 8, '^'), (51, 15, 'a'), (168, 10, '^'), (144, 10, '^'), (117, 13, 'a'), (62, 15, 'a'), (144, 8, 'v'), (40, 11, 'v'), (140, 8, 'v'), (59, 13, 'v'), (27, 10, 'v'), (55, 13, 'v'), (145, 8, 'v')), # 30
-]
-
-# f: plateau with hazards, r/u: steep/gentle elevation change, p: jump pit,
-# j: spring-assisted high crossing, t: roofed passage, s: true upper/lower fork,
-# k: checkpoint. Positive rises go UP; negative changes go DOWN.
-# Each recipe is independent and has its own sequence, not a shuffled template.
-RECIPES = [
-' u1 f6:^ s9:4:0 f6:a k r2 t17:4:^ p2:0:x f6:^ ',
-' r2 p2:-1:~ f7:^ s10:4:0 k u-1 t18:4:a r2 f7:^ ',
-' f7:a r3 t18:4:^v r-2 s10:4:1 k p2:0:x u1 f8:^a ',
-' u2 s11:4:1 f6:^ r-2 p3:-1:~ k j3:2:~ t19:4:^v f7:a ',
-' r3 f7:^ p3:-1:! r-1 s12:4:1 k t19:3:a r2 f10:^a ',
-' u-2 t19:4:^v s10:4:1 p3:0:~ k r4 f8:a p2:0:x f7:^ ',
-' f8:^ r2 t20:3:^v r-2 s11:4:2 k p3:-1:~ j3:3:~ f9:^a ',
-' r3 s12:4:2 p3:-1:x u-1 k t20:4:av j3:3:~ f9:a^ ',
-' p3:0:~ j3:3:~ s12:5:2 k r-3 t21:3:^v u2 p3:0:x f10:^a ',
-' r4 f9:a^ t21:3:^v s13:5:2 k p4:-2:~ j3:4:~ f10:a^ ',
-' t20:4:a s11:4:2 r3 p3:0:x k u-2 s9:4:1 t20:3:^v f8:a ',
-' r4 p3:-1:x s12:5:2 k t21:3:^v r-2 j3:3:! f11:^a ',
-' f8:a t21:3:av p3:0:~ s12:5:2 k r3 s10:4:2 u-2 f10:^a ',
-' u2 s12:5:2 r-3 t22:3:^v k j3:4:x p4:-2:x s10:4:2 f8:a ',
-' r4 t23:3:^v p3:-1:! s13:5:3 k j3:3:! s11:4:2 r-3 f11:^a ',
-' r4 s13:5:3 f10:^a p4:-2:x k t23:3:^v j3:4:x r-2 f11:a^ ',
-' t21:3:^v u2 s12:5:3 j3:3:x k r-4 p4:-1:x s12:5:2 f10:^a ',
-' j3:4:x s14:5:3 r-3 t23:3:av k p4:-2:x r5 s11:4:3 f12:a^ ',
-' r5 f10:a^ s13:5:3 p4:-2:x t22:3:^v k j3:3:x s12:5:3 f12:^a ',
-' u2 j3:4:x s14:5:3 r-4 t24:3:^v k p4:-2:x s13:5:3 j3:4:x f11:a^ ',
-' t22:3:^v s13:5:3 p3:0:! r3 k j3:3:! s13:5:3 p4:-2:! f7:^a p2:0:! f6:^ ',
-' r4 s14:5:3 t24:3:^v p4:-2:x k s13:5:3 r3 p3:-1:x f13:a^a ',
-' f10:^a p4:-1:~ j3:4:~ s14:5:3 k t24:3:av r-3 s13:5:3 f13:^a^ ',
-' r5 s15:5:4 p4:-2:x t24:3:^v k j3:4:x s14:5:3 p3:0:x f13:a^a ',
-' t23:3:av s14:5:4 j3:4:! p4:-2:! k r2 s14:5:4 t23:3:^v p3:0:! f13:^a^ ',
-' r4 p4:-2:x s14:5:4 t24:3:^v k j3:4:x s14:5:4 p3:-1:x f14:a^a ',
-' j3:4:x s15:5:4 r-3 t24:3:av k p4:-2:x r5 s15:5:4 p3:0:x f14:^a^ ',
-' s15:5:4 r4 t25:3:^v p4:-2:x k s15:5:4 j3:4:x p4:-2:x f14:a^a ',
-' r5 s15:5:4 p4:-2:x j3:4:x k t25:3:^v r-3 s15:5:4 p4:-2:x f14:^a^ ',
-' j3:4:x s16:5:4 r-2 t25:3:^v p4:-2:x k r4 s16:5:4 j3:3:x t25:3:av f14:a^a ',
-]
+def decode(encoded):
+    return [None if a=='_' else (ALPHABET.index(a)*4096+ALPHABET.index(b)*64+ALPHABET.index(c))/512
+            for a,b,c in zip(encoded[::3],encoded[1::3],encoded[2::3])]
 
 class Course:
-    def __init__(self, index):
-        self.rank=index+1
-        self.h=17+index//5  # progressively taller worlds; 17..22 rows
-        self.floor=self.h-4
-        self.columns=[]; self.arches=[]; self.splits=[]
-        self.flat(6,{1:'S',4:'o'})
+    def __init__(self,i,seed=0):
+        self.i=i; self.rank=i+1; self.world=i//5
+        self.h=19+self.world
+        self.y=self.h-5
+        self.rng=random.Random(731901+i*7919+seed*101)
+        self.samples=[float(self.y)];self.roof=[0.]
+        self.columns=[];self.gates=[];self.pads=[];self.landmark=None
+        self.sequence=[]
+        self.flat(6)
+        self.put(1,self.y-1,'S')
+        self.pads.append((3,self.y-1))
     @property
     def x(self): return len(self.columns)
-    def add(self, surface=None, symbol='#', liquid=None):
-        col=[' ']*self.h
-        if surface is not None:
-            assert 3<=surface<self.h-1,(self.rank,self.x,surface)
-            for r in range(surface,self.h): col[r]=symbol if r==surface else '#'
-        if liquid:
-            row,ch=liquid
-            for r in range(row,self.h): col[r]=ch
-        self.columns.append(col)
-    def put(self,c,r,ch):
-        assert 0<=c<self.x and 0<=r<self.h and self.columns[c][r]==' ',(self.rank,c,r,ch,self.columns[c][r])
-        self.columns[c][r]=ch
-    def flat(self,n,markers=None):
+    def extend(self,n,values):
+        assert len(values)==n*RATE
+        self.samples.extend(values)
+        self.roof.extend([0.]*(n*RATE))
+        self.columns.extend([[' ']*self.h for _ in range(n)])
+    def put(self,x,r,ch):
+        assert 0<=x<self.x and 0<=r<self.h and self.columns[x][r]==' ',(self.i,x,r,ch)
+        self.columns[x][r]=ch
+    def flat(self,n,pad=False):
         a=self.x
-        for _ in range(n):self.add(self.floor)
-        for i,ch in (markers or {}).items():self.put(a+i,self.floor-1,ch)
+        self.extend(n,[float(self.y)]*(n*RATE))
+        if pad:self.pads.append((a+n//2,self.y-1))
         return a
-    def plateau(self,n,pattern):
-        a=self.flat(n)
-        if pattern:
-            for i,ch in enumerate(pattern):
-                c=a+int((i+1)*n/(len(pattern)+1))
-                self.put(c,self.floor-1,ch)
-                self.put(c,self.floor-3,'o')
-        else:self.put(a+n//2,self.floor-2,'o')
-        # Preserve the organic terrain outside the big climbs: vary flat
-        # stretches with gentle, collision-matched hollows and small hills.
-        empty=lambda x: self.columns[x][self.floor-1]==' ' and self.columns[x][self.floor-2]==' '
-        starts=[c for c in range(a,a+n-1) if empty(c) and empty(c+1)]
-        humps=[c for c in range(a,a+n-3) if all(empty(x) for x in range(c,c+4))]
-        if humps and (self.rank+a)%3==0:
-            c=humps[(self.rank+a)%len(humps)]
-            for off,ch in enumerate('uUDd'):self.put(c+off,self.floor-1,ch)
-        elif starts:
-            c=starts[(self.rank+a)%len(starts)]
-            for off,ch in enumerate('DU'):self.columns[c+off][self.floor]=ch
-    def rise(self,amount,shallow):
-        # Clamp late cumulative climbs to retain space for overhead obstacles;
-        # never shrink the world on screen or change jump strength.
-        limit=8 if self.rank<=10 else 7
-        amount=max(0,min(amount,self.floor-limit)) if amount>0 else max(amount,self.floor-(self.h-3))
-        # Correct signed bound: rising moves floor upward, descending downward.
-        if amount==0:return self.flat(2)
-        for _ in range(abs(amount)):
-            if amount>0:
-                self.floor-=1
-                if shallow:
-                    self.add(self.floor,'u');self.add(self.floor,'U')
-                else:self.add(self.floor,'/')
+    def ease(self,n,end):
+        end=max(7,min(self.h-3,int(end)))
+        n=max(n,math.ceil(abs(end-self.y)*1.85))
+        start=self.y
+        vals=[start+(end-start)*(.5-.5*math.cos(math.pi*k/(n*RATE))) for k in range(1,n*RATE+1)]
+        self.extend(n,vals);self.y=end
+    def wave(self,kind):
+        a=self.x; base=self.y; rng=self.rng
+        magnitude={'hill':2,'bowl':2,'roll':1,'wave':2,'dunes':2,'terrace':2,'ridge':3,'climb':4,'ramp':3}[kind]
+        d=magnitude+rng.randrange(2)
+        if kind in ('bowl','dunes'): d=-d
+        # vary valley and ridge direction according to the available vertical space
+        if base-d<7 or base-d>self.h-3:d=-d
+        target=max(7,min(self.h-3,base-d))
+        up=rng.randint(5,9)+self.world//2
+        if kind in ('climb','ramp','terrace'):
+            self.ease(up,target)
+            self.flat(rng.randint(2,4))
+            if kind=='terrace':
+                self.ease(rng.randint(4,7),base if rng.random()<.5 else max(7,min(self.h-3,target-(1 if d>0 else -1))))
             else:
-                if shallow:
-                    self.add(self.floor,'D');self.add(self.floor,'d')
-                else:self.add(self.floor,'\\')
-                self.floor+=1
-    def pit(self,gap,rise,ch,spring=False):
-        rise=min(rise,self.floor-7) if rise>0 else max(rise,self.floor-(self.h-3))
-        old=self.floor
-        # Runway before the gap. Spring is at the last edge tile.
-        a=self.flat(4,{3:'b'} if spring else {})
-        if not spring:self.put(a+1,self.floor-2,'o')
-        # For long launches, a floating rescue deck makes a second, more
-        # precise route available without changing the jump mechanics.
-        left=self.x
-        below=min(self.h-1,max(old,old-rise)+1)
-        for _ in range(gap):self.add(liquid=(below,ch))
-        if spring and gap>=3:
-            self.put(left+1,old-2,'=')
-            self.put(left+1,old-3,'o')
-        self.floor-=rise
-        self.flat(4,{2:'o'})
-    def tunnel(self,n,clear,pattern):
-        a=self.flat(n)
-        # Deep enough for a recognizable low ceiling, with feathered 4-tile
-        # shoulders and actual capped clearance. Ceiling hazards on level mounts.
-        depth=self.floor-clear
-        assert depth>=3,(self.rank,a,depth)
-        self.arches.append((a,n,depth))
-        for i,ch in enumerate(pattern):
-            c=a+5+int(i*(n-10)/max(1,len(pattern)-1))
-            if ch=='v':self.put(c,depth,'v')
-            else:
-                self.put(c,self.floor-1,ch)
-                self.put(c,self.floor-2,'o')
-        if len(pattern)==1:self.put(a+n-6,self.floor-2,'o')
-        # In the later worlds, alternating hazards inside the vault make
-        # tunnel runs a timing challenge instead of another flat corridor.
-        if self.rank>=6:
-            c=a+n//2
-            self.put(c,self.floor-1,'a' if self.rank%2==0 else '^')
-        if self.rank>=21 and n>=22:
-            # The two end hazards are at a+5 and a+n-5; keep a full
-            # jump's distance between Saw/Spike groups where possible.
-            self.put(a+8,self.floor-1,'^')
-        # Portal hollows are gentle enough to roll over, and the actual
-        # hazard mounts remain flat, so the artwork matches collision.
-        c=a+2 if (a+self.rank)%2 else a+n-3
-        if all(self.columns[x][self.floor-1]==' ' for x in (c,c+1)):
-            for off,ch in enumerate('DU'):self.columns[c+off][self.floor]=ch
-
-    def fork(self,n,rise,rank):
-        # A true physical stone bridge above a roll-through tunnel. Two
-        # staggered one-way entry decks make the elevated route optional.
-        F=self.floor;rise=min(rise,F-3);top=F-rise
-        entry=8;left=self.x+entry;right=left+n
-        a=self.flat(entry+n+5)
-        for c in range(a+1,a+5):self.put(c,F-2,'=')
-        if rise>=5:
-            for c in range(a+4,left):self.put(c,F-3,'=')
+                # distinct winding ridgeline or sustained rise
+                self.ease(rng.randint(4,7),max(7,min(self.h-3,target+(1 if d>0 else -1))))
         else:
-            for c in range(a+5,left):self.put(c,F-2,'=')
-        self.put(a+2,F-3,'o')
-        self.put(a+6,F-4 if rise>=5 else F-3,'o')
+            self.ease(up,target)
+            if kind in ('dunes','ridge','wave'):
+                self.ease(rng.randint(6,10),max(7,min(self.h-3,base+(1 if d>0 else -1))))
+                self.ease(rng.randint(5,8),base)
+            else:self.ease(rng.randint(4,9),base)
+        if self.landmark is None and self.x-a>=10:self.landmark=(a,base)
+    def trap_run(self,n=None):
+        rng=self.rng
+        n=n or rng.randint(10,14)+self.world*2
+        a=self.flat(n)
+        # Separate danger groups with room to land and jump again.
+        count=0
+        pos=a+2
+        while pos<a+n-2:
+            self.put(pos,self.y-1,'a' if rng.random()<.32+self.world*.065 else '^')
+            count+=1
+            if self.world>=3 and rng.random()<.28 and pos+1<a+n-2:
+                self.put(pos+1,self.y-1,'^');count+=1
+            pos+=rng.randint(4,6) if self.world<3 else rng.randint(4,5)
+        return count
+    def gap(self,spring=False):
+        rng=self.rng;old=self.y
+        a=self.flat(4)
+        length=rng.randint(2,3) if self.world<2 else rng.randint(3,4)
+        if spring:length=rng.randint(3,5)
+        new=max(7,min(self.h-3,old+rng.choice([-1,0,0,1] if not spring else [-2,-1,0,1])))
+        if spring:self.put(a+2,old-1,'b')
+        x=self.x
+        # A rounded cliff lip rolls down toward the opening instead of
+        # ending in a rigid rectangular corner. Landing side eases back up.
+        lip=6
+        for j in range(lip+1):
+            self.samples[x*RATE-lip+j]=old+.28*(1-math.cos(math.pi*j/(2*lip)))
+        self.extend(length,[None]*(length*RATE-1)+[new+.28])
+        liquid='~' if self.world==1 or (self.world in (0,2) and rng.random()<.35) else ('!' if self.world>=4 and rng.random()<.45 else 'x')
+        for c in range(x,self.x):
+            for r in range(min(self.h-1,max(old,new)+2),self.h):self.put(c,r,liquid)
+        if spring and length>=4:
+            # Optional catch deck, reachable with a normal jump as well.
+            for c in range(x+1,x+length-1):self.put(c,old-1,'=')
+        self.y=new
+        landing=self.flat(5)
+        for j in range(lip+1):
+            self.samples[landing*RATE+j]=new+.28*(1-math.sin(math.pi*j/(2*lip)))
+    def tunnel(self):
+        rng=self.rng;a=self.x;base=self.y
+        self.flat(6)
+        self.ease(rng.randint(5,7),min(self.h-3,base+1))
+        y=self.y
+        mid=self.flat(rng.randint(6,8))
+        self.ease(rng.randint(5,7),base)
+        self.flat(6)
+        end=self.x
+        # Smooth arch portal/exit, broad enough for the actual circular ball.
+        # Central roof has alternate shallow relief and an exact spike mount.
+        depth=base-4 if self.world<2 else base-3
+        depth=max(3,min(15,depth))
+        shoulder=rng.randint(4,6)*RATE
+        for k in range((end-a)*RATE+1):
+            t=min(1,k/shoulder,((end-a)*RATE-k)/shoulder)
+            self.roof[a*RATE+k]=depth*(.5-.5*math.cos(math.pi*t))
+        self.put(mid+1,y-1,'a' if self.world>=2 else '^')
+        if self.world>=1:self.put(mid+4,depth,'v')
+        if self.world>=3:self.put(mid+5,y-1,'^')
+    def fork(self):
+        rng=self.rng;a=self.x;base=self.y; self.flat(7)
+        valley=min(self.h-3,base+rng.randint(1,2))
+        self.ease(5,valley)
+        mid=self.flat(rng.randint(5,9)+self.world//2)
+        self.ease(5,base)
+        self.flat(5)
+        end=self.x
+        # Several physical branch archetypes: staggered stepping stones,
+        # broad boardwalk, lower parallel path and broken aerial bridge.
+        form=(self.i+len(self.gates)*2)%4
+        upperY=base-2 if form==2 else base-3
+        if form==1:
+            for c in range(a+1,a+3): self.put(c,base-1,'=')
+            for c in range(a+3,a+6): self.put(c,base-2,'=')
+        elif form==2:
+            for c in range(a+1,a+5): self.put(c,base-1,'=')
+        else:
+            for c in range(a+1,a+5):self.put(c,base-2,'=')
+        left=a+7; right=end-5
+        broken = {right-6} if form==3 and self.world>=2 else set()
         for c in range(left,right):
-            self.put(c,top,'#')
-            # stepped masonry haunches outside the clear central vault;
-            # both playable routes retain separate collision solids.
-            if c in (left,left+1,right-2,right-1) and rise>=5:self.put(c,top+1,'#')
-        # Lower lane has its own traps, rings and ceiling-mounted spikes.
-        self.put(left+2,F-1,'^' if rank<3 else 'a')
-        self.put(left+3,F-2,'o')
-        self.put(right-3,F-1,'a' if rank%2 else '^')
-        if rank>=2 and rise>=4:
-            self.put(left+n//2,top+1,'v')
-        # Break up the repeating silhouettes: some bridges climb over a
-        # raised ridge; others have a rolling stone hump down in the vault.
-        # These are physical ramps, not a decoration over square collision.
-        style=(self.rank+len(self.splits))%3
-        ridge=rank>=2 and top>=4 and style!=0
-        mid=left+n//2
-        self.put(left+2,top-1,'o')
-        if ridge:
-            self.put(left+3,top-1,'/')
-            for c in range(left+4,mid+1):
-                self.put(c,top-1,'#')
-            self.put(mid+1,top-1,'\\')
-        if rank>=1:self.put(mid,top-2 if ridge else top-1,'^' if rank<3 else 'a')
-        if rank>=4:self.put(right-3,top-1,'^')
-        if rank>=3 and rise>=5 and style!=1 and n>=12:
-            for offset,ch in enumerate('uUDd'):
-                self.put(left+4+offset,F-1,ch)
-        self.put(right-2,top-2,'o')
-        self.put(right+2,F-2,'o')
-        # Later courses require a controlled landing when leaving the
-        # upper route; lower-route players can see this trap in advance.
-        if self.rank>=16:self.put(right+3,F-1,'^' if self.rank%2==0 else 'a')
-        self.splits.append((left,right,top,F))
-    def end(self):
-        self.flat(6,{3:'G'})
-        return [''.join(col[r] for col in self.columns) for r in range(self.h)]
-    def profile(self):
-        d=[0]*(self.x*2+1)
-        for a,n,depth in self.arches:
-            # A natural arch shoulder, eased through several intermediate
-            # depths. Exact flat mounts in the central tunnel.
-            for j in range(n*2+1):
-                t=min(j,n*2-j,8)/8
-                ease=t*t*(3-2*t)
-                d[a*2+j]=round(depth*4*ease)
-        assert max(d)<len(DIGITS),(self.rank,max(d))
-        return ''.join(DIGITS[v] for v in d)
+            if c not in broken:self.put(c,upperY,'=')
+        # a distinct upper path; later worlds require a jump over its own hazard.
+        # The lower valley is independently playable.
+        self.put(mid+1,valley-1,'^' if self.world<2 else 'a')
+        if self.world>=2:
+            self.put(right-3,upperY-1,'^')
+        if self.world>=4:
+            self.put(mid+4,valley-1,'^')
+        self.gates.append((left,right,upperY,valley))
+    def finish(self):
+        self.flat(6)
+        self.put(self.x-3,self.y-1,'G')
+        # Pick pickups at deliberately safe common route pads. Evenly distributed
+        # across each course; no required ring exclusively on either fork.
+        need=5+self.world
+        choices=[(c,r) for c,r in self.pads if self.columns[c][r]==' ']
+        assert len(choices)>=need,(self.i,len(choices),need)
+        chosen=[choices[round(j*(len(choices)-1)/(need-1))] for j in range(need)]
+        for c,r in chosen:self.put(c,r,'o')
+        # Individual challenges on quiet flats and near rounded crests.
+        # Never replace a required pickup, mount traps within a steep slope,
+        # or put an obstacle against an approach/exit or another tight group.
+        candidates=[]
+        for c in range(7,self.x-7):
+            samples=self.samples[c*RATE:(c+1)*RATE+1]
+            if any(z is None for z in samples):continue
+            base=round(sum(samples)/len(samples))
+            if max(abs(z-base) for z in samples)>.12:continue
+            if max(self.roof[(c-1)*RATE:(c+2)*RATE])>base-4.1:continue
+            if any(self.columns[k][r] in 'oCSG^avb='
+                for k in range(c-3,c+4) for r in range(max(0,base-5),min(self.h,base+2))):continue
+            if any(z is None for z in self.samples[(c-2)*RATE:(c+3)*RATE+1]):continue
+            candidates.append((c,base-1))
+        self.rng.shuffle(candidates)
+        extra=3+self.world
+        used=[]
+        for c,r in candidates:
+            if len(used)>=extra:break
+            if any(abs(c-other)<5 for other in used):continue
+            self.put(c,r,'a' if self.rng.random()<.37 else '^')
+            used.append(c)
+        rows=[''.join(c[r] for c in self.columns) for r in range(self.h)]
+        return rows,encode(self.samples),'@'+encode(self.roof),self.gates,self.landmark,self.sequence
 
-# Thirty individually authored landscape interludes. Every profile starts
-# and ends at the original ground height, so existing routes, traps, and
-# saved pickup identities stay in the same order. '+'/'-' are half-tile
-# slopes, 'A'/'V' are full-tile slopes, '.' is a level terrace.
-# These are intentionally not random or generated at runtime.
-LANDMARKS = [
-    (41, "++..--...."), (16, "++--++--.."), (66, "..A++--V.."),
-    (57, "++++..----"), (17, "A..V++--.."),
-    (78, "--++..++--"), (67, "++..V.AV.."), (35, "A++..--V.."),
-    (94, "++A..V--.."), (71, "--++A..V.."),
-    (55, "++..A.V--."), (12, "A.V..++--."), (72, "++A.V..--."),
-    (76, "++++----.."), (75, "..++A--V.."),
-    (46, "A++A--VV.."), (66, "++AA.VV--."), (84, "A.VA..V..."),
-    (48, "AA..VV++--"), (81, "++AA..VV--"),
-    (121, "A++..V--.."), (63, "++.AA.VV--"), (28, "AA.VV....."),
-    (80, "A.V++..--."), (138, "++A..--V.."),
-    (117, "AAA..VVV.."), (78, "..A++V--.."), (121, "++A.VA.V--"),
-    (60, "AA++..--VV"), (125, "A++AAVVV--"),
-]
-# Optional one-way overlooks, positioned above the rolling ground. The
-# main route always remains open and the deck has no required pickup.
-OVERLOOKS = {2:(2,5,2),7:(3,7,3),11:(1,4,2),14:(5,8,2),
-             17:(2,5,3),19:(4,7,3),22:(2,5,2),25:(2,5,3),
-             27:(2,5,3),29:(4,7,3)}
+def build(i,seed=0):
+    c=Course(i,seed)
+    seq=COURSES[i].split()
+    rng=c.rng
+    # The unique chapter grammar is seeded, then parameters are selected
+    # independently. Extra trap sections progress with i, at different points.
+    extra=1+i//6
+    for _ in range(extra):
+        seq.insert(rng.randrange(1,len(seq)+1),'traps')
+    checkpoint=rng.randint(max(2,len(seq)//2-1),min(len(seq)-2,len(seq)//2+2))
+    for j,kind in enumerate(seq):
+        c.sequence.append(kind)
+        if kind in ('hill','bowl','roll','wave','dunes','terrace','ridge','climb','ramp'):c.wave(kind)
+        elif kind=='traps':c.trap_run()
+        elif kind=='fork':c.fork()
+        elif kind=='tunnel':c.tunnel()
+        elif kind=='gap':c.gap()
+        elif kind=='spring':c.gap(True)
+        # Intentional pacing: safe pad between distinct set pieces, sized by
+        # theme and seed; gives rings and props real ground to sit on.
+        a=c.flat(rng.randint(3,5),pad=True)
+        if j==checkpoint:
+            c.put(a,c.y-1,'C')
+    return c.finish()
 
-def landscape(i,rows,profile,spans):
-    x,shape=LANDMARKS[i]
-    h=len(rows); w=len(rows[0])
-    surface=next(r for r in range(h) if rows[r][x]=='#')
-    assert all(''.join(row[c] for row in rows)==' '*surface+'#'*(h-surface)
-               for c in (x-1,x)), (i+1,x,"unsafe seam")
-    assert profile[x*2-2:x*2+3]=='00000'
-    assert all(not l-9<=x<=r+4 for l,r,_,_ in spans)
-    cols=[]
-    y=surface*2
-    for ch in shape:
-        ny=y+{'+':-1,'-':1,'A':-2,'V':2,'.':0}[ch]
-        r=min(y,ny)//2
-        tile=('#' if ch=='.' else '/' if ch=='A' else '\\' if ch=='V'
-              else ('u' if y%2==0 else 'U') if ch=='+' else ('D' if y%2==0 else 'd'))
-        assert ch not in '.AV' or y%2==0, (i+1,shape,y,ch)
-        assert 3<=r<h-1, (i+1,r)
-        cols.append([' ']*r+[tile]+['#']*(h-r-1))
-        y=ny
-    assert y==surface*2 and len(cols)==10,(i+1,shape,y,surface)
-    if i in OVERLOOKS:
-        l,r,above=OVERLOOKS[i]
-        deck=min(next(k for k,t in enumerate(cols[c]) if t!=' ') for c in range(l,r))-above
-        if deck>=3:
-            for c in range(l,r):cols[c][deck]='='
-    rows=[row[:x]+''.join(c[r] for c in cols)+row[x:] for r,row in enumerate(rows)]
-    profile=profile[:x*2]+'0'*20+profile[x*2:]
-    spans=[(l+(10 if l>=x else 0),r+(10 if r>=x else 0),t,f) for l,r,t,f in spans]
-    return rows,profile,spans
+def surface(samples,x):
+    k=int(x*RATE)
+    if k<0 or k+1>=len(samples) or samples[k] is None or samples[k+1] is None:return None
+    return samples[k]+(samples[k+1]-samples[k])*(x*RATE-k)
 
-def soften_terrain(i,rows,profile,spans):
-    # Physical half-height chamfers at unoccupied cliff lips. The solid
-    # fill goes all the way down; only the contact surface changes.
-    rows=[list(r) for r in rows]
-    h=len(rows); w=len(rows[0])
-    for x in range(2,w-2):
-        if rows[-1][x]!='#':continue
-        if any(l-9<=x<=r+4 for l,r,_,_ in spans):continue
-        top=next((r for r in range(3,h-1) if rows[r][x]=='#' and
-                  all(rows[k][x]=='#' for k in range(r,h))),None)
-        if top is None or any(rows[r][x]!=' ' for r in range(top)):continue
-        if max(profile[2*x:2*x+3])!='0':continue
-        left_gap=rows[-1][x-1] in '~!x'
-        right_gap=rows[-1][x+1] in '~!x'
-        if left_gap != right_gap:
-            rows[top][x]='U' if left_gap else 'D'
-    # Ease the exposed shoulders of supported bridge ends into their
-    # upper routes. Never slope a hazard mount or a thin one-way deck.
-    for left,right,top,floor in spans:
-        for x,ch in ((left,'U'),(right-1,'D')):
-            if (rows[top][x]=='#' and rows[top+1][x]=='#' and
-                    rows[top-1][x]==' '):
-                rows[top][x]=ch
-    # Asymmetric portal shoulders, with the exact flat supporting samples
-    # under ceiling spikes protected. No roof intrusion into the course.
-    d=[DIGITS.index(ch) for ch in profile]
-    protected={j for r,row in enumerate(rows) for x,ch in enumerate(row)
-               if ch=='v' and all(d[k]==r*4 for k in range(2*x,2*x+3))
-               for j in range(2*x,2*x+3)}
-    start=0
-    while start<len(d)-1:
-        if d[start]!=0 or d[start+1]==0:
-            start+=1;continue
-        end=start+1
-        while end<len(d)-1 and d[end]>0:end+=1
-        depth=max(d[start:end+1])
-        # Vary which portal flares further from one tunnel to the next.
-        for edge,sign,span in ((start,1,9+(i+start)%3),(end,-1,9+(i+end+1)%3)):
-            for j in range(1,span):
-                k=edge+sign*j
-                if k in protected:continue
-                t=j/span
-                d[k]=min(d[k],round(depth*t*t*(3-2*t)))
-        start=end
-    return [''.join(r) for r in rows],''.join(DIGITS[v] for v in d),spans
+def prop_sites(i,rows,ground,roof):
+    rng=random.Random(i*173+521)
+    samples=decode(ground); ceiling=decode(roof[1:]); w=len(rows[0]); out=[]
+    sizes=((1.1,2.0,2.4),(2.65,1.1,1.4),(1.3,1.9,1.35),(1.5,2.5,1.65),(1.0,2.25,1.4),(1.2,1.95,1.35))[i//5]
+    next_x=2.5+rng.random()
+    for c in range(2,w-2):
+        x=c+rng.choice((.26,.47,.68,.81))
+        if x<next_x:continue
+        cell=(len(out)+i)%3
+        height=sizes[cell]*rng.uniform(.88,1.04)
+        l,t,r,b,anchor=BOUNDS[i//5][cell]
+        left=x-height*(anchor-l)/(b-t);right=x+height*(r-anchor)/(b-t)
+        # Support the whole visible sprite on fairly level terrain and
+        # exclude overhangs, gaps, traps, spawn, checkpoints, rings and decks.
+        points=[surface(samples,p/RATE) for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)]
+        if not points or any(y is None for y in points):continue
+        if max(points)-min(points)>.24:continue
+        y=max(points) # seat base into the ground; no light gap at either side
+        x0=max(0,math.floor(left-.2));x1=min(w,math.ceil(right+.2))
+        r0=max(0,math.floor(y-height-.15));r1=min(len(rows),math.ceil(y+.1))
+        if any(rows[rr][cc] in 'oCSG^avb=' for rr in range(r0,r1) for cc in range(x0,x1)):continue
+        if max(ceiling[x0*RATE:x1*RATE+1])>y-height-.18:continue
+        y=round(y+.035,4)
+        out.append((round(x,3),y,cell,round(height,3)))
+        next_x=x+rng.uniform(5.0,8.5)
+    return out
 
-def build(i,recipe,include_tight=True,include_landscape=True):
-    g=Course(i)
-    for token in recipe.split():
-        op=token[0]
-        parts=token[1:].split(':')
-        n=int(parts[0]) if parts[0] else 0
-        if op=='f':g.plateau(n,parts[1] if len(parts)>1 else '')
-        elif op in 'ru':g.rise(n,op=='u')
-        elif op in 'pj':g.pit(n,int(parts[1]),parts[2],op=='j')
-        elif op=='t':g.tunnel(n,int(parts[1]),parts[2])
-        elif op=='s':g.fork(n,int(parts[1]),int(parts[2]))
-        elif op=='k':g.flat(5,{2:'C'})
-        else:raise ValueError(token)
-    rows=g.end()
-    # Preserve the original obstacle geometry: the old ring markers helped
-    # space terrain during authoring, but only the explicit set ships.
-    rows=[list(row.replace('o',' ')) for row in rows]
-    for c,r in RING_PLACEMENTS[i]:
-        assert rows[r][c]==' ', (i+1,c,r)
-        rows[r][c]='o'
-    if include_tight or include_landscape:
-        for c,r,ch in TIGHT_OBSTACLES[i]:
-            assert rows[r][c]==' ' and ch in '^av', (i+1,c,r,ch)
-            rows[r][c]=ch
-    result=([''.join(row) for row in rows],g.profile(),g.splits)
-    if not include_landscape:return result
-    result=soften_terrain(i,*landscape(i,*result))
-    if not include_tight:
-        final,p,spans=result
-        final=[list(row) for row in final]
-        x,_=LANDMARKS[i]
-        for c,r,ch in TIGHT_OBSTACLES[i]:
-            final[r][c+(10 if c>=x else 0)]=' '
-        result=[''.join(row) for row in final],p,spans
-    return result
+SEEDS=[2]+[0]*29
 
-def decor_sites(i,rows,profile):
-    # Back-layer props selected once during offline authoring. Keep visible
-    # hazards, pickups, signs and spawn/checkpoint/goal clear. Select both
-    # flat and gently sloping floor sites; no obstructive collision props.
-    h=len(rows); w=len(rows[0])
-    candidates=[]
-    mid={'#':0,'/':.5,'\\':.5,'u':.75,'U':.25,'D':.25,'d':.75}
-    for x in range(2,w-2):
-        r=next((r for r in range(3,h-1) if rows[r][x] in mid and
-                all(rows[k][x]=='#' for k in range(r+1,h))),None)
-        if r is None:continue
-        ground=r+mid[rows[r][x]]
-        clearance=4.0
-        for c in range(x-1,x+2):
-            for k in range(max(0,r-4),r):
-                if rows[k][c] in 'oCSG^avb= #/\\uUDd' and rows[k][c]!=' ':
-                    clearance=min(clearance,ground-k-1)
-            clearance=min(clearance,ground-max(DIGITS.index(ch)/4 for ch in profile[2*c:2*c+3]))
-        if clearance<1.0:continue
-        candidates.append((x,r,ground,clearance))
-    placed=[];prev=-6
-    sizes=((1.45,2.15,2.65),(2.55,1.20,1.50),(1.40,2.15,1.45),
-           (1.65,2.70,1.65),(1.30,2.55,1.60),(1.40,2.40,1.45))[i//5]
-    # Alternate variant and vary height/spacing by stage; static and sparse
-    # enough to leave the foreground and hazards readable.
-    for x,r,ground,clearance in candidates:
-        if x-prev<5+(i+x)%3:continue
-        v=(len(placed)+i)%3
-        height=min(sizes[v]*(.90+.09*((i+x)%3)),clearance-.10)
-        if height<.85:continue
-        # Avoid even partially covering a gameplay marker within the
-        # actual scaled sprite's footprint, including neighboring ramps.
-        half=height*2/3
-        if any(rows[k][c] in 'oCSG^avb'
-               for c in range(max(0,int(x+.5-half)),min(w,int(x+.5+half)+1))
-               for k in range(max(0,int(ground-height)),min(h,int(ground+.07)+1))):
-            continue
-        placed.append((x+.5,ground,v,round(height,2)))
-        prev=x
-    return placed
-
-def main():
-    maps=[];profiles=[];splits=[];props=[];landmarks=[]
-    for i,recipe in enumerate(RECIPES):
-        rows,profile,spans=build(i,recipe)
-        palette,theme=THEMES[i//5]
-        maps.append('    // %02d — %s\n    LevelDef(%s, arrayOf(\n%s\n    ), %d, Backdrop.%s),'%(i+1,NAMES[i],json.dumps(NAMES[i]),',\n'.join('        '+json.dumps(row) for row in rows),palette,theme))
-        profiles.append('    "%s", // %02d %s'%(profile,i+1,NAMES[i]))
-        splits.append('    listOf('+', '.join('SplitPassage(%d, %d, %d, %d)'%s for s in spans)+'), // %02d'%(i+1))
-        old_rows,_,_=build(i,recipe,include_landscape=False)
-        landmarks.append('    Landmark(%d, %d), // %02d'%(LANDMARKS[i][0],next(r for r,row in enumerate(old_rows) if row[LANDMARKS[i][0]-1]=='#'),i+1))
-        props.append('    listOf('+', '.join('SceneryProp(%.2ff, %.2ff, %d, %.2ff)'%p for p in decor_sites(i,rows,profile))+'), // %02d'%(i+1))
-        print(f'{i+1:02d} {NAMES[i]:24s} {len(rows[0]):3d} x {len(rows)}  forks={len(spans)}')
+def main(seeds=None):
+    seeds=SEEDS if seeds is None else seeds
+    levels=[];grounds=[];roofs=[];splits=[];marks=[];props=[]
+    for i,seed in enumerate(seeds):
+        rows,ground,roof,gates,landmark,sequence=build(i,seed)
+        palette,back=THEMES[i//5]
+        levels.append('    LevelDef('+json.dumps(NAMES[i])+', arrayOf(\n'+',\n'.join('        '+json.dumps(row) for row in rows)+'\n    ), '+str(palette)+', Backdrop.'+back+'),')
+        grounds.append('    '+json.dumps(ground)+', // '+NAMES[i])
+        roofs.append('    '+json.dumps(roof)+', // '+NAMES[i])
+        splits.append('    listOf('+', '.join('SplitPassage(%d, %d, %d, %d)'%g for g in gates)+'),')
+        marks.append('    Landmark(%d, %d),'%landmark)
+        decor=prop_sites(i,rows,ground,roof)
+        props.append('    listOf('+', '.join('SceneryProp(%.3ff, %.4ff, %d, %.3ff)'%p for p in decor)+'),')
+        print(f'{i+1:2d} {NAMES[i]:20} {len(rows[0]):3d} columns, {sum(row.count(ch) for ch in "^av" for row in rows):2d} traps, {len(gates)} forks, {len(decor)} props')
     (SRC/'Levels.kt').write_text('''package com.mire.bounce
 
-class LevelDef(
-    val name: String,
-    val rows: Array<String>,
-    val theme: Int = 0,
-    val backdrop: Backdrop = Backdrop.FOREST
-) {
-    val ringTotal: Int = rows.sumOf { row -> row.count { it == 'o' } }
+class LevelDef(val name: String, val rows: Array<String>, val theme: Int = 0, val backdrop: Backdrop = Backdrop.FOREST) {
+    val ringTotal = rows.sumOf { it.count { ch -> ch == 'o' } }
 }
-
-// Fixed authored courses (17–22 rows); regenerated by scripts/design_levels.py.
-// # terrain / rising ramp \\ falling ramp = one-way ledge
-// u,U shallow rising; D,d shallow falling. ^ floor/v ceiling spikes, a saw.
-// ~ water ! lava x pit b spring o ring C checkpoint S start G goal.
-// Layout, roof and split-passage art share the same authored coordinates.
+// Seeded offline courses. Grid stores interactive markers and one-way decks;
+// solid terrain and roof are exclusively the sampled curve profiles.
 val LEVELS: List<LevelDef> = listOf(
-'''+ '\n'.join(maps)+'\n)\n')
-    (SRC/'TunnelProfiles.kt').write_text('''package com.mire.bounce
+'''+ '\n'.join(levels)+'\n)\n')
+    (SRC/'CurvedGroundData.kt').write_text('package com.mire.bounce\n\n/** Precalculated 1/8-tile terrain heights. */\ninternal val CURVED_GROUND = listOf(\n'+'\n'.join(grounds)+'\n)\n')
+    (SRC/'TunnelProfiles.kt').write_text('package com.mire.bounce\n\ninternal val TUNNEL_PROFILES = listOf(\n'+'\n'.join(roofs)+'\n)\n')
+    (SRC/'SplitPassages.kt').write_text('package com.mire.bounce\n\ninternal data class SplitPassage(val left: Int, val right: Int, val top: Int, val floor: Int)\ninternal val SPLIT_PASSAGES = listOf(\n'+'\n'.join(splits)+'\n)\n')
+    (SRC/'LevelDecorData.kt').write_text('''package com.mire.bounce
 
-/** Half-tile samples, quarter-tile depths: 0–9, A–Z, a–z (0–61). */
-internal val TUNNEL_PROFILES = listOf(
-'''+ '\n'.join(profiles)+'\n)\n')
-    (SRC/'SplitPassages.kt').write_text('''package com.mire.bounce
-
-/** A traversable solid bridge with a separate lower passage. The tile grid
- * provides both collision surfaces; this metadata only locates the themed
- * recessed arch and the route-validation gate. */
-internal data class SplitPassage(val left: Int, val right: Int, val top: Int, val floor: Int)
-internal val SPLIT_PASSAGES = listOf(
-'''+ '\n'.join(splits)+'\n)\n')
-
-    (SRC/'LevelDecorData.kt').write_text("""package com.mire.bounce
-
-/** Authored world coordinates, generated alongside the physical maps. */
 internal data class SceneryProp(val x: Float, val floor: Float, val cell: Int, val height: Float)
 internal data class Landmark(val start: Int, val floor: Int) {
-    fun contains(x: Float, y: Float): Boolean =
-        x >= start + 1f && x < start + 9f && y >= floor - 5.2f && y <= floor + 1.2f
+    fun contains(x: Float, y: Float): Boolean = x >= start + 1f && x < start + 9f &&
+        y >= floor - 5.2f && y <= floor + 1.2f
 }
-
 internal val LANDMARKS = listOf(
-"""+'\n'.join(landmarks)+"""
-)
-internal val LEVEL_PROPS = listOf(
-"""+'\n'.join(props)+"""
-)
-""")
-
+'''+ '\n'.join(marks)+'\n)\ninternal val LEVEL_PROPS = listOf(\n'+'\n'.join(props)+'\n)\n')
+    (SRC/'PropAnchors.kt').write_text('package com.mire.bounce\n\ninternal data class PropAnchor(val left: Int, val top: Int, val right: Int, val bottom: Int, val anchor: Float)\ninternal val PROP_ANCHORS = listOf(\n'+ '\n'.join('    listOf('+', '.join('PropAnchor(%d, %d, %d, %d, %.1ff)'%b for b in part)+'),' for part in BOUNDS)+'\n)\n')
 if __name__=='__main__':main()

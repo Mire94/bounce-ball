@@ -12,14 +12,15 @@ import kotlin.math.sqrt
  * the sloping shoulders. A zero-depth segment is open sky.
  */
 internal class TunnelLayout(profile: String) {
-    val depth = FloatArray(profile.length) { (if (profile[it] in 'a'..'z') 36 + (profile[it] - 'a') else Character.digit(profile[it], 36)) * 0.25f }
-    private val grades = FloatArray(max(0, depth.size - 1)) { (depth[it + 1] - depth[it]) * 2f }
+    val step = if (profile.startsWith("@")) CurveSamples.STEP else 0.5f
+    val depth = if (profile.startsWith("@")) CurveSamples.decode(profile.substring(1)) else FloatArray(profile.length) { (if (profile[it] in 'a'..'z') 36 + (profile[it] - 'a') else Character.digit(profile[it], 36)) * 0.25f }
+    private val grades = FloatArray(max(0, depth.size - 1)) { (depth[it + 1] - depth[it]) / step }
     private val tangent = FloatArray(grades.size) { grades[it] / sqrt(1f + grades[it] * grades[it]) }
 
     data class Run(val first: Int, val last: Int, val grade: Float)
-    data class Span(val first: Int, val last: Int, val maxDepth: Float, val runs: List<Run>) {
-        val left: Float get() = first * 0.5f
-        val right: Float get() = last * 0.5f
+    data class Span(val first: Int, val last: Int, val maxDepth: Float, val runs: List<Run>, val step: Float) {
+        val left: Float get() = first * step
+        val right: Float get() = last * step
     }
 
     // Merge neighboring collinear segments once per level, not once per frame.
@@ -43,21 +44,21 @@ internal class TunnelLayout(profile: String) {
                     (depth[i] > 0f || depth[i + 1] > 0f))
                 runs.add(Run(runStart, i, grade))
             }
-            add(Span(first, i, peak, runs))
+            add(Span(first, i, peak, runs, step))
         }
     }
 
     /** Minimum legal ball-center Y, including tangency to the finite segments. */
     fun ceilingLimit(x: Float, radius: Float): Float {
         if (grades.isEmpty()) return radius
-        val i0 = max(0, floor((x - radius) * 2f).toInt())
-        val i1 = min(grades.lastIndex, floor((x + radius) * 2f).toInt())
+        val i0 = max(0, floor((x - radius) / step).toInt())
+        val i1 = min(grades.lastIndex, floor((x + radius) / step).toInt())
         var best = radius
         for (i in i0..i1) {
             if (depth[i] == 0f && depth[i + 1] == 0f) continue
-            val left = i * 0.5f
+            val left = i * step
             // For an underside, the tangent point moves TOWARD the deeper end.
-            val contact = (x + radius * tangent[i]).coerceIn(left, left + 0.5f)
+            val contact = (x + radius * tangent[i]).coerceIn(left, left + step)
             val offset = abs(x - contact)
             if (offset >= radius) continue
             val bottom = depth[i] + grades[i] * (contact - left)

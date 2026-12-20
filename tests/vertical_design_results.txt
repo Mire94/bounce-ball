@@ -1,11 +1,9 @@
-PASS: 30 unique, rectangular, supported level layouts; 33 continuous ceiling tunnels and 48 real split passages.
-PASS: 225 individual rings across all levels, 5–10 per course.
-PASS: 790 direct traps; longest feature-free stretch 16 tiles.
-World 1: 17 rows, mean width 102.4, mean direct traps 12.2, ground height variation 3.0, 5 splits, 6 hazardous gaps
-World 2: 18 rows, mean width 115.2, mean direct traps 17.0, ground height variation 4.6, 5 splits, 11 hazardous gaps
-World 3: 19 rows, mean width 131.6, mean direct traps 22.8, ground height variation 5.0, 9 splits, 8 hazardous gaps
-World 4: 20 rows, mean width 143.2, mean direct traps 28.0, ground height variation 7.0, 9 splits, 11 hazardous gaps
-World 5: 21 rows, mean width 159.0, mean direct traps 35.6, ground height variation 6.2, 10 splits, 14 hazardous gaps
-World 6: 22 rows, mean width 167.0, mean direct traps 42.4, ground height variation 8.2, 10 splits, 15 hazardous gaps
-PASS: exact authored data, chapter-by-chapter increase in mean length and direct hazards, nondecreasing split count.
-This verifies structural progression; individual difficulty and visual quality need human playtesting.
+PASS: 30 new curved courses, 55 hazardous gaps, 32 tunnels, 45 alternate bridges.
+PASS: 225 individual rings and 860 direct traps; every marker has physical support and clearance.
+World 1: mean width 188.8, mean hazards 9.2, 5 forks, mean elevation change 4.7
+World 2: mean width 216.6, mean hazards 13.6, 5 forks, mean elevation change 4.2
+World 3: mean width 251.4, mean hazards 19.2, 7 forks, mean elevation change 5.4
+World 4: mean width 297.2, mean hazards 32.8, 8 forks, mean elevation change 6.8
+World 5: mean width 344.0, mean hazards 45.8, 10 forks, mean elevation change 7.2
+World 6: mean width 379.4, mean hazards 51.4, 10 forks, mean elevation change 7.8
+PASS: increasing average course length and hazards, more alternate routes toward later worlds.

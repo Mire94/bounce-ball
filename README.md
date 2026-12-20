@@ -4,17 +4,17 @@ A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce thr
 
 ## Features
 
-- 30 levels across six themed worlds, five levels per world, with cinematic scenery.
-- Six matching terrain styles with themed scenery props, softer cliff edges and carved tunnels.
-- Distinct rolling landscapes in every stage, with steep climbs, gentle slopes, ledges and spring-assisted gaps.
+- 30 brand-new courses across six themed worlds, five per world, with cinematic scenery.
+- Six matching terrain styles, grounded themed props, rounded cliff edges and carved tunnels.
+- Distinct seeded layouts with continuous curved hills, valleys, ledges and spring-assisted gaps. Layouts stay consistent when replayed.
 - Local terrain effects: soft moss, sea breeze, grippy stone, slippery ice, conveyor belts and rooftop updrafts.
 - Split passages with optional upper bridges and lower tunnel routes.
-- Gravity-driven rolling on slopes with gradual acceleration and momentum.
+- Round-ball collision and gravity-driven rolling follow the actual curved terrain.
 - Increasingly tight spike and saw combinations, staggered ceiling traps, water, lava and pits; forgiving circular hazard contacts.
-- Springs and floating platforms.
+- Springs and floating platforms with rounded edges.
 - Blue magical spirit ball with a flowing, full-width wind trail.
 - 5–10 collectible rings per level (225 total), with saved unique per-stage collection progress, checkpoints and lives.
-- Continue from your latest unlocked level, start a new game, or choose a stage by world.
+- Simple main menu and settings. Continue from your latest unlocked level, start a new game, or choose a stage by world.
 - Music, sound effects and adjustable touch controls, with live preview in the pause menu.
 - Auto, Smooth and Low graphics settings.
 

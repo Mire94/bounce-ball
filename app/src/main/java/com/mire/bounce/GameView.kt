@@ -218,6 +218,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var ringBits = IntArray(0)
     private var grid: Array<CharArray> = arrayOf()
     private var tunnels = TunnelLayout("0")
+    private var ground = CurvedTerrain("")
     private var lw = 1
     private var lh = 12
     private var x = 0f
@@ -648,7 +649,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val frame = menuFrame(w, h)
         when (screen) {
             Screen.MENU -> {
-                out.add(menuBtn(B_PLAY, "Continue · Level $unlocked", frame.play))
+                out.add(menuBtn(B_PLAY, "Continue", frame.play))
                 out.add(menuBtn(B_NEW_GAME, "New Game", frame.newGame))
                 out.add(menuBtn(B_LEVELS, "Levels", frame.levels))
                 out.add(menuBtn(B_SETTINGS, "Settings", frame.settings))
@@ -668,10 +669,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 val options = frame.options
                 out.add(menuBtn(B_MUSIC, "Music: ${onOff(musicOn)}", options[0]))
                 out.add(menuBtn(B_SFX, "Sound effects: ${onOff(sfxOn)}", options[1]))
-                out.add(menuBtn(B_LIVES, "Lives: $lifeSetting ($lifeName)", options[2]))
+                out.add(menuBtn(B_LIVES, "Difficulty: $lifeName ($lifeSetting)", options[2]))
                 out.add(menuBtn(B_CTL, "Button size: ${controlSizeName()}", options[3]))
                 out.add(menuBtn(B_HAND, "Layout: ${controlLayoutName()}", options[4]))
-                out.add(menuBtn(B_ALL, "All levels: ${if (unlockAll) "Unlocked" else "Locked"}", options[5]))
+                out.add(menuBtn(B_ALL, "Unlock all: ${onOff(unlockAll)}", options[5]))
                 out.add(menuBtn(B_GRAPHICS, "Graphics: $graphics", options[6]))
                 out.add(menuBtn(B_BACK, "Back", options[7]))
             }
@@ -823,7 +824,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             CharArray(lw) { c -> if (c < def.rows[r].length) def.rows[r][c] else ' ' }
         }
         tunnels = TunnelLayout(TUNNEL_PROFILES[index])
-        decor.load(index)
+        ground = CurvedTerrain(CURVED_GROUND[index])
+        decor.load(index, ground)
         ringBits = IntArray(lw * lh)
         var ringIndex = 0
         goalCol = -1
@@ -991,6 +993,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val r0 = max(0, floor(minY).toInt() - 1)
         val r1 = min(lh - 1, floor(maxY).toInt())
         var result = Float.POSITIVE_INFINITY
+        val curved = ground.feet(x, HB)
+        if (curved >= minY && curved <= maxY) result = curved
         for (row in r0..r1) {
             for (col in c0..c1) {
                 val surface = floorSurface(row, col)
@@ -1008,6 +1012,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun downhillDirection(): Float {
         if (!onGround) return 0f
         val feet = y + HB
+        if (abs(ground.feet(x, HB) - feet) <= EPS * 3f) {
+            val g = ground.contactGrade
+            return g / sqrt(1f + g * g)
+        }
         val c0 = max(0, floor(x - HB + EPS).toInt())
         val c1 = min(lw - 1, floor(x + HB - EPS).toInt())
         val r0 = max(0, floor(feet).toInt() - 1)
@@ -1118,16 +1126,31 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // Walk continuously up/down a ramp before testing the next wall face.
         if (followingGround) {
             val feet = y + HB
-            val reach = dx + 2f * EPS
+            val reach = dx * 1.15f + 2f * EPS
             val support = floorInBand(feet - reach, feet + reach)
             if (support.isFinite()) y = support - HB
         }
         collideX(oldX)
         if (followingGround && x != requestedX) {
             val feet = oldGroundY + HB
-            val reach = abs(x - oldX) + 2f * EPS
+            val reach = abs(x - oldX) * 1.15f + 2f * EPS
             val support = floorInBand(feet - reach, feet + reach)
             y = if (support.isFinite()) support - HB else oldGroundY
+        }
+        if (x != oldX && ground.blocks(x, y, HB, EPS)) {
+            if (followingGround) {
+                x = oldX
+                y = oldGroundY
+            } else {
+                var safe = oldX
+                var blocked = x
+                repeat(7) {
+                    val mid = (safe + blocked) * 0.5f
+                    if (ground.blocks(mid, y, HB, EPS)) blocked = mid else safe = mid
+                }
+                x = safe
+            }
+            vx = 0f
         }
         // Swept horizontal contact with the shaped tunnel shoulder. A jumping
         // ball cannot enter the roof from its sloping side; a grounded ball
@@ -1416,6 +1439,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         mapArt.drawTunnels(c, tunnels, w, h + camY, lh)
         mapArt.drawSplitPassages(c, SPLIT_PASSAGES[levelIndex], w, camY, h + camY)
         decor.draw(c, ts, camX, w, camY, h + camY)
+        mapArt.drawCurvedGround(c, ground, w, h + camY)
         // Extend the visible bedrock/pit below the authored map, purely as
         // scenery. Physics, hazards and death bounds retain the original rows.
         // Cull both axes so taller worlds do not draw offscreen rows.
@@ -1600,6 +1624,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         var sx = x
         var sy = feet
         var tilt = 0f
+        if (abs(ground.feet(x, HB) - feet) <= EPS * 3f) {
+            sx = ground.contactX
+            sy = ground.contactY
+            tilt = Math.toDegrees(kotlin.math.atan(ground.contactGrade).toDouble()).toFloat()
+            found = true
+        }
         search@ for (row in r0..r1) {
             for (col in c0..c1) {
                 if (abs(floorSurface(row, col) - feet) > EPS * 3f) continue
@@ -1630,8 +1660,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun findShadowSurfaceY(worldX: Float, ballY: Float, ts: Float): Float? {
         val col = floor(worldX).toInt()
         if (col !in 0 until lw) return null
+        val groundY = ground.surface(worldX)
         var row = max(0, floor(ballY + HB).toInt() - 1)
         while (row < lh) {
+            if (groundY.isFinite() && row >= groundY && groundY >= ballY + HB - .1f) return groundY * ts
             when (val tile = grid[row][col]) {
                 '#' -> return row * ts
                 '=' -> if (row >= ballY + HB - EPS) return row * ts
@@ -1641,7 +1673,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             row++
         }
-        return null
+        val surface = ground.surface(worldX)
+        return if (surface.isFinite() && surface >= ballY + HB - .1f) surface * ts else null
     }
 
     private fun drawBallAt(

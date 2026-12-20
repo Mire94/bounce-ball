@@ -1,88 +1,52 @@
-"""Verify distinct landforms, safer physical edges, decor and saved identities."""
+"""Verify the new curve data is reproducible, varied, and prop bases are grounded."""
 from pathlib import Path
-import re
-import sys
-from collections import Counter
-from validate_levels import read_levels, read_landmarks, read_profiles, read_splits, decode_depth
-
-ROOT=Path(__file__).resolve().parents[1]
-SRC=ROOT/'app/src/main/java/com/mire/bounce'
-ART=ROOT/'app/src/main/res/drawable-nodpi'
-sys.path.insert(0,str(ROOT/'scripts'))
-from design_levels import build, RECIPES, LANDMARKS, decor_sites, OVERLOOKS
-
-levels=read_levels()
-profiles=read_profiles()
-spans=read_splits()
-landmarks=read_landmarks()
-assert len(landmarks)==30 and len({shape for _,shape in LANDMARKS})==30
-props=ramps=chamfers=overlooks=shoulders=0
-relative_positions=set()
-for i,((name,rows,_),profile,gates,(x,floor)) in enumerate(zip(levels,profiles,spans,landmarks)):
-    old,old_profile,old_gates=build(i,RECIPES[i],include_landscape=False)
-    assert len(rows[0])==len(old[0])+10
-    assert (rows,profile,gates)==build(i,RECIPES[i])
-    assert x==LANDMARKS[i][0]
-    assert floor==next(r for r,row in enumerate(old) if row[x-1]=='#')
-    relative_positions.add(round(x/len(old[0]),1))
-    shift=lambda col: col+(10 if col>=x else 0)
-    # Ring order and each saved bit retain their exact original pickup
-    # identity (all rows preserved and columns shifted monotonically).
-    orig=[(r,shift(c)) for r,row in enumerate(old) for c,ch in enumerate(row) if ch=='o']
-    assert orig==[(r,c) for r,row in enumerate(rows) for c,ch in enumerate(row) if ch=='o']
-    for r,row in enumerate(old):
-        for c,ch in enumerate(row):
-            if ch in '^av~!xbCSG':
-                assert rows[r][shift(c)]==ch,(i+1,c,r,ch)
-            if ch=='#' and rows[r][shift(c)] in 'UD':
-                chamfers+=1
-    assert len(gates)==len(old_gates)
-    # Signature terrain has continuous contact endpoints, even if a
-    # separate optional one-way deck exists overhead.
-    terrain='#/\\uUDd'
-    left={'#':0,'/':1,'\\':0,'u':1,'U':.5,'D':0,'d':.5}
-    right={'#':0,'/':0,'\\':1,'u':.5,'U':0,'D':.5,'d':1}
-    y=floor
-    for c in range(x,x+10):
-        r=next(r for r in range(len(rows)) if rows[r][c] in terrain and all(row[c]=='#' for row in rows[r+1:]))
-        ch=rows[r][c]
-        assert r+left[ch]==y,(i+1,c,ch,y)
-        y=r+right[ch]
-        ramps+=ch!='#'
-    assert y==floor
-    overlooks+=any('=' in row[x:x+10] for row in rows)
-    shifted=old_profile[:x*2]+'0'*20+old_profile[x*2:]
-    assert all(decode_depth(a)<=decode_depth(b) for a,b in zip(profile,shifted))
-    shoulders+=sum(a!=b for a,b in zip(profile,shifted))
-    scene_props=decor_sites(i,rows,profile)
-    assert len(scene_props)>=8 and len({variant for _,_,variant,_ in scene_props})==3
-    assert all(b[0]-a[0]>=5 for a,b in zip(scene_props,scene_props[1:]))
-    for px,py,v,h in scene_props:
-        half=h*2/3
-        assert not any(rows[k][c] in 'oCSG^avb'
-               for c in range(max(0,int(px-half)),min(len(rows[0]),int(px+half)+1))
-               for k in range(max(0,int(py-h)),min(len(rows),int(py+.07)+1)))
-    props+=len(scene_props)
-assert len(relative_positions)>=6
-assert chamfers>=30 and shoulders>=120 and overlooks>=8
-print(f'PASS: 30 different continuous 10-tile landforms, {ramps} new ramp tiles, '
-      f'{chamfers} physical cliff/bridge chamfers, {overlooks} optional ledged routes, '
-      f'{shoulders} refined roof samples; all old traps and rings preserve identity.')
-# Verify six alpha atlases (normal and low pixel budgets).
-files=sorted(ART.glob('props_*.webp'))
-assert len(files)==6
-for f in files:
-    d=f.read_bytes()
-    assert d[:4]==b'RIFF' and d[8:16]==b'WEBPVP8X' and d[20]&0x10
-    assert (1+int.from_bytes(d[24:27],'little'),1+int.from_bytes(d[27:30],'little'))==(768,192)
-assert sum(f.stat().st_size for f in files)<350*1024
+import re,math
+from validate_levels import read_levels,read_ground,read_profiles,read_splits,read_landmarks,validate
+from design_levels import SEEDS,NAMES,THEMES,build,prop_sites,decode,surface,BOUNDS,RATE
+ROOT=Path(__file__).resolve().parents[1];SRC=ROOT/'app/src/main/java/com/mire/bounce';ART=ROOT/'app/src/main/res/drawable-nodpi'
+levels=read_levels();validate(levels)
+curves=read_ground();roofs=read_profiles();gates=read_splits();landmarks=read_landmarks()
+data=(SRC/'LevelDecorData.kt').read_text()
+placed=[[tuple(float(v.rstrip('f')) for v in s) for s in re.findall(r'SceneryProp\(([^,]+), ([^,]+), (\d+), ([^)]+)\)',line)]
+        for line in data.splitlines() if 'listOf(SceneryProp(' in line]
+assert len(placed)==30
+all_props=0;curve_segments=0
+sequences=[]
+for i,((name,rows,theme),land,roof,split,mark,props) in enumerate(zip(levels,curves,roofs,gates,landmarks,placed)):
+    generated=build(i,SEEDS[i])
+    assert generated[:5]==(rows,land,roof,split,mark) and (name,theme)==(NAMES[i],THEMES[i//5][0])
+    sequences.append(tuple(generated[-1]))
+    samples=decode(land);d=decode(roof[1:]);w=len(rows[0])
+    grades=[None if a is None or b is None else (b-a)*RATE for a,b in zip(samples,samples[1:])]
+    transitions=[abs(a-b) for a,b in zip(grades,grades[1:]) if a is not None and b is not None]
+    # Continuously resolved, not 45-degree triangular tile faces.
+    assert max(transitions)<.24,(name,max(transitions))
+    assert max(grades[i] for i in range(len(grades)) if grades[i] is not None)>.25
+    assert min(grades[i] for i in range(len(grades)) if grades[i] is not None)<-.25
+    curve_segments+=sum(abs(g)>.03 for g in grades if g is not None)
+    expected=prop_sites(i,rows,land,roof)
+    assert props==[tuple(map(float,p)) for p in expected]
+    assert len(props)>=8 and len({p[2] for p in props})==3
+    for x,y,v,h in props:
+        l,t,r,b,anchor=BOUNDS[i//5][int(v)]
+        a=x-h*(anchor-l)/(b-t);z=x+h*(r-anchor)/(b-t)
+        ys=[surface(samples,p/RATE) for p in range(math.floor(a*RATE),math.ceil(z*RATE)+1)]
+        assert ys and all(q is not None for q in ys)
+        # Quantized placements must seat the entire base into collision ground.
+        assert max(ys)-.008<=y<=max(ys)+.075,(i,x,y,ys)
+        assert y-min(ys)<=.32
+        x0=max(0,math.floor(a-.20));x1=min(w,math.ceil(z+.20))
+        y0=max(0,math.floor(y-h-.15));y1=min(len(rows),math.ceil(y+.1))
+        assert not any(rows[rr][cc] in 'oCSG^avb=' for rr in range(y0,y1) for cc in range(x0,x1))
+        assert max(d[x0*RATE:x1*RATE+1])<=y-h-.13
+    all_props+=len(props)
+assert len(set(sequences))==30
+assert len(list(ART.glob('props_*.webp')))==6
 decor=(SRC/'LevelDecor.kt').read_text()
 game=(SRC/'GameView.kt').read_text()
-assert set(re.findall(r'R.drawable.(props_[a-z]+)',decor))=={f.stem for f in files}
-assert 'if (low) 2 else 1' in decor and 'if (scene == backdrop && sampled == low) return' in decor
-assert game.index('decor.draw(c, ts')<game.index('mapArt.drawStrip(c,')
-assert 'LANDMARKS[levelIndex].contains(x, y)' in game
-assert 'decor.load(index)' in game and game.count('decor.clear()')==2
-print(f'PASS: {props} static prop placements across 6 themed alpha atlases (18 variants); no overlapping gameplay markers; one live 576 KiB atlas, 144 KiB in Low.')
-print('PASS: theme terrain effects limited to the new landmarks, scenery culled behind actual collision geometry.')
-print('Source/model verification; not a real device visual or FPS test.')
+assert 'PROP_ANCHORS[chapterOf(level)][prop.cell]' in decor
+assert 'prop.floor * ts' in decor and 'ground = CurvedTerrain(CURVED_GROUND[index])' in game
+assert 'ground.feet(x, HB)' in game and 'ground.blocks(x, y, HB, EPS)' in game
+assert game.index('decor.draw(c, ts')<game.index('mapArt.drawCurvedGround(c, ground')
+print(f'PASS: 30 reproducible independent seeded course sequences, {curve_segments} nonflat sampled segments, {all_props} alpha-anchored props with unobstructed support.')
+print('PASS: the visual path, circle tangency and rolling grade share the sampled curve data.')

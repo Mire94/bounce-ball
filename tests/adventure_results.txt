@@ -1,4 +1,4 @@
-PASS: 30 different continuous 10-tile landforms, 199 new ramp tiles, 169 physical cliff/bridge chamfers, 10 optional ledged routes, 516 refined roof samples; all old traps and rings preserve identity.
-PASS: 438 static prop placements across 6 themed alpha atlases (18 variants); no overlapping gameplay markers; one live 576 KiB atlas, 144 KiB in Low.
-PASS: theme terrain effects limited to the new landmarks, scenery culled behind actual collision geometry.
-Source/model verification; not a real device visual or FPS test.
+PASS: 30 new curved courses, 55 hazardous gaps, 32 tunnels, 45 alternate bridges.
+PASS: 225 individual rings and 860 direct traps; every marker has physical support and clearance.
+PASS: 30 reproducible independent seeded course sequences, 18058 nonflat sampled segments, 707 alpha-anchored props with unobstructed support.
+PASS: the visual path, circle tangency and rolling grade share the sampled curve data.

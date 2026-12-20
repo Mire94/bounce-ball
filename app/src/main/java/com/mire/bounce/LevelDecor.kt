@@ -23,8 +23,7 @@ internal class LevelDecor(private val resources: Resources) {
     private var scene: Backdrop? = null
     private var sampled = false
     private var level = 0
-    private val leftY = FloatArray(10)
-    private val rightY = FloatArray(10)
+    private var ground = CurvedTerrain("")
 
     fun prepare(backdrop: Backdrop, low: Boolean) {
         if (scene == backdrop && sampled == low) return
@@ -49,19 +48,9 @@ internal class LevelDecor(private val resources: Resources) {
           catch (_: OutOfMemoryError) { null }
     }
 
-    fun load(index: Int) {
+    fun load(index: Int, terrain: CurvedTerrain) {
         level = index
-        val rows = LEVELS[index].rows
-        val landmark = LANDMARKS[index]
-        for (i in 0 until 10) {
-            val col = landmark.start + i
-            // Find the terrain continuous with bedrock, not a floating deck.
-            var r = rows.lastIndex
-            while (r > 0 && TerrainProfile.isSolid(rows[r - 1][col])) r--
-            val ch = rows[r][col]
-            leftY[i] = r + TerrainProfile.left(ch)
-            rightY[i] = r + TerrainProfile.right(ch)
-        }
+        ground = terrain
     }
 
     fun clear() {
@@ -76,12 +65,19 @@ internal class LevelDecor(private val resources: Resources) {
             bitmapPaint.alpha = if (sampled) 183 else 220
             for (prop in LEVEL_PROPS[level]) {
                 val h = prop.height * ts
-                val half = h * (cell.toFloat() / art.height) * .5f
+                val anchor = PROP_ANCHORS[chapterOf(level)][prop.cell]
+                val scale = h / (anchor.bottom - anchor.top)
+                val left = (anchor.anchor - anchor.left) * scale
+                val right = (anchor.right - anchor.anchor) * scale
                 val x = prop.x * ts - cam
-                val y = (prop.floor + .06f) * ts
-                if (x + half < 0f || x - half > width || y < viewTop || y - h > viewBottom) continue
-                src.set(prop.cell * cell, 0, (prop.cell + 1) * cell, art.height)
-                dst.set(x - half, y - h, x + half, y)
+                val y = prop.floor * ts
+                if (x + right < 0f || x - left > width || y < viewTop || y - h > viewBottom) continue
+                val fx = cell / 256f
+                val fy = art.height / 192f
+                src.set(prop.cell * cell + (anchor.left * fx).toInt(), (anchor.top * fy).toInt(),
+                    prop.cell * cell + kotlin.math.ceil(anchor.right * fx).toInt(),
+                    kotlin.math.ceil(anchor.bottom * fy).toInt())
+                dst.set(x - left, y - h, x + right, y)
                 c.drawBitmap(art, src, dst, bitmapPaint)
             }
         }
@@ -124,19 +120,14 @@ internal class LevelDecor(private val resources: Resources) {
         }
         val world = chapterOf(level)
         markPaint.strokeWidth = ts * (if (world == 3) .095f else .045f)
-        for (i in 1 until 9) {
-            val x = l + i * ts
-            val y0 = (leftY[i] + .025f) * ts
-            val y1 = (rightY[i] + .025f) * ts
-            if (x + ts < 0f || x > width || minOf(y0, y1) > viewBottom || maxOf(y0,y1) < viewTop) continue
-            c.drawLine(x, y0, x + ts, y1, markPaint)
-            // The belt has diagonal direction marks on the rim. No moving
-            // bitmap or extra collision layer is required for this effect.
-            if (world == 4) {
-                val cy = (y0 + y1) * .5f + ts * .12f
-                c.drawLine(x + ts * .36f, cy - ts * .06f, x + ts * .52f, cy, markPaint)
-                c.drawLine(x + ts * .52f, cy, x + ts * .36f, cy + ts * .06f, markPaint)
-            }
+        val start = LANDMARKS[level].start
+        for (i in CurveSamples.RATE until 9 * CurveSamples.RATE) {
+            val wx = start + i * CurveSamples.STEP
+            val x = wx * ts - cam
+            val y0 = (ground.surface(wx) + .025f) * ts
+            val y1 = (ground.surface(wx + CurveSamples.STEP) + .025f) * ts
+            if (!y0.isFinite() || !y1.isFinite() || x+ts < 0f || x > width || minOf(y0,y1)>viewBottom || maxOf(y0,y1)<viewTop) continue
+            c.drawLine(x, y0, x + ts * CurveSamples.STEP, y1, markPaint)
         }
     }
 }

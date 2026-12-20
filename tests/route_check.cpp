@@ -23,22 +23,55 @@ struct State {
     int launches=0, decks=0;
     uint16_t rings=0;
 };
+vector<float> decodeCurve(string const &s){
+    const string digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/";
+    vector<float> q;
+    for(size_t i=0;i+2<s.size();i+=3)
+        q.push_back(s[i]=='_'?NAN:float(digits.find(s[i])*4096+digits.find(s[i+1])*64+digits.find(s[i+2]))/512.f);
+    return q;
+}
 struct Map {
     vector<string> rows;
     vector<float> roof;
     vector<float> roofGrade, roofTangent;
+    float roofStep=.5f;
+    vector<float> land,landGrade,landTangent;
+    void setLand(string const &profile){
+        land=decodeCurve(profile);landGrade.clear();landTangent.clear();
+        for(size_t i=0;i+1<land.size();i++){
+            float g=(land[i+1]-land[i])*8.f;
+            landGrade.push_back(g);landTangent.push_back(g/sqrt(1.f+g*g));
+        }
+    }
+    float groundFeet(float x,float *outGrade=nullptr) const {
+        float best=INF;if(outGrade)*outGrade=0;
+        if(landGrade.empty())return best;
+        int first=max(0,int(floor((x-HB)*8.f))),last=min(int(landGrade.size())-1,int(floor((x+HB)*8.f)));
+        for(int i=first;i<=last;i++){
+            float g=landGrade[i];if(!isfinite(g))continue;
+            float l=i*.125f,px=clamp(x-HB*landTangent[i],l,l+.125f),dx=abs(x-px);
+            if(dx>=HB)continue;
+            float feet=land[i]+g*(px-l)+HB-sqrt(max(0.f,HB*HB-dx*dx));
+            if(feet<best){best=feet;if(outGrade)*outGrade=g;}
+        }
+        return best;
+    }
+    bool blocks(float x,float y) const{return y+HB>groundFeet(x)+EPS;}
+
     void setRoof(string const &profile) {
         roof.clear();roofGrade.clear();roofTangent.clear();
-        for(char ch:profile)roof.push_back((ch<='9'?ch-'0':ch<='Z'?ch-'A'+10:ch-'a'+36)*.25f);
-        for(size_t i=0;i+1<roof.size();i++){float g=(roof[i+1]-roof[i])*2.f;roofGrade.push_back(g);roofTangent.push_back(g/sqrt(1.f+g*g));}
+        roofStep=profile[0]=='@'?.125f:.5f;
+        if(profile[0]=='@')roof=decodeCurve(profile.substr(1));
+        else for(char ch:profile)roof.push_back((ch<='9'?ch-'0':ch<='Z'?ch-'A'+10:ch-'a'+36)*.25f);
+        for(size_t i=0;i+1<roof.size();i++){float g=(roof[i+1]-roof[i])/roofStep;roofGrade.push_back(g);roofTangent.push_back(g/sqrt(1.f+g*g));}
     }
     float roofLimit(float x) const {
         if(roofGrade.empty())return HB;
         float best=HB;
-        int i0=max(0,int(floor((x-HB)*2.f))),i1=min(int(roofGrade.size())-1,int(floor((x+HB)*2.f)));
+        int i0=max(0,int(floor((x-HB)/roofStep))),i1=min(int(roofGrade.size())-1,int(floor((x+HB)/roofStep)));
         for(int i=i0;i<=i1;i++){
             if(roof[i]==0.f&&roof[i+1]==0.f)continue;
-            float l=i*.5f,px=clamp(x+HB*roofTangent[i],l,l+.5f),off=abs(x-px);
+            float l=i*roofStep,px=clamp(x+HB*roofTangent[i],l,l+roofStep),off=abs(x-px);
             if(off>=HB)continue;
             best=max(best,roof[i]+roofGrade[i]*(px-l)+sqrt(max(0.f,HB*HB-off*off)));
         }
@@ -76,7 +109,7 @@ struct Map {
         if(lane=='-')return true;
         for(auto g:gates){
             float mid=(g.left+g.right)*.5f;
-            if(lane=='U' && s.x>=g.left && s.x<=mid && s.y>=g.top)return false;
+            if(lane=='U' && s.x>=g.left+.05f && s.x<=mid && s.y>=g.top)return false;
             if(abs(s.x-mid)<.35f){
                 if(lane=='U'&&s.y>=g.top)return false;
                 if(lane=='L'&&s.y<=g.top+1.4f)return false;
@@ -92,8 +125,8 @@ struct Map {
                 // Reward an actual climb rather than punishing a ground-level
                 // approach before there is a deck to jump onto. Keep the earned
                 // bonus across the exit so there is no priority cliff.
-                if(s.x>=mid+.5f)bias+=float(g.floor-g.top)*2.f;
-                else if(s.x>=g.left-9.f)bias+=max(0.f,min(float(g.floor)-.4f-s.y,float(g.floor-g.top)))*2.f;
+                if(s.x>=mid+.5f)bias+=float(g.floor-g.top)*4.f;
+                else if(s.x>=g.left-13.f)bias+=max(0.f,min(float(g.floor)-.4f-s.y,float(g.floor-g.top)))*4.f;
             }else if(lane=='L'&&s.x>=g.left-9.f&&s.x<=mid+.5f)
                 bias-=max(0.f,g.top+1.4f-s.y)*.65f;
         }
@@ -127,6 +160,7 @@ struct Map {
     }
     float floorBand(State const &s,float lo,float hi) const {
         float best=INF;
+        float curved=groundFeet(s.x);if(curved>=lo&&curved<=hi)best=curved;
         for(int r=max(0,int(floor(lo))-1);r<=min(h-1,int(floor(hi)));r++)
             for(int c=max(0,int(floor(s.x-HB+EPS)));c<=min(w-1,int(floor(s.x+HB-EPS)));c++) {
                 float z=surface(s,r,c);
@@ -161,7 +195,8 @@ struct Map {
     }
     float downhill(State const &s) const {
         if(!s.ground) return 0;
-        float feet=s.y+HB,result=0.f;
+        float feet=s.y+HB,result=0.f,g=0.f;
+        if(abs(groundFeet(s.x,&g)-feet)<=EPS*3.f)return g/sqrt(1.f+g*g);
         for(int r=max(0,int(floor(feet))-1);r<=min(h-1,int(floor(feet))+1);r++)
             for(int c=max(0,int(floor(s.x-HB+EPS)));c<=min(w-1,int(floor(s.x+HB-EPS)));c++){
                 if(abs(surface(s,r,c)-feet)>EPS*3.f)continue;
@@ -205,7 +240,7 @@ struct Map {
         float requestedX=s.x,dx=abs(s.x-ox);
         bool following=s.ground&&s.vy>=0;
         if(following) {
-            float feet=s.y+HB,band=dx+2*EPS;
+            float feet=s.y+HB,band=dx*1.15f+2*EPS;
             float fl=floorBand(s,feet-band,feet+band);
             if(isfinite(fl))s.y=fl-HB;
         }
@@ -232,9 +267,21 @@ struct Map {
             }
         }
         if(following&&s.x!=requestedX){
-            float feet=oldGroundY+HB,band=abs(s.x-ox)+2*EPS;
+            float feet=oldGroundY+HB,band=abs(s.x-ox)*1.15f+2*EPS;
             float fl=floorBand(s,feet-band,feet+band);
             s.y=isfinite(fl)?fl-HB:oldGroundY;
+        }
+        if(s.x!=ox&&blocks(s.x,s.y)){
+            if(following){s.x=ox;s.y=oldGroundY;}
+            else{
+                float safe=ox,blocked=s.x;
+                for(int j=0;j<7;j++){
+                    float mid=(safe+blocked)*.5f;
+                    if(blocks(mid,s.y))blocked=mid;else safe=mid;
+                }
+                s.x=safe;
+            }
+            s.vx=0;
         }
         if(s.x!=ox&&s.y<roofLimit(s.x)-EPS){
             if(following){s.x=ox;s.y=oldGroundY;}
@@ -522,8 +569,49 @@ bool terrainFeatureSmoke(){
     cout<<"SMOKE six localized terrain effects: "<<(pass?"PASS":"FAIL")<<endl;
     return pass;
 }
+bool smoothGroundSmoke(){
+    Map m;m.w=18;m.h=16;m.rows=vector<string>(m.h,string(m.w,' '));
+    const string alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/";
+    string encoded;
+    for(int i=0;i<=m.w*8;i++){
+        float x=i*.125f;
+        // Smooth cosine hill, followed by a valley. Every test surface is
+        // sampled and quantized exactly as in the committed Kotlin data.
+        float y=12.f-1.5f*(1.f-cos(x*float(3.141592653589793)/4.f));
+        int n=int(round(y*512.f));
+        encoded+=alphabet[n/4096];encoded+=alphabet[n/64%64];encoded+=alphabet[n%64];
+    }
+    m.setLand(encoded);
+    auto distance=[&](float x,float y){
+        float smallest=INF;
+        for(size_t i=0;i+1<m.land.size();++i)
+            smallest=min(smallest,m.segDist2(x,y,i*.125f,m.land[i],(i+1)*.125f,m.land[i+1]));
+        return sqrt(smallest);
+    };
+    float maxError=0.f;
+    for(int i=5;i<135;i++){
+        float x=i*.125f+.035f;
+        float y=m.groundFeet(x)-HB;
+        maxError=max(maxError,abs(distance(x,y)-HB));
+    }
+    State s;s.x=.8f;s.y=m.groundFeet(s.x)-HB;s.ground=true;
+    int airborne=0;float worstError=0;
+    for(int i=0;i<440&&s.x<14.9f;i++){
+        m.tick(s,1,false);
+        if(!s.ground)airborne++;
+        worstError=max(worstError,abs(distance(s.x,s.y)-HB));
+    }
+    State uphill;uphill.x=2.f;uphill.y=m.groundFeet(uphill.x)-HB;uphill.ground=true;
+    State downhill;downhill.x=6.f;downhill.y=m.groundFeet(downhill.x)-HB;downhill.ground=true;
+    for(int i=0;i<25;i++){m.tick(uphill,0,false);m.tick(downhill,0,false);}
+    bool pass=maxError<.0025f&&worstError<.004f&&airborne==0&&s.x>=14.9f&&uphill.vx<0&&downhill.vx>0;
+    cout<<"SMOKE curved hill/valley circular tangency, uninterrupted rolling and downhill gravity: "
+        <<(pass?"PASS":"FAIL")<<" contact_error="<<maxError<<" rolling_error="<<worstError<<" airborne="<<airborne<<" reached="<<s.x<<" up_v="<<uphill.vx<<" down_v="<<downhill.vx<<endl;
+    return pass;
+}
 bool smoke(){
-    bool all=terrainFeatureSmoke();
+    bool all=smoothGroundSmoke();
+    all=terrainFeatureSmoke()&&all;
     all=contactSmoke()&&all;
     all=tunnelContactSmoke()&&all;
     all=shallowContactSmoke()&&all;
@@ -609,7 +697,7 @@ int main(int argc,char**argv){
     for(int i=1;i<=count;i++){
         string name;getline(cin,name);Map m;cin>>m.h;cin.ignore();
         for(int r=0;r<m.h;r++){string line;getline(cin,line);m.rows.push_back(line);}
-        m.w=m.rows[0].size();string profile;getline(cin,profile);m.setRoof(profile);
+        m.w=m.rows[0].size();string profile,land;getline(cin,profile);m.setRoof(profile);getline(cin,land);m.setLand(land);
         int gates;cin>>gates;
         for(int j=0;j<gates;j++){Map::Gate g;cin>>g.left>>g.right>>g.top>>g.floor;m.gates.push_back(g);}
         cin>>m.landmark>>m.landmarkFloor;cin.ignore();

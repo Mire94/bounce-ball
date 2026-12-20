@@ -1,38 +1,35 @@
 package com.mire.bounce
 
-/** A traversable solid bridge with a separate lower passage. The tile grid
- * provides both collision surfaces; this metadata only locates the themed
- * recessed arch and the route-validation gate. */
 internal data class SplitPassage(val left: Int, val right: Int, val top: Int, val floor: Int)
 internal val SPLIT_PASSAGES = listOf(
-    listOf(SplitPassage(22, 31, 8, 12)), // 01
-    listOf(SplitPassage(43, 53, 8, 12)), // 02
-    listOf(SplitPassage(44, 54, 8, 12)), // 03
-    listOf(SplitPassage(18, 29, 7, 11)), // 04
-    listOf(SplitPassage(46, 58, 8, 12)), // 05
-    listOf(SplitPassage(35, 45, 11, 15)), // 06
-    listOf(SplitPassage(46, 57, 10, 14)), // 07
-    listOf(SplitPassage(17, 29, 7, 11)), // 08
-    listOf(SplitPassage(36, 48, 6, 11)), // 09
-    listOf(SplitPassage(48, 61, 5, 10)), // 10
-    listOf(SplitPassage(34, 45, 11, 15), SplitPassage(91, 100, 10, 14)), // 11
-    listOf(SplitPassage(39, 51, 7, 12)), // 12
-    listOf(SplitPassage(54, 66, 10, 15), SplitPassage(97, 107, 8, 12)), // 13
-    listOf(SplitPassage(18, 30, 8, 13), SplitPassage(106, 116, 10, 14)), // 14
-    listOf(SplitPassage(52, 65, 7, 12), SplitPassage(104, 115, 5, 9)), // 15
-    listOf(SplitPassage(18, 31, 7, 12)), // 16
-    listOf(SplitPassage(39, 51, 9, 14), SplitPassage(106, 118, 11, 16)), // 17
-    listOf(SplitPassage(25, 39, 7, 12), SplitPassage(110, 121, 8, 12)), // 18
-    listOf(SplitPassage(29, 42, 6, 11), SplitPassage(115, 127, 5, 10)), // 19
-    listOf(SplitPassage(29, 43, 5, 10), SplitPassage(111, 124, 11, 16)), // 20
-    listOf(SplitPassage(36, 49, 12, 17), SplitPassage(92, 105, 6, 11)), // 21
-    listOf(SplitPassage(18, 32, 8, 13), SplitPassage(96, 109, 10, 15)), // 22
-    listOf(SplitPassage(57, 71, 9, 14), SplitPassage(116, 129, 12, 17)), // 23
-    listOf(SplitPassage(19, 34, 7, 12), SplitPassage(109, 123, 5, 10)), // 24
-    listOf(SplitPassage(37, 51, 12, 17), SplitPassage(94, 108, 8, 13)), // 25
-    listOf(SplitPassage(30, 44, 11, 16), SplitPassage(97, 111, 7, 12)), // 26
-    listOf(SplitPassage(25, 40, 9, 14), SplitPassage(112, 127, 9, 14)), // 27
-    listOf(SplitPassage(14, 29, 13, 18), SplitPassage(88, 103, 11, 16)), // 28
-    listOf(SplitPassage(19, 34, 8, 13), SplitPassage(113, 128, 9, 14)), // 29
-    listOf(SplitPassage(25, 41, 9, 14), SplitPassage(102, 118, 9, 14)), // 30
+    listOf(SplitPassage(33, 48, 11, 15)),
+    listOf(SplitPassage(100, 115, 11, 16)),
+    listOf(SplitPassage(76, 94, 12, 16)),
+    listOf(SplitPassage(97, 115, 12, 16)),
+    listOf(SplitPassage(39, 54, 11, 16)),
+    listOf(SplitPassage(55, 70, 12, 16)),
+    listOf(SplitPassage(130, 148, 14, 17)),
+    listOf(SplitPassage(113, 128, 13, 17)),
+    listOf(SplitPassage(108, 123, 13, 17)),
+    listOf(SplitPassage(57, 76, 11, 16)),
+    listOf(SplitPassage(35, 55, 14, 18)),
+    listOf(SplitPassage(81, 99, 13, 18)),
+    listOf(SplitPassage(115, 131, 9, 13)),
+    listOf(SplitPassage(32, 48, 13, 17), SplitPassage(195, 214, 9, 14)),
+    listOf(SplitPassage(55, 71, 12, 15), SplitPassage(239, 257, 12, 16)),
+    listOf(SplitPassage(116, 136, 11, 15)),
+    listOf(SplitPassage(58, 78, 14, 19)),
+    listOf(SplitPassage(133, 153, 12, 16), SplitPassage(244, 262, 12, 16)),
+    listOf(SplitPassage(78, 94, 12, 15), SplitPassage(275, 295, 10, 14)),
+    listOf(SplitPassage(87, 104, 14, 19), SplitPassage(271, 289, 10, 15)),
+    listOf(SplitPassage(33, 53, 12, 16), SplitPassage(259, 280, 10, 14)),
+    listOf(SplitPassage(162, 182, 10, 15), SplitPassage(277, 296, 10, 15)),
+    listOf(SplitPassage(111, 132, 13, 16), SplitPassage(269, 289, 13, 18)),
+    listOf(SplitPassage(13, 31, 15, 20), SplitPassage(280, 298, 10, 14)),
+    listOf(SplitPassage(61, 79, 12, 17), SplitPassage(257, 276, 13, 16)),
+    listOf(SplitPassage(83, 103, 15, 19), SplitPassage(290, 308, 11, 15)),
+    listOf(SplitPassage(73, 91, 14, 17), SplitPassage(238, 255, 14, 19)),
+    listOf(SplitPassage(46, 65, 16, 21), SplitPassage(166, 184, 11, 16)),
+    listOf(SplitPassage(42, 61, 16, 21), SplitPassage(247, 266, 14, 18)),
+    listOf(SplitPassage(79, 98, 11, 16), SplitPassage(275, 295, 12, 16)),
 )

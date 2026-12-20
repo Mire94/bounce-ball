@@ -213,7 +213,7 @@ internal class MapArt(private val resources: Resources) {
             shape.moveTo(left, 0f)
             shape.lineTo(left, layout.depth[span.first] * ts)
             for (run in span.runs) {
-                val xx = run.last * 0.5f * ts - camera
+                val xx = run.last * layout.step * ts - camera
                 val yy = layout.depth[run.last] * ts
                 roofLine.lineTo(xx, yy)
                 shape.lineTo(xx, yy)
@@ -456,30 +456,78 @@ internal class MapArt(private val resources: Resources) {
         paint.shader = null
     }
 
+    /** One continuous textured path per visible island. Fine height samples
+     * are shared with circular contact; rim follows the very same contour. */
+    fun drawCurvedGround(c: Canvas, ground: CurvedTerrain, width: Float, bottom: Float) {
+        val step = ts * CurveSamples.STEP
+        val firstVisible = maxOf(0, kotlin.math.floor((camera - ts) / step).toInt())
+        val lastVisible = kotlin.math.ceil((camera + width + ts) / step).toInt()
+        for (span in ground.spans) {
+            val first = maxOf(span.first, firstVisible)
+            val last = minOf(span.last, lastVisible)
+            if (last <= first) continue
+            val lx = first * step - camera
+            val rx = last * step - camera
+            val under = maxOf(bottom + ts * 2f, ground.height[first] * ts + ts * 3f, ground.height[last] * ts + ts * 3f)
+            shape.rewind()
+            roofLine.rewind()
+            shape.moveTo(lx, ground.height[first] * ts)
+            roofLine.moveTo(lx, ground.height[first] * ts + ts * .035f)
+            for (i in first + 1..last) {
+                val x = i * step - camera
+                val y = ground.height[i] * ts
+                shape.lineTo(x, y)
+                roofLine.lineTo(x, y + ts * .035f)
+            }
+            shape.lineTo(rx, under)
+            shape.lineTo(lx, under)
+            shape.close()
+            fill(body, material.base)
+            c.drawPath(shape, paint)
+            // A second narrow polygon follows the same sampled contour.
+            // Unlike clipping/stroking a whole bitmap, it stays inexpensive.
+            shape.rewind()
+            shape.moveTo(lx, ground.height[first] * ts)
+            for (i in first + 1..last)
+                shape.lineTo(i * step - camera, ground.height[i] * ts)
+            for (i in last downTo first)
+                shape.lineTo(i * step - camera, (ground.height[i] + .18f) * ts)
+            shape.close()
+            solid((material.cap and 0x00ffffff) or 0xa6000000.toInt())
+            c.drawPath(shape, paint)
+            solid((material.accent and 0x00ffffff) or 0x82000000.toInt())
+            paint.style = Paint.Style.STROKE
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = ts * .045f
+            c.drawPath(roofLine, paint)
+            paint.style = Paint.Style.FILL
+        }
+    }
+
     /** Tapered, continuous one-way deck. Its upper surface stays at physics Y. */
     fun drawPlatformStrip(c: Canvas, l: Float, t: Float, right: Float, leftEnd: Boolean, rightEnd: Boolean) {
         val r = right + (if (rightEnd) 0f else 0.5f)
-        val lip = ts * 0.31f
-        val depth = ts * 0.35f
+        val lip = minOf(ts * 0.48f, (r-l)*0.28f)
+        val engineered = material == Material.CITY || material == Material.ROOFTOP
+        val depth = ts * (if (engineered) .38f else .62f)
         val lowerL = l + (if (leftEnd) lip else 0f)
         val lowerR = r - (if (rightEnd) lip else 0f)
-        shape.reset()
+        shape.rewind()
         shape.moveTo(l, t)
         shape.lineTo(r, t)
-        shape.lineTo(r, t + ts * 0.075f)
-        shape.quadTo(r, t + ts * 0.17f, lowerR, t + depth)
-        shape.lineTo(lowerL, t + depth)
-        shape.quadTo(l, t + ts * 0.17f, l, t + ts * 0.075f)
+        shape.cubicTo(r, t + depth * .35f, lowerR + lip * .2f, t + depth, lowerR, t + depth)
+        shape.quadTo((l+r)*.5f, t + depth * 1.2f, lowerL, t + depth)
+        shape.cubicTo(lowerL - lip * .2f, t + depth, l, t + depth * .35f, l, t)
         shape.close()
-        val engineered = material == Material.CITY || material == Material.ROOFTOP
         fill(if (engineered) metal else body, material.base)
         c.drawPath(shape, paint)
-        paint.shader = null
-        flatRim(c, l, t, r, ts * 0.10f)
-        solid(0xb81a242b.toInt())
-        c.drawRect(lowerL, t + ts * 0.29f, lowerR, t + depth, paint)
-        solid(material.accent)
-        c.drawRect(lowerL, t + ts * 0.13f, lowerR, t + ts * 0.16f, paint)
+        c.save()
+        c.clipPath(shape)
+        flatRim(c, l, t, r, ts * .10f)
+        c.restore()
+        solid((material.accent and 0x00ffffff) or 0x99000000.toInt())
+        c.drawLine(l + lip * .2f, t + ts * .115f, r - lip * .2f, t + ts * .115f, paint)
         if (!low && engineered) {
             solid(0xffd0dbe1.toInt())
             var xx = l + ts * 0.5f

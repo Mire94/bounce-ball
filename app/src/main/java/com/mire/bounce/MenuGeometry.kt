@@ -54,29 +54,27 @@ internal object MenuGeometry {
         val quit: MenuBox
         val credit: MenuBox
         if (landscape) {
-            val rail = min(sw * 0.435f, sh * 0.95f) / sw
-            val gap = sh * 0.052f / sw
-            val scene = rail + gap
-            title = box(0f, 0.005f, rail, 0.30f)
-            play = box(0f, 0.325f, rail, 0.475f)
-            newGame = box(0f, 0.495f, rail, 0.62f)
-            levels = box(0f, 0.64f, (rail - gap * 0.45f) / 2f, 0.77f)
-            settings = box((rail + gap * 0.45f) / 2f, 0.64f, rail, 0.77f)
-            quit = box(0f, 0.79f, rail, 0.905f)
-            credit = box(0f, 0.93f, rail, 0.99f)
-            hero = box(scene, 0f, 1f, 0.744f)
-            progress = box(scene, 0.775f, 1f, 0.99f)
+            val rail = min(sw * .46f, sh * 1.05f) / sw
+            val gap = sh * .06f / sw
+            title = box(0f, .025f, rail, .20f)
+            progress = box(0f, .205f, rail, .31f)
+            play = box(0f, .37f, rail, .51f)
+            newGame = box(0f, .535f, rail, .655f)
+            levels = box(0f, .68f, (rail - gap * .42f)/2f, .79f)
+            settings = box((rail + gap * .42f)/2f, .68f, rail, .79f)
+            quit = box(0f, .81f, rail, .91f)
+            credit = box(0f, .94f, rail, .995f)
+            hero = box(rail+gap, .02f, 1f, .98f)
         } else {
-            // Compact fallback during unexpected configuration changes.
-            title = box(0f, 0f, 1f, 0.14f)
-            hero = box(0f, 0.15f, 1f, 0.40f)
-            progress = box(0f, 0.42f, 1f, 0.51f)
-            play = box(0f, 0.53f, 1f, 0.64f)
-            newGame = box(0f, 0.66f, 1f, 0.76f)
-            levels = box(0f, 0.78f, 0.485f, 0.86f)
-            settings = box(0.515f, 0.78f, 1f, 0.86f)
-            quit = box(0f, 0.88f, 1f, 0.95f)
-            credit = box(0f, 0.965f, 1f, 0.997f)
+            title = box(0f, .005f, 1f, .12f)
+            hero = box(0f, .13f, 1f, .395f)
+            progress = box(0f, .41f, 1f, .49f)
+            play = box(0f, .52f, 1f, .64f)
+            newGame = box(0f, .66f, 1f, .76f)
+            levels = box(0f, .78f, .485f, .86f)
+            settings = box(.515f, .78f, 1f, .86f)
+            quit = box(0f, .88f, 1f, .95f)
+            credit = box(0f, .965f, 1f, .997f)
         }
 
         val options = ArrayList<MenuBox>(8)
@@ -85,8 +83,8 @@ internal object MenuGeometry {
                 val row = i / 2
                 val col = i % 2
                 val x = if (col == 0) 0.035f else 0.52f
-                val y = 0.20f + row * 0.195f
-                options.add(box(x, y, x + 0.445f, y + 0.15f))
+                val y = 0.205f + row * 0.19f
+                options.add(box(x, y, x + 0.445f, y + 0.16f))
             }
         } else {
             for (i in 0 until 8) {

@@ -1,9 +1,8 @@
-PASS: 408 -> 790 direct traps, +382; trap density strictly increases at every stage.
-World 1: 10.2–13.3 traps per 100 columns, 26 close floor pairs.
-World 2: 13.5–15.8 traps per 100 columns, 34 close floor pairs.
-World 3: 16.5–17.9 traps per 100 columns, 41 close floor pairs.
-World 4: 18.3–21.0 traps per 100 columns, 53 close floor pairs.
-World 5: 21.1–23.9 traps per 100 columns, 74 close floor pairs.
-World 6: 24.2–26.5 traps per 100 columns, 97 close floor pairs.
-PASS: tighter hazards remain on their original shifted mounts; no excessive continuous hazard strips.
-Structural difficulty metrics, not measured human play difficulty.
+World 1: 46 direct hazards, 4.9 per 100 columns, 9–10 per stage.
+World 2: 68 direct hazards, 6.3 per 100 columns, 12–15 per stage.
+World 3: 96 direct hazards, 7.6 per 100 columns, 16–21 per stage.
+World 4: 164 direct hazards, 11.0 per 100 columns, 26–39 per stage.
+World 5: 229 direct hazards, 13.3 per 100 columns, 43–49 per stage.
+World 6: 257 direct hazards, 13.5 per 100 columns, 45–55 per stage.
+PASS: 860 traps in the new campaign; chapter-level density increases.
+Real player difficulty and pacing still require device playtesting.

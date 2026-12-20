@@ -47,7 +47,7 @@ assert 'grid[r][c] = \' \'\n                            runRingMask' in game
 assert 'ringTotal = def.ringTotal\n        rings = 0\n        runRingMask = 0' in game
 respawn=game.split('private fun respawnAtCheckpoint()',1)[1].split('private fun onTap()',1)[0]
 assert not re.search(r'\b(rings|runRingMask|ringTotal|ringBits)\b',respawn)
-assert 'c.drawText("RINGS "' in game and '"RINGS COLLECTED"' in menu
+assert 'c.drawText("RINGS "' in game and '"Rings $ringText"' in menu
 assert 'stageRingLabels[i]' in game and 'ringLabel' in menu
 assert 'ringCountText' in game and 'Rings $ringCountText' in game
 print('PASS: actual source wires ring totals, unique persistent identities, checkpoint/restart, HUD, menu, level cards and completion overlays; no score labels or calculation.')
