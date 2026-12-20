@@ -74,7 +74,10 @@ jobs:
             unzip -tq "$apk"
             info="$("$apksigner" verify --verbose --print-certs "$apk")"
             printf '%s\n' "$info"
-            cert="$(printf '%s\n' "$info" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+            # Android build-tools use two different labels for the signer.
+            test "$(printf '%s\n' "$info" | sed -n 's/^Number of signers: //p')" = 1
+            cert="$(printf '%s\n' "$info" | awk '/certificate SHA-256 digest:/ && (/^Signer #[0-9]+ / || /^V[0-9]+(\.[0-9]+)? Signer/) { print $NF }' | tr '[:upper:]' '[:lower:]' | sort -u)"
+            [[ "$cert" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Could not identify a unique APK signer"; exit 1; }
             test "$cert" = "$expected" || { echo "::error::APK signer differs from pinned certificate"; exit 1; }
           }
           package_info() { "$aapt" dump badging "$1" | sed -n '1p'; }

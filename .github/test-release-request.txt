@@ -1,1 +1,1 @@
-Signed test APK requested at 2026-12-20T00:17:13 UTC
+Retry signed test APK: support current Android signature verifier output (2026-12-20T00:20:16.169Z)
