@@ -145,26 +145,41 @@ jobs:
             --notes "$notes" \
             --prerelease --latest=false
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isPrerelease,assets
-      - name: Remove explicitly superseded test prereleases
+      - name: Remove explicitly superseded test release and tags
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           current="test-${GITHUB_SHA:0:7}"
-          # Confirm the replacement contains the expected downloadable APK before
-          # deleting anything. Only these explicitly approved superseded releases
-          # are removed; their Git tags and all other releases remain unchanged.
+          # Never remove the working download until its replacement is verified.
           verified="$(gh release view "$current" --repo "$GITHUB_REPOSITORY" --json isPrerelease,assets --jq '.isPrerelease and any(.assets[]; .name == "BounceBall.apk" and .size > 0)')"
           test "$verified" = true
           releases="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isPrerelease,isDraft)"
-          for tag in test-da0c427 test-ad68f7c; do
-            if ! jq -e --arg tag "$tag" 'any(.[]; .tagName == $tag)' <<< "$releases" >/dev/null; then
-              echo "Already removed: $tag"
-              continue
+          # Exact previously inspected commits only. Do not touch unrelated tags/branches.
+          approved=(
+            'test-18a741d:18a741d054fd9a1ecf8ade911637c032901767a5'
+            'test-ad68f7c:ad68f7c48bbdc5c06b9fbe892b3e6766fff336b2'
+            'test-da0c427:da0c427928a2dbe55a3be299ad0a8e8d6c60a1f2'
+          )
+          for entry in "${approved[@]}"; do
+            tag="${entry%%:*}"; expected="${entry#*:}"
+            test "$tag" != "$current"
+            refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")"
+            actual="$(jq -r --arg ref "refs/tags/$tag" '.[] | select(.ref==$ref) | .object.sha' <<< "$refs")"
+            if [[ -n "$actual" && "$actual" != "$expected" ]]; then
+              echo "::error::Tag $tag moved; refusing deletion."
+              exit 1
             fi
-            valid="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,name,assets --jq '.isPrerelease and (.isDraft | not) and .name == "Bounce Ball (Test)" and (.assets | length == 1) and .assets[0].name == "BounceBall.apk"')"
-            test "$valid" = true || { echo "::error::Unexpected release contents for $tag; refusing deletion."; exit 1; }
-            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
-            echo "Removed obsolete prerelease: $tag (source tag retained)"
+            if jq -e --arg tag "$tag" 'any(.[]; .tagName == $tag)' <<< "$releases" >/dev/null; then
+              test "$tag" = 'test-18a741d' || { echo "::error::Unexpected release on $tag; refusing deletion."; exit 1; }
+              valid="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,name,assets --jq '.isPrerelease and (.isDraft | not) and .name == "Bounce Ball (Test)" and (.assets | length == 1) and .assets[0].name == "BounceBall.apk"')"
+              test "$valid" = true || { echo "::error::Unexpected release contents for $tag; refusing deletion."; exit 1; }
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+              echo "Removed superseded prerelease: $tag"
+            fi
+            if [[ -n "$actual" ]]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag"
+              echo "Removed superseded Git tag: $tag"
+            fi
           done

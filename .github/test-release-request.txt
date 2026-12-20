@@ -1,1 +1,1 @@
-Build rolling terrain, full pause menu and 675 rings; remove superseded test APKs.
+Compile compact pause menu; retire previous test APK and all three superseded test tags after publication.
