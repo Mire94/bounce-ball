@@ -1,4 +1,4 @@
 PASS: all 30 stages are 44–64 tiles tall with 14–38 tiles of genuine elevation change.
-PASS: 77 fitted underground rooms and 154 grounded archways; every portal has clearance and both feet supported.
+PASS: 77 fitted underground rooms and 154 integrated mouths; both ends meet sampled floor and roof.
 PASS: measured FPS at 60, 30, 20 and 15 posted frames/sec; live counter is anchored beneath lives and reset outside play.
 Independent source and timing/geometry models; no Android build, device FPS measurement or render verification.

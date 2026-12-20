@@ -20,13 +20,13 @@ def model(w,h,il,it,ir,ib):
               box(0,.535,rail,.655),box(0,.68,(rail-gap*.42)/2,.79),
               box((rail+gap*.42)/2,.68,rail,.79),box(0,.81,rail,.91),
               box(0,.94,rail,.995),box(rail+gap,.02,1,.98)]
-        options=[box((.035,.52)[i%2],.205+(i//2)*.19,
-                     (.035,.52)[i%2]+.445,.205+(i//2)*.19+.16) for i in range(8)]
+        options=[box((.035,.52)[i%2],.18+(i//2)*.166,
+                     (.035,.52)[i%2]+.445,.18+(i//2)*.166+.145) for i in range(8)]
     else:
         home=[box(0,.005,1,.12),box(0,.13,1,.395),box(0,.41,1,.49),
               box(0,.52,1,.64),box(0,.66,1,.76),box(0,.78,.485,.86),
               box(.515,.78,1,.86),box(0,.88,1,.95),box(0,.965,1,.997)]
-        options=[box(.015,.18+i*.101,.985,.18+i*.101+.087) for i in range(8)]
+        options=[box(.015,.17+i*.084,.985,.17+i*.084+.073) for i in range(8)]
     chapter_cols=3 if landscape else 2;chapter_rows=6//chapter_cols
     gx=.024;gy=.028
     cw=(1-gx*(chapter_cols-1))/chapter_cols;ch=(.66-gy*(chapter_rows-1))/chapter_rows
@@ -49,7 +49,8 @@ def model(w,h,il,it,ir,ib):
                         (.035,.52)[i%2]+.445,.22+(i//2)*.30+.255) for i in range(4)]
     else:
         difficulty=[box(.035,.18+i*.163,.965,.18+i*.163+.14) for i in range(4)]
-    return (l,t,r,b),home,options,chapters+[back],[banner]+cards+[back],difficulty+[back]
+    reset=[box(.12,.66,.475,.83),box(.525,.66,.88,.83)] if landscape else [box(.075,.64,.925,.76),box(.075,.79,.925,.91)]
+    return (l,t,r,b),home,options+[back],chapters+[back],[banner]+cards+[back],difficulty+[back],reset
 
 def check(bounds, boxes):
     l,t,r,b=bounds
@@ -61,6 +62,6 @@ def check(bounds, boxes):
 for size in SCREENS:
     bounds,*screens=model(*size)
     for boxes in screens: check(bounds,boxes)
-    assert len(screens[1])==8 and len(screens[2])==7 and len(screens[3])==7 and len(screens[4])==5
-    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Difficulty, Worlds and Stages fit with no overlapping boxes.")
+    assert len(screens[1])==9 and len(screens[2])==7 and len(screens[3])==7 and len(screens[4])==5 and len(screens[5])==2
+    print(f"PASS {size[0]}x{size[1]}: Home, Settings, Difficulty, Reset confirmation, Worlds and Stages fit with no overlapping boxes.")
 print("Independent geometry model only; Android rendering has not been tested.")

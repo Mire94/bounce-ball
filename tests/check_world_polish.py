@@ -1,7 +1,8 @@
 """Source-only geometry checks. No Android APK build or device launch."""
 from pathlib import Path
 from math import hypot
-from validate_levels import read_levels, read_profiles
+from validate_levels import read_levels, read_profiles, read_ground
+from design_levels import decode
 from check_scenery import dimensions
 import re
 import zipfile
@@ -20,38 +21,40 @@ assert backdrops==[world for world in expected for _ in range(5)]
 assert re.findall(r'Chapter\("[^"]+", Backdrop\.([A-Z_]+)',(SRC/'Chapters.kt').read_text())==expected
 print('PASS: six sequential worlds, 5 stages each, exact scenery/selector correspondence.')
 
-def camera(previous,y,r,ts,controls_top,it,h):
-    bottom=max(controls_top-ts*.2,h*.34)
-    top=min(bottom-ts*2,max(it+ts*1.2,h*.18))
-    lower=max(0,(y+r)*ts-bottom);upper=max(lower,(y-r)*ts-top)
-    return min(max(previous,lower),upper)
+def camera(y,r,ts,controls_top,it,h):
+    top=it+ts*(1.40+r)
+    bottom=max(top,controls_top-ts*(r+.16))
+    target=min(max(h*.50,top),bottom)
+    return y*ts-target
 sizes=[(1280,720,20,20,20,20),(1920,1080,30,30,30,30),
        (2400,1080,110,20,20,20),(2340,1080,20,20,110,20),
        (1024,768,10,10,10,10),(800,480,10,10,10,10),
        (720,1280,20,20,20,20),(480,320,10,10,10,10)]
 cases=0
-for name,rows,_ in levels:
-    for marker in 'SC':
-        y=next(r for r,row in enumerate(rows) if marker in row)
-        for w,h,il,it,ir,ib in sizes:
-            ts=h/12
-            for scale in (.82,1,1.18,1.35):
-                s=max(h*.14,min(min(h*.23,w*.16)*scale,min(h*.32,w*.26)))
-                control_top=h-ib-max(h*.035,s*.22)-s*1.25 # jump is tallest in both hands
-                for _ in (False,True):
-                    # check initial ball and the settled contact at floor y+1
-                    offset=camera(0,y+.5,.4,ts,control_top,it,h)
-                    assert (y+.9)*ts-offset<control_top
-                    offset=camera(offset,y+.6,.4,ts,control_top,it,h)
-                    assert (y+1)*ts-offset <= control_top-ts*.2+1e-6
-                    assert (y+.2)*ts-offset >= 0
-                    # Rising ball stays in the view; landing stays above controls.
-                    for yy in [y+.6,max(.4,y-1.5),max(.4,y-3),y+.6]:
-                        offset=camera(offset,yy,.4,ts,control_top,it,h)
-                        assert (yy-.4)*ts-offset>=-1e-6
-                        assert (yy+.4)*ts-offset<=control_top+1e-6
-                    cases+=1
-print(f'PASS: {cases} spawn/checkpoint positions above the tallest touch control, including four sizes and both hands.')
+for (name,rows,_),encoded in zip(levels,read_ground()):
+    ys=[z for z in decode(encoded) if z is not None]
+    points=[float(next(r for r,row in enumerate(rows) if marker in row))+.6 for marker in "SC"]
+    # Test every change of elevation (in 1/4-tile steps), including values
+    # close to the world top and bottom, plus ordinary jumps.
+    points+=list(range(int(min(ys)*4),int(max(ys)*4)+1))
+    points=points[:2]+[y/4-.4 for y in points[2:]]
+    points.extend([.4,len(rows)+1.5])
+    for w,h,il,it,ir,ib in sizes:
+        ts=h/12
+        for scale in (.82,1,1.18,1.35):
+            s=max(h*.14,min(min(h*.23,w*.16)*scale,min(h*.32,w*.26)))
+            control_top=h-ib-max(h*.035,s*.22)-s*1.25
+            for _ in (False,True):
+                for y in points:
+                    for yy in (y,max(.4,y-2.5)):
+                        offset=camera(yy,.4,ts,control_top,it,h)
+                        onscreen=yy*ts-offset
+                        assert onscreen-.4*ts>=0 and onscreen+.4*ts<=control_top+1e-6
+                        # The ball stays centered at the same safe target,
+                        # independent of height or previous camera position.
+                        assert abs(onscreen-h*.5)<1e-5 or onscreen< h*.5
+                        cases+=1
+print(f'PASS: {cases} centered camera positions across all 30 elevation ranges, jumps, spawns, checkpoints and eight screens.')
 
 def segment(x,y,ax,ay,bx,by):
     dx=bx-ax;dy=by-ay
@@ -80,7 +83,7 @@ game=(SRC/'GameView.kt').read_text()
 assert 'B_PLAY -> startGame(unlocked - 1)' in game and 'B_NEW_GAME -> screen = Screen.DIFFICULTY' in game and 'startGame(0)' in game
 assert 'B_CHAPTER_BACK -> screen = Screen.LEVELS' in game
 assert 'if (isUnlocked(index)) startGame(index)' in game
-assert 'PlayCamera.offset(camY' in game and 'c.translate(0f, -camY)' in game
+assert 'PlayCamera.offset(y, HB' in game and 'c.translate(0f, -camY)' in game
 assert 'HazardGeometry.hitsSpikes' in game and 'HazardGeometry.hitsSaw' in game
 assert dimensions(ART/'menu_moonlit.webp')==(864,486)
 assert (ART/'menu_moonlit.webp').stat().st_size<120*1024

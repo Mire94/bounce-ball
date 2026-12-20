@@ -24,6 +24,7 @@ internal data class MenuLayout(
     val credit: MenuBox,
     val options: List<MenuBox>,
     val difficultyCards: List<MenuBox>,
+    val resetActions: List<MenuBox>,
     val chapterCards: List<MenuBox>,
     val stageBanner: MenuBox,
     val levelCards: List<MenuBox>,
@@ -84,13 +85,13 @@ internal object MenuGeometry {
                 val row = i / 2
                 val col = i % 2
                 val x = if (col == 0) 0.035f else 0.52f
-                val y = 0.205f + row * 0.19f
-                options.add(box(x, y, x + 0.445f, y + 0.16f))
+                val y = 0.18f + row * 0.166f
+                options.add(box(x, y, x + 0.445f, y + 0.145f))
             }
         } else {
             for (i in 0 until 8) {
-                val y = 0.18f + i * 0.101f
-                options.add(box(0.015f, y, 0.985f, y + 0.087f))
+                val y = 0.17f + i * 0.084f
+                options.add(box(0.015f, y, 0.985f, y + 0.073f))
             }
         }
 
@@ -105,6 +106,14 @@ internal object MenuGeometry {
                 box(.035f, y, .965f, y + .14f)
             }
         }
+
+        val resetActions = if (landscape) listOf(
+            box(.12f, .66f, .475f, .83f),
+            box(.525f, .66f, .88f, .83f)
+        ) else listOf(
+            box(.075f, .64f, .925f, .76f),
+            box(.075f, .79f, .925f, .91f)
+        )
 
         // Six illustrated worlds, each containing exactly five levels.
         val chapterCols = if (landscape) 3 else 2
@@ -134,6 +143,6 @@ internal object MenuGeometry {
         val levelBack = MenuBox(safe.cx - backWidth / 2f, safe.top + sh * 0.865f,
             safe.cx + backWidth / 2f, safe.top + sh * 0.99f)
         return MenuLayout(safe, title, hero, progress, play, newGame, levels, settings, quit, credit,
-            options, difficultyCards, chapters, banner, cards, levelBack)
+            options, difficultyCards, resetActions, chapters, banner, cards, levelBack)
     }
 }

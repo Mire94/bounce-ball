@@ -7,7 +7,7 @@ from design_levels import decode, surface, RATE
 ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/'app/src/main/java/com/mire/bounce'
 ground=read_ground();roofs=read_profiles();splits=read_splits();levels=read_levels()
-portal_count=rooms=0
+mouth_count=rooms=0
 reliefs=[]
 for i,((name,rows,_),land,roof,gates) in enumerate(zip(levels,ground,roofs,splits)):
     g=decode(land);d=decode(roof[1:])
@@ -31,23 +31,32 @@ for i,((name,rows,_),land,roof,gates) in enumerate(zip(levels,ground,roofs,split
             x=l+(r-l)*k/count
             floor=surface(g,x);top=upper(x)
             assert floor is not None and top is not None and floor-top>=.9,(name,x,floor,top)
-        for center in (l+1.07,r-1.07):
-            lo,hi=center-1.03,center+1.03
-            yl,yr=surface(g,lo),surface(g,hi)
-            crown=max(upper(lo),upper(center),upper(hi))+.17
-            assert min(yl,yr)-crown>=.95,(name,center,yl,yr,crown)
-            portal_count+=1
+        # The open side-cut mouth is a continuation of the actual terrain.
+        width=min((3.6,3.15,2.5,3.4,2.15,2.0)[i//5],(r-l)*.30)
+        def mouth_top(x):
+            floor=surface(g,x);roof=upper(x)
+            t=max(0,min(1,min(x-l,r-x)/width))
+            blend=t*t*(3-2*t)
+            return floor-.045-(floor-.045-roof)*blend
+        for edge,inner in ((l,l+width),(r,r-width)):
+            assert abs(mouth_top(edge)-(surface(g,edge)-.045))<1e-6
+            assert abs(mouth_top(inner)-upper(inner))<1e-6
+            for k in range(33):
+                x=edge+(inner-edge)*k/32
+                assert upper(x)-1e-6<=mouth_top(x)<=surface(g,x)+1e-6
+            mouth_count+=1
         rooms+=1
-assert rooms==77 and portal_count==154
+assert rooms==77 and mouth_count==154
 print(f"PASS: all {len(levels)} stages are 44–64 tiles tall with {min(reliefs):.0f}–{max(reliefs):.0f} tiles of genuine elevation change.")
-print(f"PASS: {rooms} fitted underground rooms and {portal_count} grounded archways; every portal has clearance and both feet supported.")
+print(f"PASS: {rooms} fitted underground rooms and {mouth_count} integrated mouths; both ends meet sampled floor and roof.")
 game=(SRC/'GameView.kt').read_text();art=(SRC/'MapArt.kt').read_text();fps=(SRC/'FrameRateCounter.kt').read_text()
 assert 'holder.unlockCanvasAndPost(canvas)' in game and 'if (playing && showFps) fps.recordPostedFrame(System.nanoTime())' in game
 assert game.index('holder.unlockCanvasAndPost(canvas)')<game.index('fps.recordPostedFrame(System.nanoTime())')
 assert 'if (!playing || !showFps) fps.reset()' in game and 'fpsRect.set(leftEdge, fpsTop' in game
 assert 'frames * 1_000_000_000.0 / elapsed' in fps and '750_000_000L' in fps
 assert 'drawRoom(c, span.left.toFloat(), span.right.toFloat()' in art
-assert 'ground.surface(xx)' in art and 'wallH * 2.25f' in art and 'drawBitmap(sprite, null, doorRect, paint)' in art
+assert 'ground.surface(xx)' in art and 'wallH * 2.25f' in art and 'drawMouth(c, left, right, mouth, true' in art and 'drawMouth(c, left, right, mouth, false' in art
+assert 'drawDoor(' not in art and 'portalSprite' not in art
 assert 'c.drawRect(left + fade, 0f' not in art and 'deepBody = body?.let' in art
 # Independent timing model, using delivered frame times rather than target rate.
 for expected,interval in [(60,16666667),(30,33333333),(20,50000000),(15,66666667)]:

@@ -1,16 +1,14 @@
 package com.mire.bounce
 
-/** Vertical dead zone above the largest touch control. No change to map
- * physics or ball scale; at spawn/respawn the camera is positioned immediately. */
+/** Camera follows the ball at the visual center, not the edge of a dead zone.
+ * Both the top of a hill and the bottom of a valley remain centered.
+ * Outdoor scenery fills any small area above the world boundary. */
 internal object PlayCamera {
-    fun offset(previous: Float, ballY: Float, radius: Float, tileSize: Float,
+    fun offset(ballY: Float, radius: Float, tileSize: Float,
                controlsTop: Float, insetTop: Float, height: Float): Float {
-        val bottom = (controlsTop - tileSize * 0.20f).coerceAtLeast(height * 0.34f)
-        val top = minOf(bottom - tileSize * 2f, maxOf(insetTop + tileSize * 1.2f, height * 0.18f))
-        val lower = maxOf(0f, (ballY + radius) * tileSize - bottom)
-        val upper = maxOf(lower, (ballY - radius) * tileSize - top)
-        // Follow only when crossing an edge of the safe zone: no bobbing as
-        // the ball travels over little bumps or lands from an ordinary jump.
-        return previous.coerceIn(lower, upper)
+        val top = insetTop + tileSize * (1.40f + radius)
+        val bottom = maxOf(top, controlsTop - tileSize * (radius + .16f))
+        val target = (height * .50f).coerceIn(top, bottom)
+        return ballY * tileSize - target
     }
 }

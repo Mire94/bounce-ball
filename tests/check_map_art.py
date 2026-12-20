@@ -32,20 +32,13 @@ def main():
     shared = ["mat_water", "mat_lava", "mat_pit", "mat_metal"]
     assert all(res[p] == (256,256) for p in shared)
     assert total < 760 * 1024
-    # The six new portals have genuine transparency and one is decoded at a time.
-    from PIL import Image
-    portals={p.stem:p for p in ART.glob("portal_*.webp")}
-    assert set(portals)=={"portal_"+world.lower() for world in scenes}
-    for name,path in portals.items():
-        with Image.open(path) as im:
-            assert im.mode=="RGBA" and im.size==(216,256)
-            assert im.getpixel((108,190))[3]<8, (name,"opening is opaque")
-            assert im.getchannel("A").getextrema()[0]==0 and im.getchannel("A").getextrema()[1]>=245
-    total+=sum(p.stat().st_size for p in portals.values())
-    assert total<880*1024
-    pixels = 448*448 + 320*64 + 320*112 + 576*256 + 216*256 + 4*256*256
-    print("PASS: six individually themed transparent door assets; room artworks preserve original aspect ratio.")
-    print(f"PASS: six material sets, six portal frames and four shared hazard images; {total/1024:.1f} KiB compressed.")
+    # The material itself forms the mouth, so no separate door sprites are
+    # decoded or packaged; all six themed interior textures are retained.
+    assert not list(ART.glob("portal_*.webp"))
+    assert "drawMouth(" in source and "portalSprite" not in source
+    pixels = 448*448 + 320*64 + 320*112 + 576*256 + 4*256*256
+    print("PASS: six themed curved entrance silhouettes; room artworks preserve original aspect ratio.")
+    print(f"PASS: six material sets and four shared hazard images; {total/1024:.1f} KiB compressed.")
     print(f"PASS: live MapArt pixel budget <= {pixels*4/1024:.1f} KiB Smooth, <= {pixels/1024:.1f} KiB Low (ARGB worst case; preferred RGB_565 is smaller).")
     # The upper cap stays within the same polygon as physical contact.
     depth = .22

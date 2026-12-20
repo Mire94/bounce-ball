@@ -63,13 +63,16 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_PAUSE_BACK = 17
         const val B_NEW_GAME = 18
         const val B_CHAPTER_BACK = 19
+        const val B_RESET_PROGRESS = 20
+        const val B_RESET_CANCEL = 21
+        const val B_RESET_CONFIRM = 22
         const val B_CHAPTER_BASE = 200
         const val B_LEVEL_BASE = 100
 
         const val B_DIFFICULTY_BASE = 300
     }
 
-    private enum class Screen { MENU, LEVELS, CHAPTER, SETTINGS, DIFFICULTY, GAME }
+    private enum class Screen { MENU, LEVELS, CHAPTER, SETTINGS, DIFFICULTY, RESET_CONFIRM, GAME }
     private enum class State { PLAYING, DEAD, LEVEL_DONE, GAME_OVER, WON }
 
     private class Btn(val id: Int, val label: String, val rect: RectF, val enabled: Boolean = true)
@@ -517,6 +520,29 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             .apply()
     }
 
+    /** Explicit confirmation is required. Reset progress only, not the
+     * user's difficulty, controls, sound, graphics or FPS preferences. */
+    private fun resetProgress() {
+        unlocked = 1
+        unlockAll = false
+        albumRings = 0
+        savedRingMasks.fill(0)
+        val edit = prefs.edit()
+        for (i in LEVELS.indices) {
+            stageRingLabels[i] = "RINGS 0/${LEVELS[i].ringTotal}"
+            edit.remove("ring_mask_v1_$i")
+        }
+        edit.putInt("unlocked", 1).putBoolean("all", false).remove("best").apply()
+        selectedChapter = 0
+        levelIndex = 0
+        rings = 0
+        runRingMask = 0
+        ringTotal = LEVELS[0].ringTotal
+        updateRingText()
+        buttonsSig = -1
+        screen = Screen.SETTINGS
+    }
+
     // ---------------------------------------------------------------- input
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -685,7 +711,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_HAND, "Layout: ${controlLayoutName()}", options[4]))
                 out.add(menuBtn(B_ALL, "Unlock all: ${onOff(unlockAll)}", options[5]))
                 out.add(menuBtn(B_GRAPHICS, "Graphics: $graphics", options[6]))
-                out.add(menuBtn(B_BACK, "Back", options[7]))
+                out.add(menuBtn(B_RESET_PROGRESS, "Reset progress", options[7]))
+                out.add(menuBtn(B_BACK, "Back", frame.levelBack))
+            }
+            Screen.RESET_CONFIRM -> {
+                out.add(menuBtn(B_RESET_CANCEL, "Cancel", frame.resetActions[0]))
+                out.add(menuBtn(B_RESET_CONFIRM, "Reset progress", frame.resetActions[1]))
             }
             Screen.LEVELS -> {
                 for (i in CHAPTERS.indices) {
@@ -769,6 +800,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 performance.setMode((performance.mode + 1) % 3)
                 savePrefs()
             }
+            B_RESET_PROGRESS -> if (screen == Screen.SETTINGS) screen = Screen.RESET_CONFIRM
+            B_RESET_CANCEL -> if (screen == Screen.RESET_CONFIRM) screen = Screen.SETTINGS
+            B_RESET_CONFIRM -> if (screen == Screen.RESET_CONFIRM) resetProgress()
             B_BACK -> screen = Screen.MENU
             else -> when (id) {
                 in B_DIFFICULTY_BASE until B_DIFFICULTY_BASE + Difficulty.MODES.size -> {
@@ -801,6 +835,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 else goMenu()
             }
             Screen.CHAPTER -> screen = Screen.LEVELS
+            Screen.RESET_CONFIRM -> screen = Screen.SETTINGS
             Screen.LEVELS, Screen.SETTINGS, Screen.DIFFICULTY -> screen = Screen.MENU
             Screen.MENU -> {}
         }
@@ -1405,6 +1440,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             Screen.SETTINGS -> menuArt.drawSection(c, frame, "Settings")
             Screen.DIFFICULTY -> menuArt.drawSection(c, frame, "Choose difficulty")
+            Screen.RESET_CONFIRM -> menuArt.drawResetConfirmation(c, frame)
             else -> return
         }
         for (b in currentButtons()) {
@@ -1428,7 +1464,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 b.id == B_LEVELS -> MenuButtonKind.LEVELS
                 b.id == B_SETTINGS -> MenuButtonKind.SETTINGS
                 b.id == B_QUIT -> MenuButtonKind.QUIT
-                b.id == B_BACK || b.id == B_CHAPTER_BACK -> MenuButtonKind.BACK
+                b.id == B_RESET_PROGRESS || b.id == B_RESET_CONFIRM -> MenuButtonKind.DANGER
+                b.id == B_BACK || b.id == B_CHAPTER_BACK || b.id == B_RESET_CANCEL -> MenuButtonKind.BACK
                 else -> MenuButtonKind.OPTION
             }
             menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, Color.TRANSPARENT)
@@ -1448,7 +1485,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val theme = themeForLevel(levelIndex)
         val camMax = max(0f, lw * ts - w)
         val camX = (x * ts - w / 2f).coerceIn(0f, camMax)
-        camY = PlayCamera.offset(camY, y, HB, ts,
+        camY = PlayCamera.offset(y, HB, ts,
             minOf(leftBtn.top, rightBtn.top, jumpBtn.top), insetT, h)
 
         if (!scenery.draw(c, w, h, camX, camMax, lowGraphics)) {

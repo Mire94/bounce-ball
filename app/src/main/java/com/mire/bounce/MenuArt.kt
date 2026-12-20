@@ -17,7 +17,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-internal enum class MenuButtonKind { PLAY, LEVELS, SETTINGS, QUIT, BACK, OPTION, LEVEL, RESTART }
+internal enum class MenuButtonKind { PLAY, LEVELS, SETTINGS, QUIT, BACK, OPTION, LEVEL, RESTART, DANGER }
 
 /** Original, lightweight illustrated menu. Its landscape is rasterized once per layout. */
 internal class MenuArt(private val spiritArt: SpiritArt, private val resources: Resources) {
@@ -178,6 +178,17 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         c.drawRect(t.left, t.bottom, t.right, t.bottom + max(1f, p.height * 0.004f), paint)
     }
 
+    fun drawResetConfirmation(c: Canvas, frame: MenuLayout) {
+        drawSection(c, frame, "Reset progress?")
+        val b = frame.safe
+        text(c, "Erase all unlocked levels and collected rings?", b.cx,
+            b.top + b.height * .32f, b.height * .065f, b.width * .90f, ivory, true, Paint.Align.CENTER)
+        text(c, "You will return to Level 1. This cannot be undone.", b.cx,
+            b.top + b.height * .43f, b.height * .047f, b.width * .90f, muted, align = Paint.Align.CENTER)
+        text(c, "Your difficulty and other settings will be kept.", b.cx,
+            b.top + b.height * .51f, b.height * .045f, b.width * .90f, muted, align = Paint.Align.CENTER)
+    }
+
     fun drawDifficulty(c: Canvas, b: RectF, mode: Difficulty, selected: Boolean) {
         val h = b.height()
         val w = b.width()
@@ -207,13 +218,15 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         val radius = h * 0.22f
         val primary = kind == MenuButtonKind.PLAY
         val quiet = kind == MenuButtonKind.QUIT || kind == MenuButtonKind.BACK
+        val destructive = kind == MenuButtonKind.DANGER
         val fill = when {
+            destructive -> Color.rgb(91, 41, 48)
             primary -> azure
             !enabled -> Color.rgb(18, 34, 45)
             quiet -> navy
             else -> panel
         }
-        val ink = if (primary) navy else if (enabled) ivory else Color.rgb(112, 139, 149)
+        val ink = if (destructive) Color.rgb(255, 206, 198) else if (primary) navy else if (enabled) ivory else Color.rgb(112, 139, 149)
         rounded(c, b.left, b.top, b.right, b.bottom, radius, fill)
         if (!primary && !quiet && !enabled) rim(c, b.left, b.top, b.right, b.bottom, radius, Color.rgb(38, 58, 67), max(1f, h * .015f))
 
@@ -299,7 +312,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
                 c.drawCircle(x + s * 0.36f, y, s * 0.29f, paint)
                 c.drawCircle(x - s * 0.21f, y + s * 0.63f, s * 0.29f, paint)
             }
-            MenuButtonKind.RESTART -> {
+            MenuButtonKind.RESTART, MenuButtonKind.DANGER -> {
                 paint.style = Paint.Style.STROKE
                 c.drawArc(x - s * 0.85f, y - s * 0.85f, x + s * 0.85f, y + s * 0.85f,
                     -90f, 290f, false, paint)
