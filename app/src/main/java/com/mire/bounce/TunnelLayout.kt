@@ -12,7 +12,7 @@ import kotlin.math.sqrt
  * the sloping shoulders. A zero-depth segment is open sky.
  */
 internal class TunnelLayout(profile: String) {
-    val depth = FloatArray(profile.length) { Character.digit(profile[it], 36) * 0.25f }
+    val depth = FloatArray(profile.length) { (if (profile[it] in 'a'..'z') 36 + (profile[it] - 'a') else Character.digit(profile[it], 36)) * 0.25f }
     private val grades = FloatArray(max(0, depth.size - 1)) { (depth[it + 1] - depth[it]) * 2f }
     private val tangent = FloatArray(grades.size) { grades[it] / sqrt(1f + grades[it] * grades[it]) }
 

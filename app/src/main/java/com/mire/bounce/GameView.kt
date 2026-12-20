@@ -172,8 +172,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
     private val rect = RectF()
 
-    private var cachedScore = Int.MIN_VALUE
-    private var cachedScoreText = ""
+    private var ringCountText = "0/5"
     private val levelLabels = Array(LEVELS.size) { "LEVEL ${it + 1}/${LEVELS.size}" }
 
     // cached drawing resources - created once, reused every frame (avoids GC stutter)
@@ -194,7 +193,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var lefty = false
     private var unlockAll = false
     private var unlocked = 1
-    private var best = 0
+    private val savedRingMasks = IntArray(LEVELS.size)
+    private val stageRingLabels = Array(LEVELS.size) { "RINGS 0/${LEVELS[it].ringTotal}" }
+    private val allRingTotal = LEVELS.sumOf { it.ringTotal }
+    private var albumRings = 0
 
     // screen / game state
     private var screen = Screen.MENU
@@ -208,8 +210,11 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var state = State.PLAYING
     private var levelIndex = 0
     private var lives = 3
-    private var score = 0
-    private var scoreAtStart = 0
+    private var rings = 0
+    private var ringTotal = 0
+    private var runRingMask = 0
+    // One small lookup table per loaded map, allocated once on load.
+    private var ringBits = IntArray(0)
     private var grid: Array<CharArray> = arrayOf()
     private var tunnels = TunnelLayout("0")
     private var lw = 1
@@ -476,7 +481,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         lefty = prefs.getBoolean("lefty", false)
         unlockAll = prefs.getBoolean("all", false)
         unlocked = prefs.getInt("unlocked", 1).coerceIn(1, LEVELS.size)
-        best = prefs.getInt("best", 0)
+        for (i in LEVELS.indices) {
+            val validBits = (1 shl LEVELS[i].ringTotal) - 1
+            savedRingMasks[i] = prefs.getInt("ring_mask_v1_$i", 0) and validBits
+            val collected = Integer.bitCount(savedRingMasks[i])
+            stageRingLabels[i] = "RINGS $collected/${LEVELS[i].ringTotal}"
+        }
+        albumRings = savedRingMasks.sumOf { Integer.bitCount(it) }
     }
 
     private fun savePrefs() {
@@ -489,7 +500,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             .putBoolean("lefty", lefty)
             .putBoolean("all", unlockAll)
             .putInt("unlocked", unlocked)
-            .putInt("best", best)
+            .remove("best") // obsolete point total; retain unlocks and settings
             .apply()
     }
 
@@ -601,7 +612,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + performance.mode
         sig = sig * 31 + if (unlockAll) 1 else 0
         sig = sig * 31 + unlocked
-        sig = sig * 31 + best
         sig = sig * 31 + if (paused) 1 else 0
         sig = sig * 31 + if (pauseControls) 1 else 0
         sig = sig * 31 + state.ordinal
@@ -695,7 +705,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun onButton(id: Int) {
         when (id) {
             B_PLAY -> startGame(unlocked - 1)
-            B_NEW_GAME -> startGame(0) // keep unlocked progress and high score
+            B_NEW_GAME -> startGame(0) // keep unlocked progress and ring collection
             B_LEVELS -> screen = Screen.LEVELS
             B_CHAPTER_BACK -> screen = Screen.LEVELS
             B_SETTINGS -> screen = Screen.SETTINGS
@@ -708,7 +718,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             B_PAUSE_BACK -> pauseControls = false
             B_RESTART -> {
                 resumeGame()
-                score = scoreAtStart
                 loadLevel()
             }
             B_MENU -> goMenu()
@@ -779,8 +788,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private fun startGame(index: Int) {
         levelIndex = index.coerceIn(0, LEVELS.size - 1)
         lives = lifeSetting
-        score = 0
-        scoreAtStart = 0
         screen = Screen.GAME
         menuArt.clearArtwork()
         resumeGame()
@@ -789,7 +796,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun goMenu() {
-        best = max(best, score)
         savePrefs()
         screen = Screen.MENU
         scenery.clear()
@@ -803,12 +809,18 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private fun loadLevelData(index: Int) {
         val def = LEVELS[index]
+        ringTotal = def.ringTotal
+        rings = 0
+        runRingMask = 0
+        updateRingText()
         lh = def.rows.size
         lw = def.rows.maxOf { it.length }
         grid = Array(lh) { r ->
             CharArray(lw) { c -> if (c < def.rows[r].length) def.rows[r][c] else ' ' }
         }
         tunnels = TunnelLayout(TUNNEL_PROFILES[index])
+        ringBits = IntArray(lw * lh)
+        var ringIndex = 0
         goalCol = -1
         goalRow = -1
         for (r in 0 until lh) {
@@ -817,6 +829,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     x = c + 0.5f
                     y = r + 0.5f
                     grid[r][c] = ' '
+                } else if (grid[r][c] == 'o') {
+                    ringBits[r * lw + c] = 1 shl ringIndex
+                    ringIndex++
                 } else if (grid[r][c] == 'G') {
                     goalCol = c
                     goalRow = r
@@ -867,7 +882,6 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     stateTime = 0f
                 } else {
                     levelIndex++
-                    scoreAtStart = score
                     loadLevel()
                 }
             }
@@ -881,25 +895,36 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         lives--
         audio.sfx("die")
         if (lives > 0) {
-            if (!hasCp) score = scoreAtStart
             state = State.DEAD
         } else {
             state = State.GAME_OVER
             audio.sfx("over")
-            best = max(best, score)
             savePrefs()
         }
         stateTime = 0f
+    }
+
+    private fun updateRingText() {
+        ringCountText = "$rings/$ringTotal"
     }
 
     private fun levelComplete() {
         spiritTrail.reset(x, y)
         state = State.LEVEL_DONE
         stateTime = 0f
-        score += 100
         audio.sfx("win")
         unlocked = max(unlocked, min(LEVELS.size, levelIndex + 2))
-        best = max(best, score)
+        // A completed attempt adds unique ring identities to this stage's
+        // saved album; the same ring can never inflate the persistent total.
+        val previous = savedRingMasks[levelIndex]
+        val combined = previous or runRingMask
+        if (combined != previous) {
+            val collected = Integer.bitCount(combined)
+            albumRings += collected - Integer.bitCount(previous)
+            savedRingMasks[levelIndex] = combined
+            stageRingLabels[levelIndex] = "RINGS $collected/$ringTotal"
+            prefs.edit().putInt("ring_mask_v1_$levelIndex", combined).apply()
+        }
         savePrefs()
     }
 
@@ -1221,7 +1246,18 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     }
                     '~', '!', 'x' -> if (y + HB > r + 0.35f) { die(); return }
                     'a' -> if (HazardGeometry.hitsSaw(x - c, y - r, HB)) { die(); return }
-                    'o' -> { grid[r][c] = ' '; score += 10; audio.sfx("ring") }
+                    'o' -> {
+                        val dx = x - c - 0.5f
+                        val dy = y - r - 0.5f
+                        val reach = HB + 0.28f
+                        if (dx * dx + dy * dy <= reach * reach) {
+                            grid[r][c] = ' '
+                            runRingMask = runRingMask or ringBits[r * lw + c]
+                            rings++
+                            updateRingText()
+                            audio.sfx("ring")
+                        }
+                    }
                     'C' -> {
                         grid[r][c] = 'c'
                         hasCp = true
@@ -1300,7 +1336,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val frame = menuFrame(w, h)
         val visibleUnlocked = if (unlockAll) LEVELS.size else unlocked
         when (screen) {
-            Screen.MENU -> menuArt.drawHome(c, frame, best, visibleUnlocked, LEVELS.size, time, lowGraphics)
+            Screen.MENU -> menuArt.drawHome(c, frame, albumRings, allRingTotal, visibleUnlocked, LEVELS.size, time, lowGraphics)
             Screen.LEVELS -> menuArt.drawSection(c, frame, "Select world", visibleUnlocked, LEVELS.size)
             Screen.CHAPTER -> {
                 menuArt.drawSection(c, frame, CHAPTERS[selectedChapter].name)
@@ -1316,7 +1352,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             if (b.id in B_LEVEL_BASE until B_LEVEL_BASE + LEVELS.size) {
                 val i = b.id - B_LEVEL_BASE
-                menuArt.drawStage(c, b.rect, i, b.label, b.enabled, i == unlocked - 1)
+                menuArt.drawStage(c, b.rect, i, b.label, b.enabled, i == unlocked - 1, stageRingLabels[i])
                 continue
             }
             val kind = when {
@@ -1341,7 +1377,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun renderGame(c: Canvas, w: Float, h: Float) {
-        val ts = h / lh
+        val ts = h / 12f // constant ball and terrain scale in taller worlds
         val theme = themeForLevel(levelIndex)
         val camMax = max(0f, lw * ts - w)
         val camX = (x * ts - w / 2f).coerceIn(0f, camMax)
@@ -1360,12 +1396,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // Batch solid strips in both graphics modes. Their texture coordinates
         // are continuous in world space, so tiles no longer form a brick grid.
         mapArt.beginFrame(ts, camX, time, lowGraphics)
-        mapArt.drawTunnels(c, tunnels, w, h + camY)
+        mapArt.drawTunnels(c, tunnels, w, h + camY, lh)
+        mapArt.drawSplitPassages(c, SPLIT_PASSAGES[levelIndex], w, camY, h + camY)
         // Extend the visible bedrock/pit below the authored map, purely as
         // scenery. Physics, hazards and death bounds retain the original rows.
-        val renderRows = max(lh, kotlin.math.ceil((h + camY) / ts).toInt())
-        for (r in 0 until renderRows) {
-            if ((r + 1) * ts < camY - ts) continue
+        // Cull both axes so taller worlds do not draw offscreen rows.
+        val firstRow = max(0, floor(camY / ts).toInt() - 1)
+        val renderRows = kotlin.math.ceil((h + camY) / ts).toInt() + 1
+        for (r in firstRow until renderRows) {
             val artRow = grid[min(r, lh - 1)]
             var col = c0
             while (col <= c1) {
@@ -1637,35 +1675,31 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             spiritArt.draw(c, lx, ly, lr)
         }
 
-        // score pill (left of pause)
-        if (cachedScore != score) {
-            cachedScore = score
-            cachedScoreText = score.toString()
-        }
-        val scoreText = cachedScoreText
+        // Ring collection belongs to this level alone. Reserve space for
+        // the maximum digits so neither HUD pill shifts as pickups disappear.
         paint.style = Paint.Style.FILL
         paint.textSize = ts * 0.36f
         paint.textAlign = Paint.Align.LEFT
-        val scoreLabelW = paint.measureText("SCORE ")
-        val scoreNumW = paint.measureText(scoreText)
-        val scoreW = scoreLabelW + scoreNumW + ts * 0.6f
-        val scoreRect = hudRectB.apply { set(pauseBtn.left - m * 0.7f - scoreW, top, pauseBtn.left - m * 0.7f, top + pillH) }
-        pill(scoreRect)
-        val textY = scoreRect.centerY() - (paint.ascent() + paint.descent()) / 2f
+        val ringLabelW = paint.measureText("RINGS ")
+        val ringNumW = paint.measureText("10/10")
+        val ringW = ringLabelW + ringNumW + ts * 0.6f
+        val ringRect = hudRectB.apply { set(pauseBtn.left - m * 0.7f - ringW, top, pauseBtn.left - m * 0.7f, top + pillH) }
+        pill(ringRect)
+        val textY = ringRect.centerY() - (paint.ascent() + paint.descent()) / 2f
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(190, 235, 242, 255)
+        paint.color = Color.argb(210, 235, 242, 255)
         paint.textAlign = Paint.Align.LEFT
-        c.drawText("SCORE ", scoreRect.left + ts * 0.28f, textY, paint)
-        paint.color = Color.rgb(255, 226, 120)
-        c.drawText(scoreText, scoreRect.left + ts * 0.28f + scoreLabelW, textY, paint)
+        c.drawText("RINGS ", ringRect.left + ts * 0.28f, textY, paint)
+        paint.color = if (rings == ringTotal) Color.rgb(140, 255, 190) else Color.rgb(255, 226, 120)
+        c.drawText(ringCountText, ringRect.left + ts * 0.28f + ringLabelW, textY, paint)
 
         // level pill (center, clamped to available space)
         val levelText = levelLabels[levelIndex]
         paint.textSize = ts * 0.34f
         val lw = paint.measureText(levelText) + ts * 0.7f
-        val maxCenterW = max(ts * 1.8f, scoreRect.left - livesRect.right - m * 1.2f)
+        val maxCenterW = max(ts * 1.8f, ringRect.left - livesRect.right - m * 1.2f)
         val levelW = min(lw, maxCenterW)
-        val cx = (livesRect.right + scoreRect.left) / 2f
+        val cx = (livesRect.right + ringRect.left) / 2f
         val levelRect = hudRectC.apply { set(cx - levelW / 2f, top, cx + levelW / 2f, top + pillH) }
         if (levelRect.width() > ts * 1.2f) {
             pill(levelRect, 100)
@@ -1829,17 +1863,17 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
             State.LEVEL_DONE -> {
                 title = "Level Complete!"
-                sub = "Score $score  -  tap to continue"
+                sub = "Rings $ringCountText  -  tap to continue"
                 titleColor = Color.rgb(120, 255, 150)
             }
             State.GAME_OVER -> {
                 title = "Game Over"
-                sub = "Final score $score  -  tap for menu"
+                sub = "Rings $ringCountText  -  tap for menu"
                 titleColor = Color.rgb(255, 110, 110)
             }
             else -> {
                 title = "You Win!"
-                sub = "Final score $score  -  tap for menu"
+                sub = "Rings $albumRings/$allRingTotal  -  tap for menu"
                 titleColor = Color.rgb(255, 230, 100)
             }
         }

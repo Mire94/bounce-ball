@@ -1,0 +1,5 @@
+PASS: 30 independent ring pools, exactly 5–10 rings per level, 225 overall.
+PASS: unique collections cannot double-count; retries reset live progress, checkpoint preserves pickups, completed replays combine distinct rings.
+PASS: actual source wires ring totals, unique persistent identities, checkpoint/restart, HUD, menu, level cards and completion overlays; no score labels or calculation.
+PASS: all rings collected on 60 complete upper/lower physics-model routes; all 30 checkpoints reach the finish.
+Source/model verification only; APK and real device not tested.

@@ -1,5 +1,5 @@
 """Check the authored tunnel geometry and modeled drawing budget in every map."""
-from validate_levels import read_levels, read_profiles
+from validate_levels import read_levels, read_profiles, read_splits, decode_depth
 
 def spans(depth):
     result = []
@@ -24,8 +24,8 @@ def main():
     count = 0
     smooth_calls = low_calls = views = 0
     details = []
-    for (name, rows, _), profile in zip(read_levels(),read_profiles()):
-        depth = [int(ch,36)*.25 for ch in profile]
+    for (name, rows, _), profile, gates in zip(read_levels(),read_profiles(),read_splits()):
+        depth = [decode_depth(ch) for ch in profile]
         ss = spans(depth)
         assert ss and all(a<b for a,b,_ in ss)
         for left,right,runs in ss:
@@ -39,7 +39,7 @@ def main():
         for r,row in enumerate(rows):
             for c,tile in enumerate(row):
                 if tile == 'v':
-                    assert depth[2*c:2*c+3] == [r,r,r], (name,r,c)
+                    assert depth[2*c:2*c+3] == [r,r,r] or rows[r-1][c] == "#", (name,r,c)
                 elif tile != ' ':
                     assert max(depth[2*c:2*c+3]) <= r, (name,r,c,tile)
         count += len(ss)
@@ -47,6 +47,10 @@ def main():
         for left in range(len(rows[0])):
             right = min(left+20,len(rows[0]))
             views += 1
+            for a,b,_,_ in gates:
+                if b < left-1 or a > right+1: continue
+                smooth_calls += 4
+                low_calls += 3
             for a,b,runs in ss:
                 if b < left-1 or a > right+1: continue
                 # Three wall draws, shadow, body, shade, two continuous

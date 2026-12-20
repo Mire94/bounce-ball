@@ -69,8 +69,9 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         intArrayOf(0x8032baff.toInt(), 0x3032a6ff, 0x0032a6ff),
         floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
 
-    private var lastBest = -1
-    private var scoreText = "0"
+    private var lastRings = -1
+    private var lastRingTotal = -1
+    private var ringText = ""
     private var lastUnlocked = -1
     private var lastTotal = -1
     private var unlockedText = ""
@@ -115,11 +116,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         c.drawText(value, x, cy - (paint.ascent() + paint.descent()) / 2f, paint)
     }
 
-    private fun updateProgress(best: Int, unlocked: Int, total: Int) {
-        if (best != lastBest) {
-            lastBest = best
-            scoreText = best.toString()
-        }
+    private fun updateProgress(unlocked: Int, total: Int) {
         if (unlocked != lastUnlocked || total != lastTotal) {
             lastUnlocked = unlocked
             lastTotal = total
@@ -128,7 +125,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         }
     }
 
-    fun drawHome(c: Canvas, frame: MenuLayout, best: Int, unlocked: Int, total: Int, time: Float, low: Boolean) {
+    fun drawHome(c: Canvas, frame: MenuLayout, collected: Int, ringTotal: Int, unlocked: Int, total: Int, time: Float, low: Boolean) {
         drawBackground(c)
         val t = frame.title
         // Oversized two-line title. No release number or filler copy.
@@ -137,7 +134,12 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
 
         drawHero(c, frame.hero, time, low)
 
-        updateProgress(best, unlocked, total)
+        updateProgress(unlocked, total)
+        if (lastRings != collected || lastRingTotal != ringTotal) {
+            lastRings = collected
+            lastRingTotal = ringTotal
+            ringText = "$collected / $ringTotal"
+        }
         val p = frame.progress
         val pad = p.height * 0.16f
         val rad = p.height * 0.18f
@@ -146,8 +148,8 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         flat(border)
         c.drawRect(p.cx, p.top + pad, p.cx + max(1f, p.height * 0.012f), p.bottom - pad, paint)
         val cellWidth = p.width * 0.5f - pad * 2f
-        text(c, "BEST SCORE", p.left + pad, p.top + p.height * 0.24f, p.height * 0.17f, cellWidth, muted)
-        text(c, scoreText, p.left + pad, p.top + p.height * 0.61f, p.height * 0.36f, cellWidth, ivory, true)
+        text(c, "RINGS COLLECTED", p.left + pad, p.top + p.height * 0.24f, p.height * 0.17f, cellWidth, muted)
+        text(c, ringText, p.left + pad, p.top + p.height * 0.61f, p.height * 0.36f, cellWidth, ivory, true)
         text(c, "LEVELS UNLOCKED", p.cx + pad, p.top + p.height * 0.24f, p.height * 0.17f, cellWidth, muted)
         text(c, unlockedText, p.cx + pad, p.top + p.height * 0.52f, p.height * 0.30f, cellWidth, ivory, true)
         val barLeft = p.cx + pad
@@ -167,7 +169,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         val titleWidth = if (unlocked >= 0) s.width * 0.58f else s.width
         text(c, title, s.left, s.top + s.height * 0.066f, s.height * 0.105f, titleWidth, ivory, true)
         if (unlocked >= 0) {
-            updateProgress(max(0, lastBest), unlocked, total)
+            updateProgress(unlocked, total)
             text(c, sectionUnlockedText, s.right, s.top + s.height * 0.075f,
                 s.height * 0.038f, s.width * 0.37f, muted, align = Paint.Align.RIGHT)
         }
@@ -392,7 +394,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         rim(c, box.left, box.top, box.right, box.bottom, radius, CHAPTERS[index].accent, max(1f, box.height * 0.012f))
     }
 
-    fun drawStage(c: Canvas, b: RectF, index: Int, name: String, enabled: Boolean, latest: Boolean) {
+    fun drawStage(c: Canvas, b: RectF, index: Int, name: String, enabled: Boolean, latest: Boolean, ringLabel: String) {
         val accent = CHAPTERS[chapterOf(index)].accent
         val h = b.height()
         val w = b.width()
@@ -412,8 +414,11 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         }
         if (!enabled) text(c, "LOCKED", b.centerX(), b.top + h * 0.90f, h * 0.10f, w * 0.86f,
             muted, true, Paint.Align.CENTER)
-        else if (latest) text(c, "CONTINUE", b.centerX(), b.top + h * 0.90f, h * 0.10f, w * 0.86f,
-            azure, true, Paint.Align.CENTER)
+        else {
+            val color = if (latest) azure else Color.rgb(255, 218, 120)
+            text(c, ringLabel, b.centerX(), b.top + h * 0.90f, h * 0.13f, w * 0.86f,
+                color, true, Paint.Align.CENTER)
+        }
     }
 
     private fun drawHero(c: Canvas, box: MenuBox, time: Float, low: Boolean) {

@@ -180,14 +180,14 @@ internal class MapArt(private val resources: Resources) {
      * route, with feathered daylight at the portals and a single continuous
      * solid ceiling contour. It is drawn before hazards and the player.
      */
-    fun drawTunnels(c: Canvas, layout: TunnelLayout, width: Float, height: Float) {
+    fun drawTunnels(c: Canvas, layout: TunnelLayout, width: Float, height: Float, worldRows: Int) {
         for (span in layout.spans) {
             val left = span.left * ts - camera
             val right = span.right * ts - camera
             if (right < -ts || left > width + ts) continue
             val fade = minOf(ts * 2.2f, (right - left) * 0.30f)
             val wallTop = maxOf(0f, (span.maxDepth - 0.9f) * ts)
-            val wallH = maxOf(ts * 3f, ts * 12f - wallTop)
+            val wallH = maxOf(ts * 3f, ts * worldRows - wallTop)
             place(wall, wallH * 1.35f, wallH, -camera, wallTop)
             // Three batched draws per wall, including smooth portal fades.
             fill(wall, 0xff141920.toInt())
@@ -253,6 +253,46 @@ internal class MapArt(private val resources: Resources) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = ts * 0.025f
                 c.drawPath(roofLine, paint)
+            }
+            paint.style = Paint.Style.FILL
+        }
+    }
+
+    /** Dimmed, recessed vault artwork behind the actual traversable bridge.
+     * Both playable lanes use physical grid terrain and stay independent. */
+    fun drawSplitPassages(c: Canvas, spans: List<SplitPassage>, width: Float,
+                          viewTop: Float, viewBottom: Float) {
+        for (span in spans) {
+            val l = span.left * ts - camera
+            val r = span.right * ts - camera
+            val top = span.top * ts
+            val floor = span.floor * ts
+            if (r < -ts || l > width + ts || floor < viewTop || top > viewBottom) continue
+            val ht = floor - top
+            val shoulder = minOf((r - l) * 0.22f, ts * 2.1f)
+            shape.rewind()
+            shape.moveTo(l, floor)
+            shape.lineTo(l, top + ts * 2.3f)
+            shape.quadTo(l, top + ts * 0.70f, l + shoulder, top + ts * 0.70f)
+            shape.lineTo(r - shoulder, top + ts * 0.70f)
+            shape.quadTo(r, top + ts * 0.70f, r, top + ts * 2.3f)
+            shape.lineTo(r, floor)
+            shape.close()
+            place(wall, ht * 1.55f, ht, -camera, top)
+            fill(wall, material.base)
+            c.drawPath(shape, paint)
+            solid(0x3e0a1927)
+            c.drawPath(shape, paint)
+            solid((material.cap and 0x00ffffff) or 0x60000000)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = ts * 0.15f
+            paint.strokeJoin = Paint.Join.ROUND
+            c.drawPath(shape, paint)
+            if (!low) {
+                solid((material.accent and 0x00ffffff) or 0x26000000)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = ts * 0.035f
+                c.drawPath(shape, paint)
             }
             paint.style = Paint.Style.FILL
         }

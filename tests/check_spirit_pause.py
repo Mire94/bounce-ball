@@ -145,6 +145,11 @@ assert len(points)==2,"sharp reversal must stop the older wake"
 assert 'radius, 0f, 1f, 0f' in art_code and 'radius * (1f - u * u)' in art_code
 assert 'windPath.quadTo' in art_code and 'if (!low) {' in art_code
 print('PASS: wind root equals the ball diameter, curved edges taper to a point, sharp reversals do not fold; 4 paths Smooth / 2 Low.')
+# Only trail paint opacity is reduced, not sprite opacity or trail shape.
+factors = [float(v) for v in re.findall(r'paint.alpha = \(255f \* ([\d.]+)f \* wakeFade\)',art_code)]
+assert factors == [0.72,0.65]
+assert 'paint.shader = null\n        paint.alpha = 255' in art_code
+print('PASS: wind body opacity reduced 28%, highlights reduced 35%, paint opacity restored after drawing.')
 
 game=(SRC/'GameView.kt').read_text(); menu=(SRC/'MenuArt.kt').read_text()
 assert 'MenuArt(spiritArt, context.resources)' in game and 'spiritArt.draw(c, bx, by, br' in game and 'spiritArt.draw(c, bx, by, br' in menu

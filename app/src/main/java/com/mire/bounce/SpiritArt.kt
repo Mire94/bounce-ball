@@ -109,12 +109,15 @@ internal class SpiritArt(resources: Resources) {
 
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
-        paint.alpha = (255f * sqrt(wind.opacity)).toInt()
+        val wakeFade = sqrt(wind.opacity)
+        // Let background scenery show through the full-width wake. Reduce
+        // the bright inner streams a little further to avoid a white core.
+        paint.alpha = (255f * 0.72f * wakeFade).toInt()
         paint.shader = windBody
-        // Outer silhouette: starts at full ball diameter, visibly vivid
-        // azul/cyan even against bright skies.
+        // Outer silhouette still starts at exactly the ball diameter.
         ribbon(c, ts, camera, radius, 0f, 1f, 0f)
         paint.shader = windLight
+        paint.alpha = (255f * 0.65f * wakeFade).toInt()
         ribbon(c, ts, camera, radius, 0.03f, 0.24f, -0.16f)
         if (!low) {
             // Two thinner, oppositely curved streamlines give the wake the

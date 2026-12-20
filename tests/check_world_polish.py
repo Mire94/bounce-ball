@@ -34,7 +34,7 @@ for name,rows,_ in levels:
     for marker in 'SC':
         y=next(r for r,row in enumerate(rows) if marker in row)
         for w,h,il,it,ir,ib in sizes:
-            ts=h/len(rows)
+            ts=h/12
             for scale in (.82,1,1.18,1.35):
                 s=max(h*.14,min(min(h*.23,w*.16)*scale,min(h*.32,w*.26)))
                 control_top=h-ib-max(h*.035,s*.22)-s*1.25 # jump is tallest in both hands
