@@ -1196,14 +1196,14 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // Walk continuously up/down a ramp before testing the next wall face.
         if (followingGround) {
             val feet = y + HB
-            val reach = dx * 1.15f + 2f * EPS
+            val reach = dx * 1.55f + 2f * EPS
             val support = floorInBand(feet - reach, feet + reach)
             if (support.isFinite()) y = support - HB
         }
         collideX(oldX)
         if (followingGround && x != requestedX) {
             val feet = oldGroundY + HB
-            val reach = abs(x - oldX) * 1.15f + 2f * EPS
+            val reach = abs(x - oldX) * 1.55f + 2f * EPS
             val support = floorInBand(feet - reach, feet + reach)
             y = if (support.isFinite()) support - HB else oldGroundY
         }
@@ -1380,6 +1380,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                     }
                     '~', '!', 'x' -> if (y + HB > r + 0.35f) { die(); return }
                     'a' -> if (HazardGeometry.hitsSaw(x - c, y - r, HB)) { die(); return }
+                    'p', 'h' -> if (HazardGeometry.hitsBarrier(x - c, y - r, HB, grid[r][c] == 'h')) {
+                        die(); return
+                    }
                     'C' -> {
                         grid[r][c] = 'c'
                         hasCp = true
@@ -1610,6 +1613,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             '~' -> mapArt.drawLiquid(c, l, t, tileAt(col, r - 1) != '~', false, col, time)
             '!' -> mapArt.drawLiquid(c, l, t, tileAt(col, r - 1) != '!', true, col, time)
             'a' -> mapArt.drawSaw(c, sawPath, col, l, t, time)
+            'p', 'h' -> mapArt.drawBarrier(c, l, t, ch == 'h')
             'x' -> mapArt.drawPit(c, l, t, tileAt(col, r - 1) != 'x')
             'o' -> {
                 val slot = Integer.numberOfTrailingZeros(ringBits[r * lw + col])

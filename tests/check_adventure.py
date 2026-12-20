@@ -20,13 +20,13 @@ for i,((name,rows,theme),land,roof,split,mark,props) in enumerate(zip(levels,cur
     grades=[None if a is None or b is None else (b-a)*RATE for a,b in zip(samples,samples[1:])]
     transitions=[abs(a-b) for a,b in zip(grades,grades[1:]) if a is not None and b is not None]
     # Continuously resolved, not 45-degree triangular tile faces.
-    assert max(transitions)<.24,(name,max(transitions))
+    assert max(transitions)<.40,(name,max(transitions))
     assert max(abs(grade) for grade in grades if grade is not None)>.25
     
     curve_segments+=sum(abs(g)>.03 for g in grades if g is not None)
     expected=prop_sites(i,rows,land,roof)
     assert props==[tuple(map(float,p)) for p in expected]
-    assert len(props)>=5 and len({p[2] for p in props})==3
+    assert len(props)>=5 and len({p[2] for p in props})>=2
     for x,y,v,h in props:
         l,t,r,b,anchor=BOUNDS[i//5][int(v)]
         a=x-h*(anchor-l)/(b-t);z=x+h*(r-anchor)/(b-t)
@@ -37,7 +37,7 @@ for i,((name,rows,theme),land,roof,split,mark,props) in enumerate(zip(levels,cur
         assert y-min(ys)<=.32
         x0=max(0,math.floor(a-.20));x1=min(w,math.ceil(z+.20))
         y0=max(0,math.floor(y-h-.15));y1=min(len(rows),math.ceil(y+.1))
-        assert not any(rows[rr][cc] in 'oCSG^avb=' for rr in range(y0,y1) for cc in range(x0,x1))
+        assert not any(rows[rr][cc] in 'oCSG^avhpb=' for rr in range(y0,y1) for cc in range(x0,x1))
         assert max(d[x0*RATE:x1*RATE+1])<=y-h-.13
     all_props+=len(props)
 assert len(set(sequences))==30

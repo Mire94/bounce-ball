@@ -132,8 +132,10 @@ struct Map {
                 // bonus across the exit so there is no priority cliff.
                 if(s.x>=mid+.5f)bias+=float(g.floor-g.top)*4.f;
                 else if(s.x>=g.left-13.f)bias+=max(0.f,min(float(g.floor)-.4f-s.y,float(g.floor-g.top)))*4.f;
-            }else if(lane=='L'&&s.x>=g.left-9.f&&s.x<=mid+.5f)
-                bias-=max(0.f,g.top+1.4f-s.y)*.65f;
+            }else if(lane=='L'){
+                if(s.x>=mid+.5f)bias+=float(g.floor-g.top)*3.f;
+                else if(s.x>=g.left-9.f)bias+=clamp(s.y-float(g.top),0.f,float(g.floor-g.top))*3.f;
+            }
         }
         return bias;
     }
@@ -213,6 +215,13 @@ struct Map {
             }
         return result;
     }
+    bool debrisHit(State const &s,int c,int r,bool hanging) const {
+        // Wide grounded debris or a hanging load: circle vs inset rectangle.
+        float lx=s.x-c,ly=s.y-r;
+        float dx=lx-clamp(lx,.08f,.92f);
+        float dy=ly-clamp(ly,hanging?0.f:.65f,hanging?.84f:1.f);
+        return dx*dx+dy*dy<(HB*.86f)*(HB*.86f);
+    }
     void tick(State &s,int dir,bool jump) const {
         float slope=downhill(s);
         int feature=landmark>=0&&s.x>=landmark+1.f&&s.x<landmark+9.f&&
@@ -245,7 +254,7 @@ struct Map {
         float requestedX=s.x,dx=abs(s.x-ox);
         bool following=s.ground&&s.vy>=0;
         if(following) {
-            float feet=s.y+HB,band=dx*1.15f+2*EPS;
+            float feet=s.y+HB,band=dx*1.55f+2*EPS;
             float fl=floorBand(s,feet-band,feet+band);
             if(isfinite(fl))s.y=fl-HB;
         }
@@ -272,7 +281,7 @@ struct Map {
             }
         }
         if(following&&s.x!=requestedX){
-            float feet=oldGroundY+HB,band=abs(s.x-ox)*1.15f+2*EPS;
+            float feet=oldGroundY+HB,band=abs(s.x-ox)*1.55f+2*EPS;
             float fl=floorBand(s,feet-band,feet+band);
             s.y=isfinite(fl)?fl-HB:oldGroundY;
         }
@@ -330,6 +339,7 @@ struct Map {
                 char ch=at(c,r);
                 if(((ch=='^'||ch=='v')&&spikeHit(s,c,r,ch=='v')) ||
                    ((ch=='~'||ch=='!'||ch=='x')&&s.y+HB>r+.35f) ||
+                   ((ch=='p'||ch=='h') && debrisHit(s,c,r,ch=='h')) ||
                    (ch=='a'&&((s.x-(c+.5f))*(s.x-(c+.5f))+(s.y-(r+.55f))*(s.y-(r+.55f)))<(HB*.86f+.32f)*(HB*.86f+.32f))){
                     s.event=1;return;
                 }
@@ -393,7 +403,7 @@ bool search(Map const &m,char start,string &route,State &end,size_t &visitedCoun
         }
     }
     visitedCount=nodes.size();
-    if(lane=='U'&&cap>=350000) {
+    if((lane=='U'||lane=='L')&&cap>=350000) {
         auto it=max_element(nodes.begin(),nodes.end(),[](Node const &a,Node const &b){return a.s.x<b.s.x;});
         cerr<<"DEBUG stopped x="<<it->s.x<<" y="<<it->s.y<<" ticks="<<ticks<<endl;
     }
@@ -672,10 +682,10 @@ bool smoke(){
         bool pass=s.event==2&&s.launches>=1&&s.decks>=1;
         cout<<"SMOKE spring launch without Jump: "<<(pass?"PASS":"FAIL")<<endl;all &= pass;
     }
-    for(char hazard:{'^','v','a','~','!','x'}){
+    for(char hazard:{'^','v','a','p','h','~','!','x'}){
         Map m;m.w=5;m.h=12;m.rows=vector<string>(12,string(5,' '));
         int row=9;m.rows[row][2]=hazard;
-        State s;s.x=2.5f;s.y=(hazard=='v'?9.15f:9.65f);
+        State s;s.x=2.5f;s.y=((hazard=='v'||hazard=='h')?9.15f:9.65f);
         m.tick(s,0,false);
         bool pass=s.event==1;cout<<"SMOKE hazard "<<hazard<<": "<<(pass?"PASS":"FAIL")<<endl;all &= pass;
     }
@@ -728,7 +738,7 @@ void emitRingSites(Map const &m,Proof const &p,char lane,int level){
                             if(cy+.34f>rr&&cy-.34f<rr+.65f)clear=false;
                             if(cy<rr&&rr-cy<.85f&&cc==c)onDeck=true;
                         }
-                        if(ch=='^'||ch=='a'||ch=='v'||ch=='b'){
+                        if(ch=='^'||ch=='a'||ch=='v'||ch=='b'||ch=='p'||ch=='h'){
                             float d=hypot(x-cc-.5f,cy-rr-.5f);
                             if(d<1.05f)clear=false;
                             if(d<2.7f)nearRisk=true;

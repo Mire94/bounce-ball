@@ -18,7 +18,7 @@ import re,sys
 ROOT=Path(__file__).resolve().parents[1]
 # These levels emphasize the lower route; other fork courses reward the
 # upper path. Both paths are independently tested for completion.
-LOWER_FOCUS={3,5,11,17,22,25}
+LOWER_FOCUS={3,4,11,15,17,20,22,25,26,30}
 
 def parse(path):
     sites={};proofs={}

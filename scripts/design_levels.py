@@ -9,15 +9,9 @@ ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/'app/src/main/java/com/mire/bounce'
 RATE=8
 ALPHABET='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/'
-NAMES=[
- 'Moonfern Meadow','Briar Run','Willow Basin','Ancient Canopy','Grove of Echoes',
- 'Shellglass Bay','Driftwood Dunes','Pearl Inlet','Tidebreaker Cove','Azure Bluff',
- 'Harvest Lane','Winding Millroad','Lantern Orchard','Bellstone Hollow','Twilight Market',
- 'Snowberry Rise','Frostbite Basin','Cloudstep Pass','Crystal Ravine','Avalanche Crown',
- 'Neon Underpass','Ironworks Loop','Railway Overlook','Metro Chasm','Copper Circuit',
- 'Gale Garden','Antenna Alley','Skybridge Run','Stormline Heights','Celestial Summit']
 THEMES=[(0,'FOREST'),(5,'ISLAND'),(4,'VILLAGE'),(2,'MOUNTAIN'),(1,'CITY'),(3,'ROOFTOP')]
 from course_blueprints import BLUEPRINTS
+NAMES=[name for name, _ in BLUEPRINTS]
 # Original sprite pixels: crop to alpha bounds and use art's base centroid,
 # not the center of its padded cell. Kept as a single source for art/tests.
 BOUNDS=[
@@ -45,8 +39,8 @@ class Course:
     """A small offline compiler for the individually authored blueprints."""
     def __init__(self,i):
         self.i=i;self.world=i//5
-        self.h=44+self.world*4
-        self.y=round(self.h*.66)+((i%5)-2)
+        self.h=52+self.world*4
+        self.y=round(self.h*.59)+((i%5)-2)
         self.samples=[float(self.y)];self.roof=[0.]
         self.columns=[];self.gates=[];self.landmark=None
         self.sequence=[]
@@ -71,28 +65,28 @@ class Course:
     def strip(self,pattern):
         a=self.flat(len(pattern))
         for k,ch in enumerate(pattern):
-            if ch in '^abC':self.put(a+k,self.y-1,ch)
-            else:assert ch in '.v',ch
+            if ch in '^abCp':self.put(a+k,self.y-1,ch)
+            else:assert ch in '.vh',ch
         return a
 
     def ease(self,amount,n=None):
         start=self.y;end=start-amount
         assert 5<=end<=self.h-4,(self.i,start,end)
-        n=n or max(4,math.ceil(abs(amount)*2.05))
+        n=n or max(4,math.ceil(abs(amount)*1.34))
         self.extend(n,[start+(end-start)*(.5-.5*math.cos(math.pi*k/(n*RATE))) for k in range(1,n*RATE+1)])
         self.y=end
 
     def tunnel(self,pattern):
         a=self.strip(pattern);b=self.x
         clearance=5 if self.world<2 else 4
-        shoulder=min(4,len(pattern)//3)
+        shoulder=min(3,len(pattern)//3)
         for j in range((b-a)*RATE+1):
             t=min(1,j/(shoulder*RATE),((b-a)*RATE-j)/(shoulder*RATE))
             self.roof[a*RATE+j]=(self.samples[a*RATE+j]-clearance)*(.5-.5*math.cos(math.pi*t))
         for k,ch in enumerate(pattern):
-            if ch=='v':
+            if ch in 'vh':
                 assert shoulder<=k<len(pattern)-shoulder,(self.i,pattern,k)
-                self.put(a+k,self.y-clearance,'v')
+                self.put(a+k,self.y-clearance,ch)
 
     def gap(self,n,kind,raise_by=0,spring=False,platform=False):
         # A short dedicated spring runway or a rounded launch lip.
@@ -108,12 +102,9 @@ class Course:
         if platform:
             # Real floating landing islands above the liquid/void. There is
             # no hidden ground to rescue a missed jump.
-            if n>=8 and not spring:
-                for col in (*range(x+1,x+3),*range(x+n-3,x+n-1)):
-                    self.put(col,old-1,'=')
-            else:
-                top=new if spring else old-1
-                for col in range(x+2,x+n-2):self.put(col,top,'=')
+            top=new if spring else old-1
+            # Broad, low-profile shelf: one long deck rather than isolated blocks.
+            for col in range(x+2,x+n-1):self.put(col,top,'=')
         self.y=new
         a=self.flat(2)
         for j in range(7):
@@ -136,7 +127,7 @@ class Course:
             if style=='broken' and hole<=c<hole+2:continue
             self.put(c,top,'=')
         for offset,ch in enumerate(upper):
-            if ch in '^a':
+            if ch in '^ap':
                 col=right-len(upper)+offset
                 assert self.columns[col][top]=='='
                 self.put(col,top-1,ch)
@@ -147,7 +138,7 @@ class Course:
         # exact collision seats, rounded gap lips and vault clearances intact.
         c=0;blocked=set()
         for k,col in enumerate(self.columns):
-            if any(ch in '=^avbCSG' for ch in col):blocked.update(range(max(0,k-1),min(self.x,k+2)))
+            if any(ch in '=^avhpbCSG' for ch in col):blocked.update(range(max(0,k-1),min(self.x,k+2)))
             if any(z is None for z in self.samples[k*RATE:(k+1)*RATE+1]):blocked.update(range(max(0,k-2),min(self.x,k+3)))
             if max(self.roof[k*RATE:(k+1)*RATE+1])>0:blocked.add(k)
         blocked.update(range(0,5));blocked.update(range(self.x-4,self.x))
@@ -184,6 +175,11 @@ def build(i,seed=0,ring_cells=None):
         if token[0] in 'UD':
             if c.landmark is None:c.landmark=(c.x,c.y)
             c.ease(int(token[1:])*(1 if token[0]=='U' else -1))
+        elif token[0] in 'QH':
+            depth,pattern=token[1:].split(':')
+            amount=int(depth)*(1 if token[0]=='H' else -1)
+            if c.landmark is None:c.landmark=(c.x,c.y)
+            c.ease(amount);c.strip(pattern);c.ease(-amount)
         elif token[0] in 'GJPK':
             m=re.fullmatch(r'[GJPK](\d+)([wxl])([+-]\d+)?',token)
             assert m,token
@@ -228,7 +224,7 @@ def prop_sites(i,rows,ground,roof):
                     y=max(points)
                     x0=max(0,math.floor(left-.2));x1=min(w,math.ceil(right+.2))
                     r0=max(0,math.floor(y-height-.15));r1=min(len(rows),math.ceil(y+.1))
-                    if any(rows[rr][cc] in 'oCSG^avb=' for rr in range(r0,r1) for cc in range(x0,x1)):continue
+                    if any(rows[rr][cc] in 'oCSG^avhpb=' for rr in range(r0,r1) for cc in range(x0,x1)):continue
                     if max(ceiling[x0*RATE:x1*RATE+1])>y-height-.18:continue
                     y=round(y+.035,4)
                     out.append((round(x,3),y,cell,round(height,3)))
@@ -255,7 +251,7 @@ def main(seeds=None, planning=False):
         marks.append('    Landmark(%d, %d),'%landmark)
         decor=prop_sites(i,rows,ground,roof)
         props.append('    listOf('+', '.join('SceneryProp(%.3ff, %.4ff, %d, %.3ff)'%p for p in decor)+'),')
-        print(f'{i+1:2d} {NAMES[i]:20} {len(rows[0]):3d} columns, {sum(row.count(ch) for ch in "^av" for row in rows):2d} traps, {len(gates)} forks, {len(decor)} props')
+        print(f'{i+1:2d} {NAMES[i]:20} {len(rows[0]):3d} columns, {sum(row.count(ch) for ch in "^avhp" for row in rows):2d} traps, {len(gates)} forks, {len(decor)} props')
     (SRC/'OriginalRingIds.kt').write_text('package com.mire.bounce\n\n/** Established album slots, preserving progress across redesigned maps. */\ninternal val ORIGINAL_RING_IDS = listOf(\n'+'\n'.join(ring_ids)+'\n)\n')
     (SRC/'Levels.kt').write_text('''package com.mire.bounce
 

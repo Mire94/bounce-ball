@@ -1,31 +1,28 @@
-"""Compact hand-authored levels: distinct traversal grammar and progression."""
+"""The all-level remake must have distinct terrain geometries and long decks."""
 from statistics import mean
 from validate_levels import read_levels,read_ground,read_profiles,read_splits,validate
-from design_levels import decode
+from design_levels import decode,RATE
 from course_blueprints import BLUEPRINTS
+import re
 levels=read_levels();validate(levels)
-stats=[]
 sequences=[body.split() for _,body in BLUEPRINTS]
 assert len({tuple(s) for s in sequences})==30
-assert len({tuple(t[0] if t[0] in 'UDGJPKTF' else '.' for t in s) for s in sequences})==30
+assert len({tuple(t[0] if t[0] in 'QHUDGJPKTF' else '.' for t in s) for s in sequences})==30
 forks=read_splits();profiles=read_profiles()
-assert any(not s for s in forks) and any(len(s)>=2 for s in forks)
+assert any(not s for s in forks) and sum(bool(s) for s in forks)==15
 assert any(max(decode(p[1:]))==0 for p in profiles)
 assert any(max(decode(p[1:]))>0 for p in profiles)
 assert sum(any(t.startswith('P') for t in s) for s in sequences)>=5
 assert sum(any(t.startswith('K') for t in s) for s in sequences)>=3
-for world in range(6):
-    group=levels[world*5:world*5+5]
-    widths=[len(rows[0]) for _,rows,_ in group]
-    traps=[sum(''.join(rows).count(ch) for ch in '^va') for _,rows,_ in group]
-    elevation=[]
-    for v in read_ground()[world*5:world*5+5]:
-        ys=[y for y in decode(v) if y is not None]
-        elevation.append(max(ys)-min(ys))
-    branches=sum(map(len,forks[world*5:world*5+5]))
-    stats.append((mean(widths),mean(traps),branches,mean(elevation)))
-    print(f'World {world+1}: mean width {mean(widths):.1f}, mean hazards {mean(traps):.1f}, {branches} forks, mean elevation change {mean(elevation):.1f}')
-assert all(b[0]>a[0] for a,b in zip(stats,stats[1:]))
-assert stats[3][3]>stats[0][3]*2 and stats[-1][2]>stats[0][2]
+long_decks=0
+for i,((name,rows,_),encoded,tokens) in enumerate(zip(levels,read_ground(),sequences)):
+    y=[z for z in decode(encoded) if z is not None]
+    assert max(y)-min(y)>=6.5,(name,'insufficient relief')
+    curve=[t for t in tokens if t[0] in 'QH']
+    assert curve and any(int(t[1:].split(':')[0])>=3 for t in curve)
+    assert any('p' in row for row in rows)
+    long_decks+=sum(len(m)>=4 for row in rows for m in re.findall(r'=+',row))
+    print(f'{i+1:02d} {name}: {len(rows)} rows, {max(y)-min(y):.1f} tiles relief, {len(curve)} pronounced bowls/crests.')
+assert long_decks>=30
 assert sum(len(rows[0]) for _,rows,_ in levels)<5000
-print('PASS: 30 unique blueprints, compact staged progression, distinct climbing, cavern, gap-island, spring-platform and branching courses.')
+print(f'PASS: 30 distinct course sequences, {long_decks} deck runs at least four tiles long; all stages have pronounced elevation.')

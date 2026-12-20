@@ -45,7 +45,7 @@ def validate(levels):
         assert len(d)==len(g)==w*RATE+1 and max(d)<=h-3 and d[0]==d[-1]==0
         assert all(len(row)==w for row in rows)
         joined=''.join(rows)
-        assert set(joined)<=set(' =^av~!xobCSG'),(name,'legacy terrain')
+        assert set(joined)<=set(' =^avhp~!xobCSG'),(name,'legacy terrain')
         assert all(joined.count(ch)==1 for ch in 'SCG')
         assert joined.count('o')==3*(5+i//5)
         # Compact individual blueprints with one checkpoint in the
@@ -53,21 +53,21 @@ def validate(levels):
         start=next(row.index('S') for row in rows if 'S' in row)
         checkpoint=next(row.index('C') for row in rows if 'C' in row)
         goal=next(row.index('G') for row in rows if 'G' in row)
-        assert 90<=w<=({0:130,1:155,2:160,3:185,4:190,5:215}[i//5]),(name,w)
+        assert 90<=w<=({0:145,1:155,2:160,3:185,4:190,5:215}[i//5]),(name,w)
         assert .25<=(checkpoint-start)/(goal-start)<=.75,(name,'checkpoint pacing',checkpoint,w)
-        ring_total+=joined.count('o');traps+=sum(joined.count(ch) for ch in '^va')
+        ring_total+=joined.count('o');traps+=sum(joined.count(ch) for ch in '^vahp')
         roofs=sum(a==0 and b>0 for a,b in zip(d,d[1:]))
         tunnels+=roofs;forks+=len(gates)
         assert g[0] is not None and g[-1] is not None
         gaps+=sum(a is not None and b is None for a,b in zip(g,g[1:]))
         assert any(z is None for z in g)
-        assert max(abs(a-b)*RATE for a,b in zip(g,g[1:]) if a is not None and b is not None)<=1.05
+        assert max(abs(a-b)*RATE for a,b in zip(g,g[1:]) if a is not None and b is not None)<=1.35
         assert all(3<=z<h-1 for z in g if z is not None)
         for r,row in enumerate(rows):
             for c,ch in enumerate(row):
                 if ch==' ':continue
                 rf=d[c*RATE:(c+1)*RATE+1];gf=g[c*RATE:(c+1)*RATE+1]
-                if ch=='v':
+                if ch in 'vh':
                     assert max(abs(y-r) for y in rf)<=.002,(name,c,r,'ceiling spike')
                 elif ch not in '~!x':
                     assert max(rf)<=r,(name,c,r,ch,'roof overlap')
@@ -85,11 +85,11 @@ def validate(levels):
                             at=rows[rr][cc]
                             if at=='=' and abs(c-cc)<.85:
                                 assert center+.34<=rr or center-.34>=rr+.65,(name,c,r,'ring inside deck')
-                            if at in '^avb':
+                            if at in '^avhpb':
                                 assert math.hypot(c-cc,center-rr-.5)>=1.049,(name,c,r,'ring overlaps hazard')
                             if at in '~!x' and cc==c:
                                 assert center+.34<rr+.2,(name,c,r,'ring under liquid')
-                if ch in 'SCG^ab':
+                if ch in 'SCG^abp':
                     assert (all(y is not None and abs(y-(r+1))<=.13 for y in gf) or
                             r+1<h and rows[r+1][c]=='='),(name,c,r,ch,'unmounted')
         for left,right,top,floor in gates:

@@ -35,9 +35,11 @@ def main():
     # The material itself forms the mouth, so no separate door sprites are
     # decoded or packaged; all six themed interior textures are retained.
     assert not list(ART.glob("portal_*.webp"))
-    assert "drawMouth(" in source and "portalSprite" not in source
+    assert "drawMouth(" not in source and "portalSprite" not in source
+    assert "drawFaceDetails(" in source and "c.clipPath(clip)" in source
+    assert "panel(left+fade, right-fade, 255)" in source
     pixels = 448*448 + 320*64 + 320*112 + 576*256 + 4*256*256
-    print("PASS: six themed curved entrance silhouettes; room artworks preserve original aspect ratio.")
+    print("PASS: six themed room backdrops with bounded soft transitions; solid terrain details are clipped.")
     print(f"PASS: six material sets and four shared hazard images; {total/1024:.1f} KiB compressed.")
     print(f"PASS: live MapArt pixel budget <= {pixels*4/1024:.1f} KiB Smooth, <= {pixels/1024:.1f} KiB Low (ARGB worst case; preferred RGB_565 is smaller).")
     # The upper cap stays within the same polygon as physical contact.

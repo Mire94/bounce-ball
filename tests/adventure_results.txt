@@ -1,5 +1,5 @@
-PASS: 30 individually authored compact courses, 83 hazardous gaps, 19 tunnels, 20 alternate bridges.
-PASS: 675 individual rings and 382 direct traps; hazards/checkpoints are mounted and rings have visible clearance.
-PASS: 675 visible pickup centers clear terrain and tunnel roofs; 91 rings lifted from authored tile centers.
-PASS: 30 reproducible independent authored blueprint sequences, 16022 nonflat sampled segments, 524 alpha-anchored props with unobstructed support.
+PASS: 30 individually authored compact courses, 100 hazardous gaps, 16 tunnels, 15 alternate bridges.
+PASS: 675 individual rings and 243 direct traps; hazards/checkpoints are mounted and rings have visible clearance.
+PASS: 675 visible pickup centers clear terrain and tunnel roofs; 67 rings lifted from authored tile centers.
+PASS: 30 reproducible independent authored blueprint sequences, 14472 nonflat sampled segments, 399 alpha-anchored props with unobstructed support.
 PASS: the visual path, circle tangency and rolling grade share the sampled curve data.

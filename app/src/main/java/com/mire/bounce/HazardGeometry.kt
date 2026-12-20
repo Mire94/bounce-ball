@@ -54,4 +54,12 @@ internal object HazardGeometry {
         val radius = ballRadius * BALL_FORGIVENESS + SAW_HIT_RADIUS
         return dx * dx + dy * dy < radius * radius
     }
+    /** Low, wide rubble/beam or suspended load. Collision follows the visible
+     * rectangular core; the rounded ball's outer glow is not lethal. */
+    fun hitsBarrier(localX: Float, localY: Float, ballRadius: Float, hanging: Boolean): Boolean {
+        val dx = localX - localX.coerceIn(.08f, .92f)
+        val dy = localY - localY.coerceIn(if (hanging) 0f else .65f, if (hanging) .84f else 1f)
+        val radius = ballRadius * BALL_FORGIVENESS
+        return dx * dx + dy * dy < radius * radius
+    }
 }
