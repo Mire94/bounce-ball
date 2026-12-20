@@ -269,7 +269,7 @@ internal class MapArt(private val resources: Resources) {
             val floor = span.floor * ts
             if (r < -ts || l > width + ts || floor < viewTop || top > viewBottom) continue
             val ht = floor - top
-            val shoulder = minOf((r - l) * 0.22f, ts * 2.1f)
+            val shoulder = minOf((r - l) * 0.30f, ts * 2.8f)
             shape.rewind()
             shape.moveTo(l, floor)
             shape.lineTo(l, top + ts * 2.3f)
@@ -281,7 +281,7 @@ internal class MapArt(private val resources: Resources) {
             place(wall, ht * 1.55f, ht, -camera, top)
             fill(wall, material.base)
             c.drawPath(shape, paint)
-            solid(0x3e0a1927)
+            solid(0x290a1927)
             c.drawPath(shape, paint)
             solid((material.cap and 0x00ffffff) or 0x60000000)
             paint.style = Paint.Style.STROKE
@@ -311,11 +311,12 @@ internal class MapArt(private val resources: Resources) {
         // Round every exposed corner a little, including Low graphics.
         // Flat centers and ramp contact surfaces stay on their physics lines.
         val tex = edge
-        val round = ts * 0.10f
+        val round = ts * 0.16f
+        val underRound = ts * 0.24f
         val tl = if (top && leftEdge) round else 0f
         val tr = if (top && rightEdge) round else 0f
-        val bl = if (bottom && leftEdge) round else 0f
-        val br = if (bottom && rightEdge) round else 0f
+        val bl = if (bottom && leftEdge) underRound else 0f
+        val br = if (bottom && rightEdge) underRound else 0f
         val r = right + if (rightEdge) 0f else 0.5f
         if (tl + tr + bl + br > 0f) {
             shape.reset()
@@ -458,7 +459,7 @@ internal class MapArt(private val resources: Resources) {
     /** Tapered, continuous one-way deck. Its upper surface stays at physics Y. */
     fun drawPlatformStrip(c: Canvas, l: Float, t: Float, right: Float, leftEnd: Boolean, rightEnd: Boolean) {
         val r = right + (if (rightEnd) 0f else 0.5f)
-        val lip = ts * 0.23f
+        val lip = ts * 0.31f
         val depth = ts * 0.35f
         val lowerL = l + (if (leftEnd) lip else 0f)
         val lowerR = r - (if (rightEnd) lip else 0f)

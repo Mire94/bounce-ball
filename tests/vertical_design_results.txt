@@ -1,11 +1,11 @@
 PASS: 30 unique, rectangular, supported level layouts; 33 continuous ceiling tunnels and 48 real split passages.
 PASS: 225 individual rings across all levels, 5–10 per course.
-PASS: 408 direct traps; longest feature-free stretch 16 tiles.
-World 1: 17 rows, mean width 92.4, mean direct traps 6.6, ground height variation 2.8, 5 splits, 6 hazardous gaps
-World 2: 18 rows, mean width 105.2, mean direct traps 9.4, ground height variation 4.0, 5 splits, 11 hazardous gaps
-World 3: 19 rows, mean width 121.6, mean direct traps 12.2, ground height variation 4.0, 9 splits, 8 hazardous gaps
-World 4: 20 rows, mean width 133.2, mean direct traps 14.8, ground height variation 6.2, 9 splits, 11 hazardous gaps
-World 5: 21 rows, mean width 149.0, mean direct traps 18.8, ground height variation 5.6, 10 splits, 14 hazardous gaps
-World 6: 22 rows, mean width 157.0, mean direct traps 19.8, ground height variation 6.6, 10 splits, 15 hazardous gaps
+PASS: 790 direct traps; longest feature-free stretch 16 tiles.
+World 1: 17 rows, mean width 102.4, mean direct traps 12.2, ground height variation 3.0, 5 splits, 6 hazardous gaps
+World 2: 18 rows, mean width 115.2, mean direct traps 17.0, ground height variation 4.6, 5 splits, 11 hazardous gaps
+World 3: 19 rows, mean width 131.6, mean direct traps 22.8, ground height variation 5.0, 9 splits, 8 hazardous gaps
+World 4: 20 rows, mean width 143.2, mean direct traps 28.0, ground height variation 7.0, 9 splits, 11 hazardous gaps
+World 5: 21 rows, mean width 159.0, mean direct traps 35.6, ground height variation 6.2, 10 splits, 14 hazardous gaps
+World 6: 22 rows, mean width 167.0, mean direct traps 42.4, ground height variation 8.2, 10 splits, 15 hazardous gaps
 PASS: exact authored data, chapter-by-chapter increase in mean length and direct hazards, nondecreasing split count.
 This verifies structural progression; individual difficulty and visual quality need human playtesting.

@@ -6,6 +6,9 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <fstream>
+#include <sstream>
+#include <map>
 #include <limits>
 #include <queue>
 #include <string>
@@ -44,6 +47,7 @@ struct Map {
     struct Gate{int left,right,top,floor;};
     vector<Gate> gates;
     int w=0,h=0;
+    int landmark=-1,landmarkFloor=0,chapter=-1,stage=0;
     vector<pair<int,int>> ringCells;
     void setRings(){
         ringCells.clear();
@@ -51,6 +55,23 @@ struct Map {
     }
     int ringCount(State const &s) const {return __builtin_popcount(unsigned(s.rings));}
     bool allRings(State const &s) const {return ringCount(s)==int(ringCells.size());}
+    bool ringSearchAllowed(State const &s) const {
+        // Every ring has a shared, reachable approach. A small allowance
+        // permits braking or reversing to collect it before advancing.
+        for(size_t i=0;i<ringCells.size();i++)
+            if(!(s.rings&(1u<<i)) && s.x>ringCells[i].first+3.8f)return false;
+        return true;
+    }
+    float ringSearchBias(State const &s) const {
+        float bias=ringCount(s)*8.f;
+        for(size_t i=0;i<ringCells.size();i++){
+            if(s.rings&(1u<<i))continue;
+            auto [c,r]=ringCells[i];
+            float dx=abs(s.x-c-.5f);
+            if(dx<3.f)bias+=max(0.f,3.f-dx-abs(s.y-r-.5f)*.75f);
+        }
+        return bias;
+    }
     bool allowed(State const &s,char lane) const {
         if(lane=='-')return true;
         for(auto g:gates){
@@ -154,14 +175,19 @@ struct Map {
     }
     void tick(State &s,int dir,bool jump) const {
         float slope=downhill(s);
+        int feature=landmark>=0&&s.x>=landmark+1.f&&s.x<landmark+9.f&&
+            s.y>=landmarkFloor-5.2f&&s.y<=landmarkFloor+1.2f?chapter:-1;
+        float limit=feature==0&&s.ground?5.2f*.86f:5.2f;
+        float traction=!s.ground?1.f:feature==2?1.35f:feature==3?.34f:1.f;
+        float drift=feature==1?(stage%2==0?.65f:-.65f):feature==4&&s.ground?.9f:0.f;
         if(dir==0&&slope!=0){
             s.coasting=true;
-            float a=slope*6.f-s.vx*2.f;
+            float a=slope*6.f-(s.vx-drift)*2.f*traction;
             s.vx=clamp(s.vx+a*DT,-5.2f,5.2f);
         }else{
             if(dir!=0||!s.ground)s.coasting=false;
-            float d=(dir==0?(s.coasting?12.f:45.f):70.f+slope*dir*14.f)*DT;
-            float target=clamp(dir*5.2f+slope*.9f,-5.2f,5.2f);
+            float d=(dir==0?(s.coasting?12.f:45.f):70.f+slope*dir*14.f)*traction*DT;
+            float target=clamp(dir*limit+slope*.9f+drift,-limit,limit);
             s.vx=s.vx<target?min(s.vx+d,target):max(s.vx-d,target);
             if(abs(s.vx)<EPS)s.coasting=false;
         }
@@ -170,7 +196,7 @@ struct Map {
         s.buf-=DT; s.coyote-=DT;
         if(s.ground)s.coyote=.1f;
         if(s.buf>0&&s.coyote>0) {s.vy=-12.f;s.boost=false;s.coasting=false;s.buf=0;s.coyote=0;s.ground=false;}
-        s.vy+=28.f*DT;
+        s.vy+=(feature==5&&!s.ground?28.f*.80f:28.f)*DT;
         if(s.vy>=0)s.boost=false;
         if(!s.boost&&!jump&&s.vy<0)s.vy+=40.f*DT;
         s.vy=min(s.vy,22.f);
@@ -275,42 +301,60 @@ uint64_t key(State const &s) {
     k=(k<<4)|uint64_t(clamp(int(round(s.buf/DT)),0,15));
     return k;
 }
-bool search(Map const &m,char start,string &route,State &end,size_t &visitedCount,int ticks,char lane='-') {
-    vector<Node> nodes; nodes.reserve(350000);
+bool search(Map const &m,char start,string &route,State &end,size_t &visitedCount,int ticks,char lane='-',bool collect=false,size_t cap=350000) {
+    vector<Node> nodes; nodes.reserve(cap);
     unordered_set<uint64_t> visited;
     priority_queue<pair<float,int>> pq;
     State init=m.spawn(start);
-    nodes.push_back({init,-1,-1,0});pq.push({init.x,0});visited.insert(key(init));
+    auto stateKey=[&](State const &s){return collect?(key(s)<<10)|s.rings:key(s);};
+    nodes.push_back({init,-1,-1,0});pq.push({init.x,0});visited.insert(stateKey(init));
     constexpr array<int,6> dirs={1,1,0,0,-1,-1};
-    while(!pq.empty()&&nodes.size()<350000){
+    while(!pq.empty()&&nodes.size()<cap){
         int idx=pq.top().second;pq.pop();
         Node base=nodes[idx];
         for(int a=0;a<6;a++){
             State s=base.s;
             for(int i=0;i<ticks&&!s.event;i++){
                 m.tick(s,dirs[a],a%2==1);
-                if(!m.allowed(s,lane)){s.event=1;break;}
+                if(!m.allowed(s,lane)||(collect&&!m.ringSearchAllowed(s))){s.event=1;break;}
             }
             if(s.event==1)continue;
             if(s.event==2){
+                if(collect&&!m.allRings(s))continue;
                 end=s;visitedCount=nodes.size();
                 route=char('0'+a);
                 for(int n=idx;nodes[n].parent!=-1;n=nodes[n].parent)route+=char('0'+nodes[n].action);
                 reverse(route.begin(),route.end());
                 return true;
             }
-            if(!visited.insert(key(s)).second)continue;
+            if(!visited.insert(stateKey(s)).second)continue;
             int dep=base.depth+1;
             int ni=nodes.size();nodes.push_back({s,idx,a,dep});
-            pq.push({s.x-.012f*dep+(s.ground?.015f:0.f)+m.laneBias(s,lane),ni});
+            pq.push({s.x-.012f*dep+(s.ground?.015f:0.f)+m.laneBias(s,lane)+(collect?m.ringSearchBias(s):0.f),ni});
         }
     }
     visitedCount=nodes.size();
-    if(lane=='U') {
+    if(lane=='U'&&cap>=350000) {
         auto it=max_element(nodes.begin(),nodes.end(),[](Node const &a,Node const &b){return a.s.x<b.s.x;});
         cerr<<"DEBUG stopped x="<<it->s.x<<" y="<<it->s.y<<" ticks="<<ticks<<endl;
     }
     return false;
+}
+struct Proof {int ticks=12;string route;};
+bool replay(Map const &m,Proof const &proof,char lane,State &end){
+    if(proof.route.empty()||proof.ticks<1)return false;
+    auto s=m.spawn(lane=='-'?'C':'S');
+    constexpr array<int,6> dirs={1,1,0,0,-1,-1};
+    for(char a:proof.route){
+        if(a<'0'||a>'5')return false;
+        for(int j=0;j<proof.ticks&&!s.event;j++){
+            m.tick(s,dirs[a-'0'],(a-'0')%2==1);
+            if(!m.allowed(s,lane)){s.event=1;break;}
+        }
+        if(s.event)break;
+    }
+    end=s;
+    return s.event==2&&(lane=='-'||m.allRings(s));
 }
 // Independent closest-point distance to the actual visible top segments,
 // rather than using the new floorSurface() implementation to judge itself.
@@ -448,8 +492,39 @@ bool tunnelContactSmoke(){
     all&=crossed;
     return all;
 }
+bool terrainFeatureSmoke(){
+    Map m;m.w=20;m.h=12;m.rows=vector<string>(m.h,string(m.w,' '));
+    for(int r=10;r<12;r++)m.rows[r]=string(m.w,'#');
+    m.landmark=3;m.landmarkFloor=10;
+    State s;s.x=7.f;s.y=9.6f;s.ground=true;s.vx=5.2f;
+    auto normal=s;m.chapter=-1;m.tick(normal,1,false);
+    auto moss=s;m.chapter=0;m.tick(moss,1,false);
+    bool forest=moss.vx<normal.vx&&moss.vx>4.4f;
+    s.vx=3.f;
+    auto plain=s;m.chapter=-1;m.tick(plain,0,false);
+    auto stone=s;m.chapter=2;m.tick(stone,0,false);
+    auto ice=s;m.chapter=3;m.tick(ice,0,false);
+    bool traction=stone.vx<plain.vx&&ice.vx>plain.vx;
+    s.vx=0.f;
+    auto breeze=s;m.chapter=1;m.stage=0;m.tick(breeze,0,false);
+    auto reverse=s;m.stage=1;m.tick(reverse,0,false);
+    auto belt=s;m.chapter=4;m.tick(belt,0,false);
+    bool drift=breeze.vx>0.f&&reverse.vx<0.f&&belt.vx>0.f;
+    s.ground=false;s.y=8.f;s.vy=0.f;
+    auto air=s;m.chapter=-1;m.tick(air,0,false);
+    auto up=s;m.chapter=5;m.tick(up,0,false);
+    bool lift=up.vy<air.vy&&up.vy>0.f;
+    // No special traction outside the signed landmark area.
+    s.ground=true;s.x=15.f;s.y=9.6f;s.vx=3.f;
+    auto away=s;m.chapter=3;m.tick(away,0,false);
+    bool local=abs(away.vx-plain.vx)<EPS;
+    bool pass=forest&&traction&&drift&&lift&&local;
+    cout<<"SMOKE six localized terrain effects: "<<(pass?"PASS":"FAIL")<<endl;
+    return pass;
+}
 bool smoke(){
-    bool all=contactSmoke();
+    bool all=terrainFeatureSmoke();
+    all=contactSmoke()&&all;
     all=tunnelContactSmoke()&&all;
     all=shallowContactSmoke()&&all;
     // Build a supported rising/falling ramp and rest the ball at the midpoint.
@@ -525,6 +600,11 @@ bool smoke(){
     return all;
 }
 int main(int argc,char**argv){
+    map<pair<int,char>,Proof> witnesses;
+    if(argc>2&&string(argv[1])=="--witnesses"){
+        ifstream file(argv[2]);int level,ticks;char lane;string route;
+        while(file>>level>>lane>>ticks>>route)witnesses[{level,lane}]={ticks,route};
+    }
     int count;cin>>count;cin.ignore();bool all=smoke();
     for(int i=1;i<=count;i++){
         string name;getline(cin,name);Map m;cin>>m.h;cin.ignore();
@@ -532,14 +612,22 @@ int main(int argc,char**argv){
         m.w=m.rows[0].size();string profile;getline(cin,profile);m.setRoof(profile);
         int gates;cin>>gates;
         for(int j=0;j<gates;j++){Map::Gate g;cin>>g.left>>g.right>>g.top>>g.floor;m.gates.push_back(g);}
-        cin.ignore();
+        cin>>m.landmark>>m.landmarkFloor;cin.ignore();
+        m.chapter=(i-1)/5;m.stage=i-1;
         m.setRings();
-        if(argc>1&&string(argv[1])!="--trace"&&stoi(argv[1])!=i)continue;
+        if(argc>1&&string(argv[1])!="--trace"&&string(argv[1])!="--witnesses"&&stoi(argv[1])!=i)continue;
+        if(argc>3&&string(argv[1])=="--witnesses"&&stoi(argv[3])!=i)continue;
         for(char lane:{'L','U','-'}){
             char start=lane=='-'?'C':'S';
             if(start=='C'&&m.spawn('C').x==0)continue;
             string route;State end;size_t visited=0;bool ok=false;int ticks=8;
-            for(int t:{12,8,6,4}){ticks=t;if((ok=search(m,start,route,end,visited,t,lane)))break;}
+            auto found=witnesses.find({i,lane});
+            if(found!=witnesses.end()){
+                Proof p=found->second;
+                ok=replay(m,p,lane,end);
+                if(ok){ticks=p.ticks;route=p.route;}
+            }
+            if(!ok)for(int t:{12,8,6,4}){ticks=t;if((ok=search(m,start,route,end,visited,t,lane,lane!='-')))break;}
             // The ring positions were authored along both known viable routes.
             // Completion of each full-route proof now also checks every ring.
             bool collectedAll=lane=='-'||m.allRings(end);

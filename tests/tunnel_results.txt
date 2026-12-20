@@ -1,5 +1,5 @@
 PASS: 33 tapered tunnel passages across all 30 levels; all ceiling spikes mounted exactly.
-PASS: 3792 modeled visible windows; tunnel calls Smooth=19136, Low=16072.
+PASS: 4092 modeled visible windows; tunnel calls Smooth=19136, Low=16072.
 Only visible spans/runs are drawn; counts are a model, not measured performance.
   Thornwood Hollow: 1 passage(s), lowest roof at 6.00 tiles
   Flooded Grove: 1 passage(s), lowest roof at 9.00 tiles

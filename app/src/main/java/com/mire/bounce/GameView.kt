@@ -158,6 +158,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scenery = LevelScenery(context.resources)
     private val mapArt = MapArt(context.resources)
+    private val decor = LevelDecor(context.resources)
     private val path = Path()
     // Normalized saw outline: allocate and calculate the teeth once.
     private val sawPath = Path().apply {
@@ -289,6 +290,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         thread = null
         scenery.clear()
         mapArt.clear()
+        decor.clear()
         if (screen == Screen.GAME && state == State.PLAYING) pauseGame()
         left = false
         right = false
@@ -448,6 +450,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 val backdrop = LEVELS[levelIndex].backdrop
                 scenery.prepare(backdrop, lowGraphics)
                 mapArt.prepare(backdrop, lowGraphics)
+                decor.prepare(backdrop, lowGraphics)
             }
             val canvas = lockRenderCanvas()
             if (canvas != null) {
@@ -800,6 +803,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         screen = Screen.MENU
         scenery.clear()
         mapArt.clear()
+        decor.clear()
         resumeGame()
         spiritTrail.reset(x, y)
         audio.setTrack("menu")
@@ -819,6 +823,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             CharArray(lw) { c -> if (c < def.rows[r].length) def.rows[r][c] else ' ' }
         }
         tunnels = TunnelLayout(TUNNEL_PROFILES[index])
+        decor.load(index)
         ringBits = IntArray(lw * lh)
         var ringIndex = 0
         goalCol = -1
@@ -1050,12 +1055,24 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
         val dir = (if (right) 1 else 0) - (if (left) 1 else 0)
         val slope = downhillDirection()
+        val worldFeature = if (LANDMARKS[levelIndex].contains(x, y)) chapterOf(levelIndex) else -1
+        val speedLimit = if (worldFeature == 0 && onGround) MAX_VX * .86f else MAX_VX
+        val traction = if (!onGround) 1f else when (worldFeature) {
+            2 -> 1.35f // village stone grips when braking or changing direction
+            3 -> .34f  // alpine ice carries momentum
+            else -> 1f
+        }
+        val drift = when (worldFeature) {
+            1 -> if (levelIndex % 2 == 0) .65f else -.65f
+            4 -> if (onGround) .9f else 0f
+            else -> 0f
+        }
         if (dir == 0 && slope != 0f) {
             slopeCoasting = true
             // Rolling gravity builds gradually; resistance increases with speed.
             // Preserve incoming momentum and ease toward the passive terminal speed
             // rather than snapping the ball to a lower speed when input is released.
-            val rollingAccel = slope * PASSIVE_SLOPE_ACCEL - vx * PASSIVE_SLOPE_DRAG
+            val rollingAccel = slope * PASSIVE_SLOPE_ACCEL - (vx - drift) * PASSIVE_SLOPE_DRAG * traction
             vx = (vx + rollingAccel * dt).coerceIn(-MAX_VX, MAX_VX)
         } else {
             if (dir != 0 || !onGround) slopeCoasting = false
@@ -1065,8 +1082,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 70f + slope * dir * SLOPE_CONTROL_ACCEL
             }
             // Powered movement and ordinary flat-ground braking are unchanged.
-            val target = (dir * MAX_VX + slope * UPHILL_SPEED_PENALTY).coerceIn(-MAX_VX, MAX_VX)
-            vx = approach(vx, target, accel * dt)
+            val target = (dir * speedLimit + slope * UPHILL_SPEED_PENALTY + drift).coerceIn(-speedLimit, speedLimit)
+            vx = approach(vx, target, accel * traction * dt)
             if (abs(vx) < EPS) slopeCoasting = false
         }
 
@@ -1086,7 +1103,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             onGround = false
             audio.sfx("jump")
         }
-        vy += GRAVITY * dt
+        vy += (if (worldFeature == 5 && !onGround) GRAVITY * .80f else GRAVITY) * dt
         // A spring always gives its full launch, even without the jump button.
         if (vy >= 0f) springBoost = false
         if (!springBoost && !jump && vy < 0f) vy += 40f * dt
@@ -1398,6 +1415,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         mapArt.beginFrame(ts, camX, time, lowGraphics)
         mapArt.drawTunnels(c, tunnels, w, h + camY, lh)
         mapArt.drawSplitPassages(c, SPLIT_PASSAGES[levelIndex], w, camY, h + camY)
+        decor.draw(c, ts, camX, w, camY, h + camY)
         // Extend the visible bedrock/pit below the authored map, purely as
         // scenery. Physics, hazards and death bounds retain the original rows.
         // Cull both axes so taller worlds do not draw offscreen rows.
@@ -1441,6 +1459,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             }
         }
 
+        decor.drawLandmark(c, ts, camX, w, camY, h + camY)
         if (!lowGraphics) drawGoalGlow(c, ts, camX)
 
         if (state != State.DEAD && state != State.GAME_OVER) {

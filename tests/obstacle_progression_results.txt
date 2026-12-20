@@ -1,0 +1,9 @@
+PASS: 408 -> 790 direct traps, +382; trap density strictly increases at every stage.
+World 1: 10.2–13.3 traps per 100 columns, 26 close floor pairs.
+World 2: 13.5–15.8 traps per 100 columns, 34 close floor pairs.
+World 3: 16.5–17.9 traps per 100 columns, 41 close floor pairs.
+World 4: 18.3–21.0 traps per 100 columns, 53 close floor pairs.
+World 5: 21.1–23.9 traps per 100 columns, 74 close floor pairs.
+World 6: 24.2–26.5 traps per 100 columns, 97 close floor pairs.
+PASS: tighter hazards remain on their original shifted mounts; no excessive continuous hazard strips.
+Structural difficulty metrics, not measured human play difficulty.

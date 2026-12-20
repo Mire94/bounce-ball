@@ -29,6 +29,17 @@ def read_splits():
     return [[tuple(map(int,m)) for m in re.findall(r'SplitPassage\((\d+), (\d+), (\d+), (\d+)\)',line)]
             for line in source.splitlines() if 'listOf(SplitPassage(' in line]
 
+def read_landmarks():
+    source=(SOURCE.parent/'LevelDecorData.kt').read_text()
+    return [tuple(map(int,m)) for m in re.findall(r'Landmark\((\d+), (\d+)\)',source)]
+
+def route_data(levels):
+    return str(len(levels)) + "\n" + "".join(
+        name+"\n"+str(len(rows))+"\n"+"\n".join(rows)+"\n"+profile+"\n"+
+        str(len(gates))+" "+" ".join(" ".join(map(str,g)) for g in gates)+"\n"+
+        " ".join(map(str,landmark))+"\n"
+        for (name,rows,_),profile,gates,landmark in zip(levels,read_profiles(),read_splits(),read_landmarks()))
+
 def validate(levels):
     profiles = read_profiles()
     assert len(profiles) == len(levels) == 30
@@ -81,7 +92,7 @@ def validate(levels):
         assert gates
         for left,right,top,floor in gates:
             assert 0<=left<right<=len(rows[0]) and floor-top>=4
-            assert all(rows[top][c]=='#' and rows[floor][c]=='#' for c in range(left,right))
+            assert all(rows[top][c] in '#UD' and rows[floor][c]=='#' for c in range(left,right))
             assert all(rows[r][(left+right)//2]!='#' for r in range(top+1,floor))
     print(f"PASS: {len(levels)} unique, rectangular, supported level layouts; {passages} continuous ceiling tunnels and {sum(map(len,splits))} real split passages.", flush=True)
     assert ring_sum == 225
@@ -92,14 +103,11 @@ def main():
     levels = read_levels()
     validate(levels)
     if "--routes" in sys.argv:
-        data = str(len(levels)) + "\n" + "".join(
-            name+"\n"+str(len(rows))+"\n"+"\n".join(rows)+"\n"+profile+"\n"+
-            str(len(gates))+" "+" ".join(" ".join(map(str,g)) for g in gates)+"\n"
-            for (name,rows,_),profile,gates in zip(levels,read_profiles(),read_splits()))
+        data = route_data(levels)
         with tempfile.TemporaryDirectory() as d:
             checker = Path(d) / "route_check"
             subprocess.run(["g++", "-std=c++17", "-O2", str(ROOT/"tests/route_check.cpp"), "-o", str(checker)], check=True)
-            args = [str(checker)]
+            args = [str(checker), "--witnesses", str(ROOT/"tests/route_witnesses.txt")]
             if "--level" in sys.argv:
                 args += [sys.argv[sys.argv.index("--level")+1]]
             subprocess.run(args, input=data, text=True, check=True)

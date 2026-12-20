@@ -54,6 +54,43 @@ RING_PLACEMENTS = [
     ((4, 17), (23, 13), (43, 12), (60, 13), (83, 17), (98, 13), (120, 12), (132, 10), (154, 10), (173, 10)), # 30
 ]
 
+# Additional close-set obstacle patterns, hand-frozen after validating both
+# branch routes, every ring, and the checkpoint route. Coordinates are
+# (column, row, hazard) and never replace existing terrain or pickups.
+# Density increases strictly from each stage to the next.
+TIGHT_OBSTACLES = [
+    ((77, 9, '^'), (26, 11, '^'), (13, 11, '^'), (22, 11, '^')), # 1
+    ((37, 11, '^'), (33, 11, '^'), (23, 11, '^'), (62, 12, '^'), (42, 11, '^'), (66, 9, 'v')), # 2
+    ((48, 11, '^'), (83, 10, '^'), (76, 10, '^'), (44, 11, '^')), # 3
+    ((25, 6, '^'), (76, 11, '^'), (21, 6, '^'), (35, 10, '^'), (22, 10, '^'), (28, 10, '^'), (81, 8, 'v')), # 4
+    ((80, 9, '^'), (40, 7, '^'), (47, 11, '^'), (10, 9, '^'), (40, 11, '^'), (43, 11, '^'), (42, 9, 'v')), # 5
+    ((19, 14, '^'), (35, 14, 'a'), (15, 14, 'a'), (44, 14, '^'), (42, 10, '^'), (11, 14, '^'), (21, 11, 'v')), # 6
+    ((97, 11, 'a'), (46, 13, '^'), (52, 13, '^'), (28, 11, '^'), (24, 11, '^'), (50, 11, 'v')), # 7
+    ((60, 12, 'a'), (84, 9, '^'), (59, 12, '^'), (55, 12, 'a'), (28, 10, '^'), (21, 10, '^'), (24, 8, 'v')), # 8
+    ((68, 13, 'a'), (47, 10, '^'), (44, 5, '^'), (40, 10, '^'), (64, 13, '^'), (43, 10, '^'), (105, 11, 'a'), (40, 5, '^'), (43, 7, 'v'), (76, 11, 'v')), # 9
+    ((52, 3, 'a'), (48, 9, '^'), (95, 7, '^'), (31, 9, 'a'), (18, 9, '^'), (60, 9, '^'), (27, 9, 'a'), (33, 7, 'v')), # 10
+    ((35, 14, 'a'), (38, 14, '^'), (99, 13, '^'), (41, 14, 'a'), (15, 14, 'a'), (102, 13, 'a'), (44, 14, '^'), (18, 14, '^'), (107, 11, 'v'), (44, 12, 'v')), # 11
+    ((59, 11, '^'), (37, 6, 'a'), (33, 11, 'a'), (62, 11, 'a'), (33, 6, 'a'), (36, 6, '^'), (32, 11, 'a'), (91, 10, '^'), (57, 9, 'v'), (40, 9, 'v')), # 12
+    ((93, 11, '^'), (59, 8, 'a'), (23, 14, 'a'), (96, 11, 'a'), (26, 14, '^'), (113, 13, '^'), (55, 14, '^'), (57, 11, 'v'), (94, 9, 'v')), # 13
+    ((102, 13, '^'), (100, 9, '^'), (105, 13, '^'), (103, 9, 'a'), (44, 15, '^'), (47, 15, 'a'), (26, 12, '^'), (114, 13, 'a'), (99, 9, '^'), (98, 11, 'v'), (20, 9, 'v'), (49, 13, 'v')), # 14
+    ((122, 11, '^'), (101, 8, '^'), (104, 8, '^'), (60, 11, 'a'), (115, 11, 'a'), (94, 8, '^'), (63, 11, '^'), (97, 8, 'a'), (57, 6, '^'), (97, 6, 'v'), (22, 8, 'v'), (53, 9, 'v')), # 15
+    ((38, 11, 'a'), (37, 11, '^'), (104, 11, 'a'), (26, 11, '^'), (23, 5, '^'), (107, 11, '^'), (69, 13, '^'), (29, 11, 'a'), (74, 11, 'v'), (30, 9, 'v'), (70, 11, 'v')), # 16
+    ((117, 15, '^'), (101, 10, '^'), (97, 15, '^'), (104, 10, 'a'), (100, 15, '^'), (47, 13, '^'), (50, 13, 'a'), (53, 13, '^'), (10, 13, 'v'), (103, 12, 'v'), (42, 10, 'v')), # 17
+    ((104, 6, '^'), (25, 11, '^'), (28, 11, '^'), (107, 11, 'a'), (33, 6, '^'), (123, 11, '^'), (110, 11, '^'), (53, 14, 'a'), (126, 11, 'a'), (113, 11, '^'), (59, 12, 'v'), (108, 9, 'v'), (35, 8, 'v')), # 18
+    ((127, 9, 'a'), (63, 12, '^'), (66, 12, '^'), (13, 10, '^'), (113, 9, 'a'), (69, 12, 'a'), (129, 9, '^'), (116, 9, '^'), (72, 12, '^'), (132, 9, 'a'), (108, 6, 'v'), (29, 8, 'v'), (105, 7, 'v')), # 19
+    ((136, 11, 'a'), (112, 15, 'a'), (59, 13, 'a'), (139, 11, 'a'), (115, 15, 'a'), (106, 10, 'a'), (102, 15, 'a'), (118, 15, '^'), (109, 10, '^'), (132, 11, '^'), (55, 13, '^'), (135, 11, 'a'), (30, 9, '^'), (111, 12, 'v'), (112, 13, 'v'), (103, 12, 'v'), (64, 11, 'v'), (39, 6, 'v')), # 20
+    ((125, 12, '^'), (40, 11, 'a'), (101, 10, 'a'), (43, 11, 'a'), (39, 16, 'a'), (13, 16, 'a'), (144, 12, 'a'), (104, 10, 'a'), (107, 10, '^'), (45, 16, 'a'), (110, 10, 'a'), (48, 16, 'a'), (100, 10, 'a'), (38, 13, 'v'), (102, 7, 'v'), (18, 14, 'v'), (103, 8, 'v')), # 21
+    ((120, 12, '^'), (126, 12, 'a'), (48, 12, 'a'), (129, 12, '^'), (51, 12, 'a'), (119, 12, '^'), (28, 12, 'a'), (44, 12, '^'), (31, 12, 'a'), (47, 12, 'a'), (34, 12, '^'), (30, 10, 'v'), (87, 12, 'v'), (21, 9, 'v'), (95, 11, 'v')), # 22
+    ((117, 16, 'a'), (57, 13, '^'), (13, 16, 'a'), (120, 16, '^'), (111, 11, 'a'), (107, 16, 'a'), (60, 13, 'a'), (123, 16, 'a'), (114, 11, '^'), (63, 13, '^'), (129, 16, '^'), (76, 11, 'v'), (59, 11, 'v'), (116, 13, 'v'), (50, 10, 'v')), # 23
+    ((102, 9, 'a'), (65, 13, 'a'), (38, 11, '^'), (29, 6, '^'), (32, 6, 'a'), (134, 9, 'a'), (58, 13, 'a'), (61, 13, '^'), (30, 11, 'a'), (33, 11, '^'), (20, 11, 'a'), (36, 11, 'a'), (103, 9, 'a'), (109, 6, 'v'), (62, 11, 'v'), (30, 8, 'v'), (101, 6, 'v'), (58, 11, 'v')), # 24
+    ((55, 16, 'a'), (46, 11, 'a'), (95, 12, 'a'), (49, 11, 'a'), (42, 10, 'a'), (117, 12, '^'), (15, 16, 'a'), (94, 12, 'a'), (149, 12, 'a'), (123, 12, 'a'), (47, 16, '^'), (126, 12, '^'), (50, 16, 'a'), (155, 12, 'a'), (119, 10, 'v'), (97, 9, 'v'), (37, 14, 'v'), (50, 14, 'v'), (16, 14, 'v')), # 25
+    ((56, 15, 'a'), (43, 15, '^'), (59, 15, 'a'), (46, 15, 'a'), (62, 15, '^'), (49, 15, 'a'), (40, 10, 'a'), (43, 10, '^'), (39, 15, 'a'), (36, 9, 'a'), (138, 12, 'a'), (42, 15, '^'), (98, 11, 'a'), (39, 10, 'a'), (99, 8, 'v'), (56, 13, 'v'), (108, 8, 'v'), (31, 13, 'v'), (109, 9, 'v')), # 26
+    ((141, 13, 'a'), (115, 13, 'a'), (102, 13, 'a'), (58, 16, 'a'), (118, 13, '^'), (105, 13, 'a'), (61, 16, '^'), (31, 8, 'a'), (134, 13, '^'), (121, 13, 'a'), (112, 8, 'a'), (34, 8, '^'), (137, 13, 'a'), (115, 8, 'a'), (30, 8, 'a'), (139, 13, '^'), (112, 10, 'v'), (27, 10, 'v'), (60, 14, 'v'), (104, 10, 'v'), (56, 14, 'v')), # 27
+    ((41, 13, 'a'), (94, 9, 'a'), (44, 13, 'a'), (20, 11, '^'), (93, 9, 'a'), (19, 11, '^'), (140, 13, 'a'), (136, 13, 'a'), (102, 10, 'a'), (98, 15, 'a'), (25, 12, 'a'), (101, 15, '^'), (88, 15, 'a'), (48, 13, '^'), (28, 12, '^'), (24, 17, '^'), (99, 12, 'v'), (43, 11, 'v'), (24, 14, 'v'), (91, 12, 'v'), (52, 11, 'v'), (16, 14, 'v')), # 28
+    ((109, 8, 'a'), (71, 10, 'a'), (112, 8, '^'), (108, 8, 'a'), (137, 15, 'a'), (25, 6, 'a'), (143, 15, 'a'), (136, 15, 'a'), (118, 13, 'a'), (33, 12, '^'), (20, 12, 'a'), (24, 6, '^'), (148, 15, 'a'), (74, 10, '^'), (36, 12, 'a'), (124, 13, 'a'), (77, 10, 'a'), (39, 12, 'a'), (113, 10, 'v'), (105, 10, 'v'), (78, 8, 'v'), (20, 10, 'v'), (74, 8, 'v'), (33, 10, 'v')), # 29
+    ((170, 10, 'a'), (117, 8, 'a'), (113, 13, 'a'), (116, 13, '^'), (52, 15, 'a'), (25, 13, '^'), (137, 10, 'a'), (119, 13, 'a'), (32, 8, 'a'), (28, 13, 'a'), (140, 10, 'a'), (122, 13, 'a'), (113, 8, 'a'), (35, 8, '^'), (116, 8, '^'), (51, 15, 'a'), (168, 10, '^'), (144, 10, '^'), (117, 13, 'a'), (62, 15, 'a'), (144, 8, 'v'), (40, 11, 'v'), (140, 8, 'v'), (59, 13, 'v'), (27, 10, 'v'), (55, 13, 'v'), (145, 8, 'v')), # 30
+]
+
 # f: plateau with hazards, r/u: steep/gentle elevation change, p: jump pit,
 # j: spring-assisted high crossing, t: roofed passage, s: true upper/lower fork,
 # k: checkpoint. Positive rises go UP; negative changes go DOWN.
@@ -261,7 +298,108 @@ class Course:
         assert max(d)<len(DIGITS),(self.rank,max(d))
         return ''.join(DIGITS[v] for v in d)
 
-def build(i,recipe):
+# Thirty individually authored landscape interludes. Every profile starts
+# and ends at the original ground height, so existing routes, traps, and
+# saved pickup identities stay in the same order. '+'/'-' are half-tile
+# slopes, 'A'/'V' are full-tile slopes, '.' is a level terrace.
+# These are intentionally not random or generated at runtime.
+LANDMARKS = [
+    (41, "++..--...."), (16, "++--++--.."), (66, "..A++--V.."),
+    (57, "++++..----"), (17, "A..V++--.."),
+    (78, "--++..++--"), (67, "++..V.AV.."), (35, "A++..--V.."),
+    (94, "++A..V--.."), (71, "--++A..V.."),
+    (55, "++..A.V--."), (12, "A.V..++--."), (72, "++A.V..--."),
+    (76, "++++----.."), (75, "..++A--V.."),
+    (46, "A++A--VV.."), (66, "++AA.VV--."), (84, "A.VA..V..."),
+    (48, "AA..VV++--"), (81, "++AA..VV--"),
+    (121, "A++..V--.."), (63, "++.AA.VV--"), (28, "AA.VV....."),
+    (80, "A.V++..--."), (138, "++A..--V.."),
+    (117, "AAA..VVV.."), (78, "..A++V--.."), (121, "++A.VA.V--"),
+    (60, "AA++..--VV"), (125, "A++AAVVV--"),
+]
+# Optional one-way overlooks, positioned above the rolling ground. The
+# main route always remains open and the deck has no required pickup.
+OVERLOOKS = {2:(2,5,2),7:(3,7,3),11:(1,4,2),14:(5,8,2),
+             17:(2,5,3),19:(4,7,3),22:(2,5,2),25:(2,5,3),
+             27:(2,5,3),29:(4,7,3)}
+
+def landscape(i,rows,profile,spans):
+    x,shape=LANDMARKS[i]
+    h=len(rows); w=len(rows[0])
+    surface=next(r for r in range(h) if rows[r][x]=='#')
+    assert all(''.join(row[c] for row in rows)==' '*surface+'#'*(h-surface)
+               for c in (x-1,x)), (i+1,x,"unsafe seam")
+    assert profile[x*2-2:x*2+3]=='00000'
+    assert all(not l-9<=x<=r+4 for l,r,_,_ in spans)
+    cols=[]
+    y=surface*2
+    for ch in shape:
+        ny=y+{'+':-1,'-':1,'A':-2,'V':2,'.':0}[ch]
+        r=min(y,ny)//2
+        tile=('#' if ch=='.' else '/' if ch=='A' else '\\' if ch=='V'
+              else ('u' if y%2==0 else 'U') if ch=='+' else ('D' if y%2==0 else 'd'))
+        assert ch not in '.AV' or y%2==0, (i+1,shape,y,ch)
+        assert 3<=r<h-1, (i+1,r)
+        cols.append([' ']*r+[tile]+['#']*(h-r-1))
+        y=ny
+    assert y==surface*2 and len(cols)==10,(i+1,shape,y,surface)
+    if i in OVERLOOKS:
+        l,r,above=OVERLOOKS[i]
+        deck=min(next(k for k,t in enumerate(cols[c]) if t!=' ') for c in range(l,r))-above
+        if deck>=3:
+            for c in range(l,r):cols[c][deck]='='
+    rows=[row[:x]+''.join(c[r] for c in cols)+row[x:] for r,row in enumerate(rows)]
+    profile=profile[:x*2]+'0'*20+profile[x*2:]
+    spans=[(l+(10 if l>=x else 0),r+(10 if r>=x else 0),t,f) for l,r,t,f in spans]
+    return rows,profile,spans
+
+def soften_terrain(i,rows,profile,spans):
+    # Physical half-height chamfers at unoccupied cliff lips. The solid
+    # fill goes all the way down; only the contact surface changes.
+    rows=[list(r) for r in rows]
+    h=len(rows); w=len(rows[0])
+    for x in range(2,w-2):
+        if rows[-1][x]!='#':continue
+        if any(l-9<=x<=r+4 for l,r,_,_ in spans):continue
+        top=next((r for r in range(3,h-1) if rows[r][x]=='#' and
+                  all(rows[k][x]=='#' for k in range(r,h))),None)
+        if top is None or any(rows[r][x]!=' ' for r in range(top)):continue
+        if max(profile[2*x:2*x+3])!='0':continue
+        left_gap=rows[-1][x-1] in '~!x'
+        right_gap=rows[-1][x+1] in '~!x'
+        if left_gap != right_gap:
+            rows[top][x]='U' if left_gap else 'D'
+    # Ease the exposed shoulders of supported bridge ends into their
+    # upper routes. Never slope a hazard mount or a thin one-way deck.
+    for left,right,top,floor in spans:
+        for x,ch in ((left,'U'),(right-1,'D')):
+            if (rows[top][x]=='#' and rows[top+1][x]=='#' and
+                    rows[top-1][x]==' '):
+                rows[top][x]=ch
+    # Asymmetric portal shoulders, with the exact flat supporting samples
+    # under ceiling spikes protected. No roof intrusion into the course.
+    d=[DIGITS.index(ch) for ch in profile]
+    protected={j for r,row in enumerate(rows) for x,ch in enumerate(row)
+               if ch=='v' and all(d[k]==r*4 for k in range(2*x,2*x+3))
+               for j in range(2*x,2*x+3)}
+    start=0
+    while start<len(d)-1:
+        if d[start]!=0 or d[start+1]==0:
+            start+=1;continue
+        end=start+1
+        while end<len(d)-1 and d[end]>0:end+=1
+        depth=max(d[start:end+1])
+        # Vary which portal flares further from one tunnel to the next.
+        for edge,sign,span in ((start,1,9+(i+start)%3),(end,-1,9+(i+end+1)%3)):
+            for j in range(1,span):
+                k=edge+sign*j
+                if k in protected:continue
+                t=j/span
+                d[k]=min(d[k],round(depth*t*t*(3-2*t)))
+        start=end
+    return [''.join(r) for r in rows],''.join(DIGITS[v] for v in d),spans
+
+def build(i,recipe,include_tight=True,include_landscape=True):
     g=Course(i)
     for token in recipe.split():
         op=token[0]
@@ -281,16 +419,74 @@ def build(i,recipe):
     for c,r in RING_PLACEMENTS[i]:
         assert rows[r][c]==' ', (i+1,c,r)
         rows[r][c]='o'
-    return [''.join(row) for row in rows],g.profile(),g.splits
+    if include_tight or include_landscape:
+        for c,r,ch in TIGHT_OBSTACLES[i]:
+            assert rows[r][c]==' ' and ch in '^av', (i+1,c,r,ch)
+            rows[r][c]=ch
+    result=([''.join(row) for row in rows],g.profile(),g.splits)
+    if not include_landscape:return result
+    result=soften_terrain(i,*landscape(i,*result))
+    if not include_tight:
+        final,p,spans=result
+        final=[list(row) for row in final]
+        x,_=LANDMARKS[i]
+        for c,r,ch in TIGHT_OBSTACLES[i]:
+            final[r][c+(10 if c>=x else 0)]=' '
+        result=[''.join(row) for row in final],p,spans
+    return result
+
+def decor_sites(i,rows,profile):
+    # Back-layer props selected once during offline authoring. Keep visible
+    # hazards, pickups, signs and spawn/checkpoint/goal clear. Select both
+    # flat and gently sloping floor sites; no obstructive collision props.
+    h=len(rows); w=len(rows[0])
+    candidates=[]
+    mid={'#':0,'/':.5,'\\':.5,'u':.75,'U':.25,'D':.25,'d':.75}
+    for x in range(2,w-2):
+        r=next((r for r in range(3,h-1) if rows[r][x] in mid and
+                all(rows[k][x]=='#' for k in range(r+1,h))),None)
+        if r is None:continue
+        ground=r+mid[rows[r][x]]
+        clearance=4.0
+        for c in range(x-1,x+2):
+            for k in range(max(0,r-4),r):
+                if rows[k][c] in 'oCSG^avb= #/\\uUDd' and rows[k][c]!=' ':
+                    clearance=min(clearance,ground-k-1)
+            clearance=min(clearance,ground-max(DIGITS.index(ch)/4 for ch in profile[2*c:2*c+3]))
+        if clearance<1.0:continue
+        candidates.append((x,r,ground,clearance))
+    placed=[];prev=-6
+    sizes=((1.45,2.15,2.65),(2.55,1.20,1.50),(1.40,2.15,1.45),
+           (1.65,2.70,1.65),(1.30,2.55,1.60),(1.40,2.40,1.45))[i//5]
+    # Alternate variant and vary height/spacing by stage; static and sparse
+    # enough to leave the foreground and hazards readable.
+    for x,r,ground,clearance in candidates:
+        if x-prev<5+(i+x)%3:continue
+        v=(len(placed)+i)%3
+        height=min(sizes[v]*(.90+.09*((i+x)%3)),clearance-.10)
+        if height<.85:continue
+        # Avoid even partially covering a gameplay marker within the
+        # actual scaled sprite's footprint, including neighboring ramps.
+        half=height*2/3
+        if any(rows[k][c] in 'oCSG^avb'
+               for c in range(max(0,int(x+.5-half)),min(w,int(x+.5+half)+1))
+               for k in range(max(0,int(ground-height)),min(h,int(ground+.07)+1))):
+            continue
+        placed.append((x+.5,ground,v,round(height,2)))
+        prev=x
+    return placed
 
 def main():
-    maps=[];profiles=[];splits=[]
+    maps=[];profiles=[];splits=[];props=[];landmarks=[]
     for i,recipe in enumerate(RECIPES):
         rows,profile,spans=build(i,recipe)
         palette,theme=THEMES[i//5]
         maps.append('    // %02d — %s\n    LevelDef(%s, arrayOf(\n%s\n    ), %d, Backdrop.%s),'%(i+1,NAMES[i],json.dumps(NAMES[i]),',\n'.join('        '+json.dumps(row) for row in rows),palette,theme))
         profiles.append('    "%s", // %02d %s'%(profile,i+1,NAMES[i]))
         splits.append('    listOf('+', '.join('SplitPassage(%d, %d, %d, %d)'%s for s in spans)+'), // %02d'%(i+1))
+        old_rows,_,_=build(i,recipe,include_landscape=False)
+        landmarks.append('    Landmark(%d, %d), // %02d'%(LANDMARKS[i][0],next(r for r,row in enumerate(old_rows) if row[LANDMARKS[i][0]-1]=='#'),i+1))
+        props.append('    listOf('+', '.join('SceneryProp(%.2ff, %.2ff, %d, %.2ff)'%p for p in decor_sites(i,rows,profile))+'), // %02d'%(i+1))
         print(f'{i+1:02d} {NAMES[i]:24s} {len(rows[0]):3d} x {len(rows)}  forks={len(spans)}')
     (SRC/'Levels.kt').write_text('''package com.mire.bounce
 
@@ -323,5 +519,22 @@ internal val TUNNEL_PROFILES = listOf(
 internal data class SplitPassage(val left: Int, val right: Int, val top: Int, val floor: Int)
 internal val SPLIT_PASSAGES = listOf(
 '''+ '\n'.join(splits)+'\n)\n')
+
+    (SRC/'LevelDecorData.kt').write_text("""package com.mire.bounce
+
+/** Authored world coordinates, generated alongside the physical maps. */
+internal data class SceneryProp(val x: Float, val floor: Float, val cell: Int, val height: Float)
+internal data class Landmark(val start: Int, val floor: Int) {
+    fun contains(x: Float, y: Float): Boolean =
+        x >= start + 1f && x < start + 9f && y >= floor - 5.2f && y <= floor + 1.2f
+}
+
+internal val LANDMARKS = listOf(
+"""+'\n'.join(landmarks)+"""
+)
+internal val LEVEL_PROPS = listOf(
+"""+'\n'.join(props)+"""
+)
+""")
 
 if __name__=='__main__':main()
