@@ -31,7 +31,7 @@ The skins are original offline-generated sprite assets (reproduce with `python s
 
 ## Menus and HUD
 
-[Before and after main menu and settings](docs/menu-comparison.jpg) · [New HUD and pause menu](docs/gameplay-ui.jpg). These are source-based design previews using the existing art, not Android screenshots.
+[Style B: main menu, settings, worlds and skins](docs/style-b-menus.jpg) · [Style B: HUD, controls and pause menu](docs/style-b-gameplay.jpg). The chosen sharp, open-line design uses a cyan slanted Continue ribbon, italic navigation, angled switches and chamfered cards. Shared path primitives reuse existing paint/path objects; gameplay, room generation, all six skins, progression, saved preferences and touch behavior are unchanged. These are source-based design previews using the existing art, not Android screenshots. The earlier rounded-interface previews remain in the docs folder for comparison. Recreate the current mockups with `python scripts/render_menu_previews.py`.
 
 ## Build
 

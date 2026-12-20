@@ -14,21 +14,20 @@ def model(w,h,il,it,ir,ib):
     def box(x,y,x2,y2): return (l+x*sw,t+y*sh,l+x2*sw,t+y2*sh)
     landscape=sw>=sh*1.25
     if landscape:
-        rail=min(sw*.47,sh*1.06)/sw
-        gap=sh*.032/sw
-        half=(rail-gap)/2
-        third=(rail-gap*2)/3
-        home=[box(0,.055,rail,.32),box(0,.335,rail,.43),box(0,.47,rail,.615),
-              box(0,.64,half,.76),box(half+gap,.64,rail,.76),box(0,.79,third,.895),
-              box(third+gap,.79,third*2+gap,.895),box(third*2+2*gap,.79,rail,.895),
-              box(0,.935,rail,.99),box(rail+gap,.02,1,.98)]
+        rail=min(sw*.47,sh*1.10)/sw
+        gap=sh*.03/sw
+        subLeft=rail*.06;subRight=rail*.83
+        home=[box(0,.025,rail,.225),box(0,.235,rail,.318),box(0,.336,rail,.447),
+              box(subLeft,.453,subRight,.546),box(subLeft,.552,subRight,.645),
+              box(subLeft,.651,subRight,.744),box(subLeft,.750,subRight,.843),
+              box(subLeft,.849,subRight,.942),box(0,.952,rail,.995),box(rail+gap,.02,1,.98)]
         options=[box((0,.515)[i%2],.165+(i//2)*.135,
                      (0,.515)[i%2]+.485,.165+(i//2)*.135+.119) for i in range(9)]
     else:
-        home=[box(0,.015,1,.19),box(0,.20,1,.405),box(0,.425,1,.485),
-              box(0,.51,1,.635),box(0,.66,.485,.77),box(.515,.66,1,.77),
-              box(0,.795,.32,.90),box(.34,.795,.66,.90),box(.68,.795,1,.90),
-              box(0,.945,1,.99)]
+        home=[box(0,.015,1,.19),box(0,.425,1,.485),box(0,.51,1,.635),
+              box(0,.66,.485,.735),box(.515,.66,1,.735),box(0,.75,.485,.825),
+              box(.515,.75,1,.825),box(.25,.84,.75,.915),
+              box(0,.945,1,.99),box(0,.20,1,.405)]
         options=[box(0,.153+i*.077,1,.153+i*.077+.068) for i in range(9)]
     chapter_cols=3 if landscape else 2;chapter_rows=6//chapter_cols
     gx=.024;gy=.028

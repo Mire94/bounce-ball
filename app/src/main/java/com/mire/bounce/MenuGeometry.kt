@@ -59,30 +59,32 @@ internal object MenuGeometry {
         val quit: MenuBox
         val credit: MenuBox
         if (landscape) {
-            val rail = min(sw * .47f, sh * 1.06f) / sw
-            val gap = sh * .032f / sw
-            val half = (rail - gap) / 2f
-            val third = (rail - gap * 2f) / 3f
-            title = box(0f, .055f, rail, .32f)
-            progress = box(0f, .335f, rail, .43f)
-            play = box(0f, .47f, rail, .615f)
-            levels = box(0f, .64f, half, .76f)
-            skins = box(half + gap, .64f, rail, .76f)
-            newGame = box(0f, .79f, third, .895f)
-            settings = box(third + gap, .79f, third * 2f + gap, .895f)
-            quit = box(third * 2f + gap * 2f, .79f, rail, .895f)
-            credit = box(0f, .935f, rail, .99f)
+            // Selected ribbon and five full-width, vertically stacked open rails.
+            val rail = min(sw * .47f, sh * 1.10f) / sw
+            val gap = sh * .03f / sw
+            val subLeft = rail * .06f
+            val subRight = rail * .83f
+            title = box(0f, .025f, rail, .225f)
+            progress = box(0f, .235f, rail, .318f)
+            play = box(0f, .336f, rail, .447f)
+            newGame = box(subLeft, .453f, subRight, .546f)
+            levels = box(subLeft, .552f, subRight, .645f)
+            skins = box(subLeft, .651f, subRight, .744f)
+            settings = box(subLeft, .750f, subRight, .843f)
+            quit = box(subLeft, .849f, subRight, .942f)
+            credit = box(0f, .952f, rail, .995f)
             hero = box(rail + gap, .02f, 1f, .98f)
         } else {
+            // Portrait/small-screen fallback: retain generous two-column touch targets.
             title = box(0f, .015f, 1f, .19f)
             hero = box(0f, .20f, 1f, .405f)
             progress = box(0f, .425f, 1f, .485f)
             play = box(0f, .51f, 1f, .635f)
-            levels = box(0f, .66f, .485f, .77f)
-            skins = box(.515f, .66f, 1f, .77f)
-            newGame = box(0f, .795f, .32f, .90f)
-            settings = box(.34f, .795f, .66f, .90f)
-            quit = box(.68f, .795f, 1f, .90f)
+            newGame = box(0f, .66f, .485f, .735f)
+            levels = box(.515f, .66f, 1f, .735f)
+            skins = box(0f, .75f, .485f, .825f)
+            settings = box(.515f, .75f, 1f, .825f)
+            quit = box(.25f, .84f, .75f, .915f)
             credit = box(0f, .945f, 1f, .99f)
         }
 

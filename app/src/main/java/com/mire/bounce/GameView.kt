@@ -702,8 +702,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_PLAY, "Continue", frame.play))
                 out.add(menuBtn(B_NEW_GAME, "New Game", frame.newGame))
                 out.add(menuBtn(B_LEVELS, "Levels", frame.levels))
-                out.add(menuBtn(B_SETTINGS, "Settings", frame.settings))
                 out.add(menuBtn(B_SKINS, "Skins", frame.skins))
+                out.add(menuBtn(B_SETTINGS, "Settings", frame.settings))
                 out.add(menuBtn(B_QUIT, "Quit", frame.quit))
             }
             Screen.SKINS -> {
@@ -1558,8 +1558,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 b.id == B_BACK || b.id == B_CHAPTER_BACK || b.id == B_RESET_CANCEL -> MenuButtonKind.BACK
                 else -> MenuButtonKind.OPTION
             }
-            if (screen == Screen.MENU && (b.id == B_NEW_GAME || b.id == B_SETTINGS || b.id == B_QUIT)) {
-                menuArt.drawUtility(c, b.rect, b.label)
+            if (screen == Screen.MENU) {
+                menuArt.drawHomeAction(c, b.rect, b.label, b.id == B_PLAY)
             } else menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, Color.TRANSPARENT)
         }
     }
@@ -1864,17 +1864,22 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val available = (pauseBtn.left - leftEdge - m * 2f).coerceAtLeast(1f)
         val livesW = min(ts * 1.65f, available * .25f)
         val ringW = min(ts * 2.30f, available * .34f)
-        val corner = pillH * .27f
+        val corner = pillH * .22f
         paint.shader = null
 
         fun chip(r: RectF) {
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(218, 10, 21, 32)
-            c.drawRoundRect(r, corner, corner, paint)
+            AngularUi.cut(path, r.left, r.top, r.right, r.bottom, corner)
+            c.drawPath(path, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = max(1f, ts * .014f)
-            paint.color = Color.argb(105, 155, 197, 217)
-            c.drawRoundRect(r, corner, corner, paint)
+            paint.strokeJoin = Paint.Join.MITER
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.strokeWidth = max(1f, ts*.018f)
+            paint.color = Color.argb(160, 123, 211, 232)
+            val inset = paint.strokeWidth*.5f
+            AngularUi.cut(path,r.left+inset,r.top+inset,r.right-inset,r.bottom-inset,corner)
+            c.drawPath(path, paint)
             paint.style = Paint.Style.FILL
         }
 
@@ -1915,12 +1920,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val barTop = ringRect.bottom - pillH * .22f
         val barHeight = pillH * .075f
         paint.color = Color.rgb(56, 76, 85)
-        c.drawRoundRect(barLeft, barTop, barRight, barTop + barHeight, barHeight / 2f, barHeight / 2f, paint)
+        AngularUi.sweep(path, barLeft, barTop, barRight, barTop+barHeight)
+        c.drawPath(path, paint)
         val fraction = (rings.toFloat() / ringTotal.coerceAtLeast(1)).coerceIn(0f, 1f)
         if (fraction > 0f) {
             paint.color = ringColor
-            c.drawRoundRect(barLeft, barTop, barLeft + (barRight - barLeft) * fraction,
-                barTop + barHeight, barHeight / 2f, barHeight / 2f, paint)
+            AngularUi.sweep(path,barLeft,barTop,barLeft + (barRight-barLeft)*fraction,barTop+barHeight)
+            c.drawPath(path,paint)
         }
 
         // Only use the space actually remaining between counters.
@@ -1944,8 +1950,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val gap = pillH * .075f
         val cy = pauseBtn.centerY()
         val cx = pauseBtn.centerX()
-        c.drawRoundRect(cx - gap - bw, cy - bh/2f, cx - gap, cy + bh/2f, bw*.35f, bw*.35f, paint)
-        c.drawRoundRect(cx + gap, cy - bh/2f, cx + gap + bw, cy + bh/2f, bw*.35f, bw*.35f, paint)
+        AngularUi.cut(path,cx-gap-bw,cy-bh/2f,cx-gap,cy+bh/2f,bw*.28f)
+        c.drawPath(path,paint)
+        AngularUi.cut(path,cx+gap,cy-bh/2f,cx+gap+bw,cy+bh/2f,bw*.28f)
+        c.drawPath(path,paint)
 
         // level intro banner
         if (state == State.PLAYING && introTime > 0f && !paused) {
@@ -1960,11 +1968,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             rect.set(w / 2f - bw2 / 2f, by, w / 2f + bw2 / 2f, by + bh2)
             paint.style = Paint.Style.FILL
             paint.color = Color.argb((150 * a).toInt(), 15, 22, 40)
-            c.drawRoundRect(rect, bh2 / 2f, bh2 / 2f, paint)
+            AngularUi.cut(path,rect.left,rect.top,rect.right,rect.bottom,bh2*.22f)
+            c.drawPath(path,paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = max(1.5f, ts * 0.025f)
             paint.color = Color.argb((100 * a).toInt(), 255, 255, 255)
-            c.drawRoundRect(rect, bh2 / 2f, bh2 / 2f, paint)
+            AngularUi.cut(path,rect.left,rect.top,rect.right,rect.bottom,bh2*.22f)
+            c.drawPath(path,paint)
             paint.style = Paint.Style.FILL
             paint.color = Color.argb((255 * a).toInt(), 255, 255, 255)
             c.drawText(name, w / 2f, by + bh2 * 0.66f, paint)
@@ -1979,50 +1989,51 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawCtl(c: Canvas, b: RectF, pressed: Boolean, kind: Int) {
-        val rad = b.height() * 0.28f
         val cx = b.centerX()
         val cy = b.centerY()
-        val r = b.height() / 2f
-        val shadow = b.height() * 0.05f
+        val bevel = b.height() * (if (kind == 2) .25f else .20f)
 
-        // shadow
+        // Reuse the existing size, handedness and pressed-state hit targets.
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(55, 0, 0, 0)
-        if (kind == 2) c.drawCircle(cx, cy + shadow, r, paint)
-        else c.drawRoundRect(b.left, b.top + shadow, b.right, b.bottom + shadow, rad, rad, paint)
-
-        // body (glass/dark modern) - gradients cached by layoutControls()
+        paint.shader = null
         val shade = ctlShades[kind + if (pressed) 3 else 0]
         if (!lowGraphics && shade != null) paint.shader = shade
         else paint.color = if (pressed) Color.argb(215, 57, 167, 205) else Color.argb(158, 10, 21, 32)
-        if (kind == 2) c.drawCircle(cx, cy, r, paint) else c.drawRoundRect(b, rad, rad, paint)
+        AngularUi.octagon(path,b.left,b.top,b.right,b.bottom,bevel)
+        c.drawPath(path,paint)
         paint.shader = null
 
-        // border
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(2f, b.height() * 0.035f)
-        paint.color = if (pressed) Color.argb(210, 150, 210, 255) else Color.argb(120, 210, 225, 255)
-        if (kind == 2) c.drawCircle(cx, cy, r - paint.strokeWidth / 2f, paint)
-        else c.drawRoundRect(b, rad, rad, paint)
+        paint.strokeWidth = max(1.5f,b.height()*.025f)
+        paint.strokeJoin = Paint.Join.MITER
+        paint.strokeCap = Paint.Cap.BUTT
+        paint.color = if (pressed) Color.argb(235, 133, 238, 255) else Color.argb(165, 160, 229, 244)
+        val inset = paint.strokeWidth*.5f
+        AngularUi.octagon(path,b.left+inset,b.top+inset,b.right-inset,b.bottom-inset,bevel)
+        c.drawPath(path,paint)
+        paint.style = Paint.Style.FILL
+        paint.color = if (pressed) Color.rgb(130,241,255) else Color.argb(200,96,210,237)
+        val y = b.top + b.height()*.055f
+        c.drawLine(cx-b.width()*.16f,y,cx+b.width()*.16f,y,paint)
 
-        // icon
-        val s = b.height() * 0.2f
-        path.reset()
+        // High-contrast chevrons mirror the angular navigation rails.
+        val s = b.height() * .19f
+        path.rewind()
         when (kind) {
-            0 -> { // left arrow
-                path.moveTo(cx - s, cy); path.lineTo(cx + s * 0.75f, cy - s); path.lineTo(cx + s * 0.75f, cy + s)
-            }
-            1 -> { // right arrow
-                path.moveTo(cx + s, cy); path.lineTo(cx - s * 0.75f, cy - s); path.lineTo(cx - s * 0.75f, cy + s)
-            }
-            else -> { // jump arrow + dot hint
-                path.moveTo(cx, cy - s * 1.05f); path.lineTo(cx - s, cy + s * 0.35f); path.lineTo(cx + s, cy + s * 0.35f)
+            0 -> { path.moveTo(cx+s*.40f,cy-s); path.lineTo(cx-s*.58f,cy); path.lineTo(cx+s*.40f,cy+s) }
+            1 -> { path.moveTo(cx-s*.40f,cy-s); path.lineTo(cx+s*.58f,cy); path.lineTo(cx-s*.40f,cy+s) }
+            else -> {
+                path.moveTo(cx-s,cy+s*.35f); path.lineTo(cx,cy-s*.70f); path.lineTo(cx+s,cy+s*.35f)
+                path.moveTo(cx-s,cy-s*.19f); path.lineTo(cx,cy-s*1.24f); path.lineTo(cx+s,cy-s*.19f)
             }
         }
-        path.close()
+        paint.style = Paint.Style.STROKE
+        paint.strokeJoin = Paint.Join.MITER
+        paint.strokeCap = Paint.Cap.BUTT
+        paint.strokeWidth = max(2f,b.height()*.050f)
+        paint.color = Color.argb(235,245,250,255)
+        c.drawPath(path,paint)
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(235, 245, 250, 255)
-        c.drawPath(path, paint)
 
         if (kind == 2) {
             // small "jump" label
@@ -2091,11 +2102,13 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         rect.set((w - pw) / 2f, h * 0.33f, (w + pw) / 2f, h * 0.33f + ph)
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(170, 20, 30, 55)
-        c.drawRoundRect(rect, ts * 0.3f, ts * 0.3f, paint)
+        AngularUi.cut(path,rect.left,rect.top,rect.right,rect.bottom,ts*.45f)
+        c.drawPath(path,paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(2f, ts * 0.04f)
         paint.color = Color.argb(120, 255, 255, 255)
-        c.drawRoundRect(rect, ts * 0.3f, ts * 0.3f, paint)
+        AngularUi.cut(path,rect.left,rect.top,rect.right,rect.bottom,ts*.45f)
+        c.drawPath(path,paint)
 
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.CENTER

@@ -15,12 +15,12 @@ OUT=ROOT/'docs'
 font='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 bold='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 OLD=dict(navy='#071123', panel='#132743', border='#3d6897', ivory='#ecf8ff', muted='#a0bfda', azure='#70dfff', gold='#ffce76', danger='#5b2930')
-NEW=dict(navy='#08111b', panel='#142431', border='#314d5b', ivory='#ecf8ff', muted='#a7c1cd', azure='#75e3f7', gold='#ffce76', danger='#5b2930')
-def f(n,b=False):return ImageFont.truetype(bold if b else font,max(1,round(n)))
-def label(d, value, x,y,n,color,b=False, width=999,anchor='lm'):
-    ft=f(n,b)
+NEW=dict(navy='#08111b', panel='#142431', border='#48778b', ivory='#ecf8ff', muted='#a7c1cd', azure='#63e4fb', gold='#ffce76', danger='#5b2930')
+def f(n,b=False,it=False):return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf' if it and b else '/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf' if it else bold if b else font,max(1,round(n)))
+def label(d, value, x,y,n,color,b=False, width=999,anchor='lm',it=False):
+    ft=f(n,b,it)
     length=d.textlength(value,font=ft)
-    if length>width:ft=f(n*width/length,b)
+    if length>width:ft=f(n*width/length,b,it)
     d.text((x,y),value,font=ft,fill=color,anchor=anchor)
 def center(b):l,t,r,z=b;return (l+r)/2,(t+z)/2
 def rr(d,b,r,fill,outline=None,stroke=1):d.rounded_rectangle(tuple(round(v) for v in b),radius=max(1,round(r)),fill=fill,outline=outline,width=stroke)
@@ -67,83 +67,157 @@ def icon(d,k,x,y,s,ink):
     else:
         d.line((x+s,y,x-s,y,x-s*.32,y-s*.66),fill=ink,width=a)
         d.line((x-s,y,x-s*.32,y+s*.66),fill=ink,width=a)
-def button(im,b,label_,kind,p,utility=False):
-    d=ImageDraw.Draw(im);l,t,r,z=b;h=z-t;w=r-l;cx,cy=center(b)
-    primary=kind=='play';quiet=kind in ('quit','back');danger=kind=='danger'
-    fill=p['azure'] if primary else p['danger'] if danger else '#0d1b26' if quiet and p is NEW else p['navy'] if quiet else p['panel']
-    ink=p['navy'] if primary else '#ffcec6' if danger else p['ivory']
-    rr(d,b,h*(.18 if p is NEW else .22),fill,p['border'] if p is NEW and not primary else None)
-    if utility:
-        label(d,label_,cx,cy,h*.32,ink,width=w*.86,anchor='mm')
+def cut_pts(b,bevel,octagon=False):
+    l,t,r,z=b;g=min(bevel,min(r-l,z-t)*.48)
+    if octagon:return [(l+g,t),(r-g,t),(r,t+g),(r,z-g),(r-g,z),(l+g,z),(l,z-g),(l,t+g)]
+    return [(l,t),(r-g,t),(r,t+g),(r,z),(l+g,z),(l,z-g)]
+def cut(d,b,bevel,fill,outline=None,stroke=1,octagon=False):
+    pts=cut_pts(b,bevel,octagon);d.polygon(pts,fill=fill)
+    if outline:d.line(pts+[pts[0]],fill=outline,width=max(1,round(stroke)))
+def sweep(b):
+    l,t,r,z=b;g=min((z-t)*.7,(r-l)*.24)
+    return [(l+g,t),(r,t),(r-g,z),(l,z)]
+def rail(im,b,col,fill):
+    l,t,r,z=b;h=z-t;w=r-l;ins=max(1,h*.012);l+=ins;r-=ins;t+=h*.055;z-=ins
+    layer=Image.new('RGBA',im.size);d=ImageDraw.Draw(layer)
+    d.polygon(sweep((l,t,r,z)),fill=fill)
+    hh=z-t;ww=r-l;g=min(hh*.36,ww*.15)
+    d.line([(l,z-hh*.10),(l+g,t+hh*.10)],fill=col,width=max(1,round(h*.020)))
+    d.line([(l+g*.5,z-hh*.06),(r-g*.72,z-hh*.06),(r,z-hh*.06-g*.70)],fill=col,width=max(1,round(h*.020)))
+    im.alpha_composite(layer)
+def ribbon(im,b):
+    l,t,r,z=b;h=z-t;w=r-l;pad=min(h*.54,w*.15);tt=t+h*.08;bb=z-h*.08;ll=l+pad;rr_=r-max(1,h*.025)
+    d=ImageDraw.Draw(im);sw=max(1,round(h*.045));slash=min(h*.48,w*.12)
+    for x in (l+sw,l+sw+pad*.43):d.line((x,bb,x+slash,tt),fill=NEW['azure'],width=sw)
+    # Vertical cyan gradient clipped to the exact swept ribbon.
+    mask=Image.new('L',im.size);ImageDraw.Draw(mask).polygon(sweep((ll,tt,rr_,bb)),fill=255)
+    g=Image.new('RGBA',im.size);gd=ImageDraw.Draw(g);stops=((0,(196,250,255)),(.45,(98,231,255)),(1,(32,182,223)))
+    for y in range(max(0,round(tt)),min(H,round(bb)+1)):
+        f_=max(0,min(1,(y-tt)/(bb-tt)))
+        for (a,v),(q,k) in zip(stops,stops[1:]):
+            if f_<=q:
+                u=(f_-a)/(q-a);c=tuple(round(v[i]*(1-u)+k[i]*u) for i in range(3));break
+        gd.line((ll,y,rr_,y),fill=c+(255,))
+    im.paste(g,(0,0),mask)
+    d=ImageDraw.Draw(im);x=ll+min((bb-tt)*.7,(rr_-ll)*.24)
+    d.line((x,tt+1,rr_-1,tt+1),fill='#d7faff',width=1)
+def button(im,b,label_,kind,p=NEW,home=False):
+    l,t,r,z=b;h=z-t;w=r-l;cx,cy=center(b)
+    primary=kind=='play';danger=kind=='danger'
+    ink=p['navy'] if primary else '#ffc2b4' if danger else p['ivory']
+    if primary:ribbon(im,b)
+    else:rail(im,b,(255,119,92,255) if danger else (117,217,232,199) if home else (112,182,200,184),
+              (59,27,34,69) if danger else (17,34,48,36) if home else (20,38,50,68))
+    d=ImageDraw.Draw(im)
+    if home:
+        x=l+min(h*(1.48 if primary else .88),w*(.31 if primary else .22))
+        label(d,label_,x,cy,h*.48,ink,True,width=r-x-min(h*(.75 if primary else .25),w*(.18 if primary else .10)),it=True)
     else:
-        icon(d,kind,l+h*.44,cy,h*.18,ink)
-        label(d,label_,l+h*.81,cy,h*(.4 if primary else .32),ink,True,width=max(1,w-h*.99))
-def setting(im,b,key,val,p):
-    d=ImageDraw.Draw(im);l,t,r,z=b;h=z-t;w=r-l;cx,cy=center(b)
+        icon(d,kind,l+min(h*(1.05 if primary else .55),w*.28),cy,h*.17,ink)
+        x=l+min(h*(1.43 if primary else .9),w*.4)
+        label(d,label_,x,cy,h*(.42 if primary else .34),ink,True,width=max(1,r-x-min(h*.4,w*.14)),it=True)
+def setting(im,b,key,val,p=NEW):
+    l,t,r,z=b;h=z-t;w=r-l;cx,cy=center(b)
     if val is None:
-        button(im,b,key,'danger',p);return
-    rr(d,b,h*(.18 if p is NEW else .22),p['panel'],p['border'] if p is NEW else None)
-    toggle=isinstance(val,bool)
-    label(d,key,l+h*.23,cy,h*.32,p['ivory'],width=(w-h*.95)*(.90 if toggle and p is NEW else .52))
+        button(im,b,key,'danger');return
+    rail(im,b,(112,182,200,184),(20,38,50,68))
+    d=ImageDraw.Draw(im);toggle=isinstance(val,bool);available=max(1,w-h*1.05)
+    label(d,key,l+h*.42,cy,h*.35,p['ivory'],width=max(1,w-h*1.66) if toggle else available*.52)
     if toggle:
-        right=r-h*.24;left=right-h*.70
-        rr(d,(left,cy-h*.19,right,cy+h*.19),h*.19,p['azure'] if val else p['border'])
-        x=right-h*.19 if val else left+h*.19;q=h*.145
-        d.ellipse((x-q,cy-q,x+q,cy+q),fill=p['navy'] if val else p['muted'])
+        right=r-h*.20;left=right-h*.95
+        cut(d,(left,cy-h*.20,right,cy+h*.20),h*.13,'#21576a' if val else '#1e303d',p['azure'] if val else p['border'])
+        x=right-h*.20 if val else left+h*.20;q=h*.105
+        d.polygon([(x,cy-q),(x+q,cy),(x,cy+q),(x-q,cy)],fill=p['azure'] if val else p['muted'])
+        label(d,'ON' if val else 'OFF',left+h*.36 if val else right-h*.36,cy,h*.21,p['azure'] if val else p['muted'],True,width=h*.47,anchor='mm')
     else:
-        label(d,val,r-h*.53,cy,h*.29,p['azure'],width=(w-h*.95)*.48,anchor='rm')
-        x=r-h*.25;s=h*.10;d.line((x-s*.35,cy-s,x+s*.45,cy,x-s*.35,cy+s),fill=p['muted'],width=2)
-def coordinates(old):
-    safe,*screens=model(W,H,14,14,14,14);l,t,r,b=safe;sw=r-l;sh=b-t
-    def box(x,y,x2,y2):return(l+x*sw,t+y*sh,l+x2*sw,t+y2*sh)
-    if old:
-        rail=min(sw*.46,sh*1.05)/sw;gap=sh*.06/sw
-        home=[box(0,.025,rail,.20),box(0,.205,rail,.31),box(0,.37,rail,.51),box(0,.535,rail,.655),
-              box(0,.68,(rail-gap*.42)/2,.79),box((rail+gap*.42)/2,.68,rail,.79),box(0,.81,(rail-gap*.42)/2,.91),
-              box((rail+gap*.42)/2,.81,rail,.91),box(0,.94,rail,.995),box(rail+gap,.02,1,.98)]
-        opts=[box((.035,.52)[i%2],.18+(i//2)*.166,(.035,.52)[i%2]+.445,.18+(i//2)*.166+.145) for i in range(8)]+[screens[1][-1]]
-    else:home=screens[0];opts=screens[1]
-    return safe,home,opts
-def home(old):
-    p=OLD if old else NEW;im=bg(p);safe,boxes,_=coordinates(old)
+        label(d,val,r-h*.52,cy,h*.30,p['azure'],width=available*.46,anchor='rm')
+        x=r-h*.23;v=h*.10;d.line((x-v*.35,cy-v,x+v*.45,cy,x-v*.35,cy+v),fill=p['muted'],width=2)
+def coordinates():
+    return model(W,H,14,14,14,14)
+def home():
+    p=NEW;im=bg(p);safe,boxes,*_=coordinates()
     title,progress,play,*_=boxes;hero=boxes[-1];l,t,r,z=hero;h=z-t;w=r-l
-    if old:
-        bitmap(im,'menu_moonlit',hero)
-    else:
-        bitmap(im,'menu_moonlit',(0,0,W,H))
-        shade=Image.new('RGBA',im.size);draw=ImageDraw.Draw(shade)
-        stops=[(0,255),(.33,240),(.53,144),(1,24)]
-        for x in range(W):
-            u=x/W
-            for (l0,a),(r0,b) in zip(stops,stops[1:]):
-                if u<=r0:
-                    v=round(a+(b-a)*(u-l0)/(r0-l0));break
-            draw.line((x,0,x,H),fill=(8,17,27,v))
-        im.alpha_composite(shade)
-    orb(im,'spirit_ball',l+w*.56,t+h*.53,min(h,w)*.185)
+    bitmap(im,'menu_moonlit',(0,0,W,H))
+    shade=Image.new('RGBA',im.size);draw=ImageDraw.Draw(shade)
+    stops=[(0,255),(.33,240),(.53,144),(1,24)]
+    for x in range(W):
+        u=x/W
+        for (l0,a),(r0,b) in zip(stops,stops[1:]):
+            if u<=r0:
+                v=round(a+(b-a)*(u-l0)/(r0-l0));break
+        draw.line((x,0,x,H),fill=(8,17,27,v))
+    im.alpha_composite(shade)
+    orb(im,'spirit_ball',l+w*.54,t+h*.53,min(h,w)*.205)
     d=ImageDraw.Draw(im);l,t,r,z=title;h=z-t;w=r-l
-    if old:label(d,'Bounce Ball',l,(t+z)/2,h*.67,p['ivory'],True,w)
-    else:
-        label(d,'Bounce',l,t+h*.27,h*.48,p['ivory'],True,w)
-        label(d,'Spirit',l,t+h*.74,h*.55,p['azure'],True,w)
+    label(d,'BOUNCE',l,t+h*.27,h*.52,p['ivory'],True,w)
+    label(d,'SPIRIT',l,t+h*.74,h*.55,p['azure'],True,w)
     l,t,r,z=progress;h=z-t
-    label(d,'Levels 1 / 30',l,t+h*(.25 if old else .23),h*(.34 if old else .43),p['muted'])
-    label(d,'Rings 0 / 675',l,t+h*(.74 if old else .77),h*(.34 if old else .43),p['gold'])
-    if old: act=[('Continue','play'),('New Game','restart'),('Levels','levels'),('Settings','settings'),('Skins','skins'),('Quit','quit')]
-    else: act=[('Continue','play'),('Levels','levels'),('Skins','skins'),('New Game','restart'),('Settings','settings'),('Quit','quit')]
-    for i,(name,k) in enumerate(act): button(im,boxes[i+2],name,k,p,not old and i>=3)
+    label(d,'Levels 1 / 30',l,t+h*.23,h*.43,p['muted'])
+    label(d,'Rings 0 / 675',l,t+h*.77,h*.43,p['gold'])
+    act=[('Continue','play'),('New Game','restart'),('Levels','levels'),('Skins','skins'),('Settings','settings'),('Quit','quit')]
+    for i,(name,k) in enumerate(act): button(im,boxes[i+2],name,k,p,True)
     l,t,r,z=boxes[-2];label(ImageDraw.Draw(im),'Made by Mire',l,(t+z)/2,(z-t)*.49,p['muted'])
     return im
-def settings(old):
-    p=OLD if old else NEW;im=bg(p);safe,_,opts=coordinates(old);l,t,r,z=safe;sh=z-t
+def section(title,sub=None):
+    im=bg(NEW);safe,*_=coordinates();l,t,r,z=safe;sh=z-t;sw=r-l
     d=ImageDraw.Draw(im)
-    label(d,'Settings',l,t+sh*.066,sh*.105,p['ivory'],True)
-    d.rectangle((l,t+sh*.135,r,t+sh*.139),fill=p['border'])
-    rows=[('Music',True),('Sound effects',True),('FPS counter',True),('Button size','Medium'),('Layout','Right-handed')]
-    rows+= [('Unlock all',False),('Graphics','Auto')] if old else [('Graphics','Auto'),('Unlock all levels',False),('Unlock all skins',False)]
-    rows+=[('Reset progress',None)]
-    for b,(k,v) in zip(opts,rows):setting(im,b,k,v,p)
-    button(im,opts[-1],'Back','back',p)
+    label(d,title,l,t+sh*.066,sh*.105,NEW['ivory'],True)
+    y=t+sh*.135;unit=sh*.013
+    d.rectangle((l,y,r-unit*2,y+max(1,sh*.003)),fill=NEW['border'])
+    d.rectangle((l,y,l+sw*.12,y+max(1,sh*.005)),fill=NEW['azure'])
+    d.line((r-unit*2,y,r,y-unit),fill=NEW['azure'],width=max(1,round(sh*.003)))
+    if sub:label(d,sub,l,t+sh*.177,sh*.040,NEW['muted'])
+    return im
+def settings():
+    im=section('Settings');_,_,opts,*_=coordinates()
+    rows=[('Music',True),('Sound effects',True),('FPS counter',True),('Button size','Medium'),('Layout','Right-handed'),
+          ('Graphics','Auto'),('Unlock all levels',False),('Unlock all skins',False),('Reset progress',None)]
+    for b,(k,v) in zip(opts,rows):setting(im,b,k,v)
+    button(im,opts[-1],'Back','back')
+    return im
+world_names=['Enchanted Forest','Island Coast','Lantern Village','Mountain Peaks','Steel City','Skyline Rooftops']
+world_art=['bg_forest','bg_island','bg_village','bg_mountain','bg_city','bg_rooftop']
+world_colors=['#8ee8ae','#49e7e9','#ffc57e','#b7d7ff','#ffd08a','#90b8ff']
+skin_names=['Blue Spirit','Tide Pearl','Lantern Heart','Frost Quartz','Foundry Core','Skyline Pulse']
+skin_art=['spirit_ball','skin_island','skin_village','skin_mountain','skin_city','skin_rooftop']
+skin_colors=['#70ddff','#99ffce','#ffd38c','#c5edff','#ffca72','#d2a0ff']
+def worlds():
+    im=section('Select world');safe,_,_,cards,*_=coordinates()
+    l,t,r,z=safe;label(ImageDraw.Draw(im),'1 / 30 unlocked',r,t+(z-t)*.075,(z-t)*.038,NEW['muted'],anchor='rm')
+    for i,b in enumerate(cards[:6]):
+        l,t,r,z=b;h=z-t;w=r-l
+        layer=Image.new('RGBA',im.size);bitmap(layer,world_art[i],b)
+        d=ImageDraw.Draw(layer)
+        # Alpha scrim matches source's bottom-focused gradient.
+        shade=Image.new('RGBA',im.size);sd=ImageDraw.Draw(shade)
+        for y in range(round(t),round(z)):
+            f_=max(0,(y-t)/h);alpha=max(0,min(238,round(238*f_**1.8)))
+            sd.line((l,y,r,y),fill=(8,18,36,alpha))
+        layer.alpha_composite(shade)
+        mask=Image.new('L',im.size);ImageDraw.Draw(mask).polygon(cut_pts(b,h*.12),fill=255)
+        im.paste(layer,(0,0),mask);d=ImageDraw.Draw(im);pts=cut_pts(b,h*.12);d.line(pts+[pts[0]],fill=world_colors[i],width=2)
+        pad=h*.13
+        label(d,f'Levels {i*5+1}–{i*5+5}',l+pad,t+h*.57,h*.11,world_colors[i],True,w-pad*2)
+        label(d,world_names[i],l+pad,t+h*.72,h*.15,NEW['ivory'],True,w-pad*2)
+        label(d,('1' if i==0 else '0')+' / 5 unlocked',l+pad,t+h*.88,h*.105,NEW['muted'],width=w-pad*2)
+    button(im,cards[-1],'Back','back')
+    return im
+def skins():
+    im=section('Ball skins','Collect every ring in a world to unlock its skin.')
+    cards=coordinates()[-1]
+    for i,b in enumerate(cards[:6]):
+        l,t,r,z=b;h=z-t;w=r-l;d=ImageDraw.Draw(im)
+        cut(d,b,min(h,w)*.13,NEW['panel'] if i==0 else NEW['navy'],skin_colors[i] if i==0 else NEW['border'],2 if i==0 else 1)
+        br=min(h*.34,w*.205);bx=l+br+min(h,w)*.07;by=(t+z)/2
+        orb(im,skin_art[i],bx,by,br,False)
+        d=ImageDraw.Draw(im);x=bx+br+min(h,w)*.07;right=r-min(h,w)*.07;available=right-x
+        label(d,skin_names[i],x,t+h*.23,h*.17,NEW['ivory'],True,available)
+        label(d,'Default skin' if i==0 else world_names[i],x,t+h*.42,h*.125,skin_colors[i],width=available)
+        if i:
+            label(d,f'0/{75+i*15} rings',x,t+h*.61,h*.12,NEW['gold'],width=available)
+            cut(d,(x,t+h*.72,right,t+h*.757),h*.013,NEW['border'])
+        label(d,'Equipped' if i==0 else 'Locked',x,t+h*(.68 if i==0 else .88),h*.11,skin_colors[i] if i==0 else NEW['muted'],True,available)
+    button(im,cards[-1],'Back','back')
     return im
 def play_scene():
     im=cover(load('bg_forest'),(W,H));d=ImageDraw.Draw(im)
@@ -179,7 +253,7 @@ def play_scene():
 def gameplay(paused=False):
     im=play_scene();p=NEW;ts=H/12;m=max(ts*.18,H*.02);left=14+m;top=14+m;right=W-14-m;ph=ts*.86
     layer=Image.new('RGBA',im.size);d=ImageDraw.Draw(layer)
-    def chip(b):rr(d,b,ph*.27,(10,21,32,218),(155,197,217,105))
+    def chip(b):cut(d,b,ph*.22,(10,21,32,218),(123,211,232,160))
     pause=(right-ph,top,right,top+ph);ring=(pause[0]-m-ts*2.3,top,pause[0]-m,top+ph)
     life=(left,top,left+ts*1.65,top+ph);fps=(left,life[3]+m*.47,life[2],life[3]+m*.47+ts*.38)
     cx=(life[2]+ring[0])/2;stage=(cx-ts*1.65,top,cx+ts*1.65,top+ph)
@@ -194,27 +268,31 @@ def gameplay(paused=False):
     d.ellipse((rx-ra,ry-ra,rx+ra,ry+ra),outline=p['gold'],width=3)
     label(d,'3/15',ring[0]+(ring[2]-ring[0])*.65,ry,ts*.32,p['gold'],True,anchor='mm')
     a=ring[0]+(ring[2]-ring[0])*.12;b=ring[2]-(ring[2]-ring[0])*.12;y=ring[3]-ph*.22
-    rr(d,(a,y,b,y+ph*.075),ph*.0375,'#384c55');rr(d,(a,y,a+(b-a)*.2,y+ph*.075),ph*.0375,p['gold'])
+    d.polygon(sweep((a,y,b,y+ph*.075)),fill='#384c55');d.polygon(sweep((a,y,a+(b-a)*.2,y+ph*.075)),fill=p['gold'])
     cx,cy=center(pause);bw=ph*.10;g=ph*.075;bh=ph*.37
-    rr(d,(cx-g-bw,cy-bh/2,cx-g,cy+bh/2),bw*.35,p['ivory']);rr(d,(cx+g,cy-bh/2,cx+g+bw,cy+bh/2),bw*.35,p['ivory'])
+    cut(d,(cx-g-bw,cy-bh/2,cx-g,cy+bh/2),bw*.28,p['ivory']);cut(d,(cx+g,cy-bh/2,cx+g+bw,cy+bh/2),bw*.28,p['ivory'])
     if not paused:
         layer=Image.new('RGBA',im.size);d=ImageDraw.Draw(layer)
         s=min(H*.23,W*.16);gap=s*.28;edge=max(H*.035,s*.22)+14;bottom=H-edge;j=s*1.25
         for i,b in enumerate(((edge,bottom-s,edge+s,bottom),(edge+s+gap,bottom-s,edge+2*s+gap,bottom),(W-edge-j,bottom-j,W-edge,bottom))):
             cx,cy=center(b);r=(b[2]-b[0])/2
-            rr(d,b,r if i==2 else s*.28,(10,21,32,175),(210,225,255,120),3)
-            a=r*.40
-            if i==0:pts=[(cx-a,cy),(cx+a*.75,cy-a),(cx+a*.75,cy+a)]
-            elif i==1:pts=[(cx+a,cy),(cx-a*.75,cy-a),(cx-a*.75,cy+a)]
-            else:pts=[(cx,cy-a*1.05),(cx-a,cy+a*.35),(cx+a,cy+a*.35)]
-            d.polygon(pts,fill=(245,250,255,235))
+            cut(d,b,(b[3]-b[1])*(.25 if i==2 else .20),(10,21,32,175),(160,229,244,165),3,True)
+            l,t,r_,z=b;hh=z-t;ww=r_-l;a=hh*.19
+            d.line((cx-ww*.16,t+hh*.055,cx+ww*.16,t+hh*.055),fill=(96,210,237,200),width=2)
+            sw=max(2,round(hh*.05))
+            if i==0:d.line([(cx+a*.40,cy-a),(cx-a*.58,cy),(cx+a*.40,cy+a)],fill=(245,250,255,235),width=sw)
+            elif i==1:d.line([(cx-a*.40,cy-a),(cx+a*.58,cy),(cx-a*.40,cy+a)],fill=(245,250,255,235),width=sw)
+            else:
+                d.line([(cx-a,cy+a*.35),(cx,cy-a*.70),(cx+a,cy+a*.35)],fill=(245,250,255,235),width=sw)
+                d.line([(cx-a,cy-a*.19),(cx,cy-a*1.24),(cx+a,cy-a*.19)],fill=(245,250,255,235),width=sw)
             if i==2:label(d,'JUMP',cx,cy+a*1.15,r*.34,p['muted'],True,anchor='mm')
         im.alpha_composite(layer)
     else:
         im.alpha_composite(Image.new('RGBA',im.size,(7,17,32,160)))
-        safe,*_=coordinates(False);l,t,r,z=safe;sh=z-t;w=min((r-l)*.94,sh*1.38);pt=t+sh*.11;pb=t+sh*.89;pl=(l+r-w)/2;pr=pl+w;h=pb-pt
+        safe,*_=coordinates();l,t,r,z=safe;sh=z-t;w=min((r-l)*.94,sh*1.38);pt=t+sh*.11;pb=t+sh*.89;pl=(l+r-w)/2;pr=pl+w;h=pb-pt
         pad=min(h*.08,w*.045);gap=pad*.65;ll=pl+pad;rr_=pr-pad;ty=pt+pad*.6;tb=pt+h*.27;start=pt+h*.33;bh=(pb-pad-start-gap*2)/3;bw=(rr_-ll-gap)/2
-        d=ImageDraw.Draw(im);rr(d,(pl,pt,pr,pb),h*.045,p['navy'],p['border'],2)
+        d=ImageDraw.Draw(im);cut(d,(pl,pt,pr,pb),h*.065,p['navy'],p['border'],2)
+        d.rectangle((pl+w*.09,pt,pl+w*.30,pt+max(1,h*.008)),fill=p['azure'])
         label(d,'Paused',(pl+pr)/2,ty+(tb-ty)*.36,(tb-ty)*.55,p['ivory'],True,anchor='mm')
         label(d,'Level 1 · Rootline Ravine',(pl+pr)/2,ty+(tb-ty)*.85,(tb-ty)*.23,p['muted'],anchor='mm')
         button(im,(ll,start,rr_,start+bh),'Resume','play',p)
@@ -232,7 +310,8 @@ def sheet(file,title,subtitle,items,cols=2):
         label(d,name,x,y+16,21,'#75e3f7',True)
         out.paste(img.convert('RGB'),(x,y+caption))
     out.save(OUT/file,quality=89,subsampling=0,optimize=True)
-sheet('menu-comparison.jpg','BOUNCE SPIRIT / MENU COMPARISON','Source-based interface previews · original artwork · not Android screenshots',
-      [('Before · Main menu',home(True)),('After · Main menu',home(False)),('Before · Settings',settings(True)),('After · Settings',settings(False))])
-sheet('gameplay-ui.jpg','BOUNCE SPIRIT / IN-GAME UI','Source-based design preview · Level 1 sample scene · not Android screenshots',
-      [('New HUD',gameplay()),('New pause menu',gameplay(True))])
+if __name__=='__main__':
+    sheet('style-b-menus.jpg','BOUNCE SPIRIT / ANGLED UI','Source-based previews · existing game artwork · not Android screenshots',
+        [('Main menu',home()),('Settings',settings()),('World selection',worlds()),('Skin selection',skins())])
+    sheet('style-b-gameplay.jpg','BOUNCE SPIRIT / ANGLED IN-GAME UI','Source-based preview · Level 1 sample scene · not Android screenshots',
+        [('HUD and controls',gameplay()),('Pause menu',gameplay(True))])

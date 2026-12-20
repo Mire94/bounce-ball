@@ -9,7 +9,7 @@ art=(SRC/'MenuArt.kt').read_text()
 manifest=(ROOT/'app/src/main/AndroidManifest.xml').read_text()
 build=(ROOT/'app/build.gradle.kts').read_text()
 assert 'android:label="Bounce Spirit"' in manifest
-assert 'text(c, "Bounce"' in art and 'text(c, "Spirit"' in art
+assert 'text(c, "BOUNCE"' in art and 'text(c, "SPIRIT"' in art
 assert 'applicationId = "com.mire.bounce"' in build
 assert 'getSharedPreferences("bounce", Context.MODE_PRIVATE)' in game
 assert 'prefs.getBoolean("all", false)' in game and 'prefs.getBoolean("all_skins", false)' in game
@@ -19,7 +19,7 @@ assert 'if (!canEquip(equippedSkin)) equippedSkin = BallSkin.BLUE_SPIRIT' in gam
 assert 'if (unlockAllSkins) BallSkin.fromKey' in game
 assert 'Unlock all levels:' in game and 'Unlock all skins:' in game
 assert 'Override access' in art
-assert 'fun drawUtility' in art and 'homeShade' in art
+assert 'fun drawHomeAction' in art and 'homeShade' in art
 assert 'unlockAllSkins = false' in game.split('private fun resetProgress()',1)[1].split('// ---------------------------------------------------------------- input',1)[0]
 assert '.putBoolean("all_skins", false)' in game
 assert 'if (!wasUnlocked && skinAlbum.isUnlocked(worldSkin))' in game # real earned rewards still separate
