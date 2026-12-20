@@ -28,13 +28,13 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
     private val rect = RectF()
     private val heavy = Typeface.create("sans-serif-black", Typeface.BOLD)
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    private val navy = Color.rgb(7, 17, 35)
-    private val panel = Color.rgb(19, 39, 67)
-    private val border = Color.rgb(61, 104, 151)
+    private val navy = Color.rgb(8, 17, 27)
+    private val panel = Color.rgb(20, 36, 49)
+    private val border = Color.rgb(49, 77, 91)
     private val ivory = Color.rgb(236, 248, 255)
-    private val muted = Color.rgb(160, 191, 218)
+    private val muted = Color.rgb(167, 193, 205)
     private val coral = Color.rgb(255, 119, 92)
-    private val azure = Color.rgb(112, 223, 255)
+    private val azure = Color.rgb(117, 227, 247)
     private val gold = Color.rgb(255, 206, 118)
 
     private var layout: MenuLayout? = null
@@ -61,11 +61,14 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         if (split > 0) arrayOf(name.substring(0, split), name.substring(split + 1)) else arrayOf(name, "")
     }
     private val backgroundShade = LinearGradient(0f, 0f, 1f, 1f,
-        intArrayOf(0xff071123.toInt(), 0xff0d2041.toInt(), 0xff07182c.toInt()),
+        intArrayOf(0xff08111b.toInt(), 0xff122835.toInt(), 0xff08141f.toInt()),
         floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
     private val artScrim = LinearGradient(0f, 0f, 0f, 1f,
         intArrayOf(0x00081224, 0x24081224, 0xee081224.toInt()),
         floatArrayOf(0f, 0.33f, 1f), Shader.TileMode.CLAMP)
+    private val homeShade = LinearGradient(0f, 0f, 1f, 0f,
+        intArrayOf(0xff08111b.toInt(), 0xf008111b.toInt(), 0x9008111b.toInt(), 0x1808111b),
+        floatArrayOf(0f, .33f, .53f, 1f), Shader.TileMode.CLAMP)
     private val spiritGlow = RadialGradient(0f, 0f, 1f,
         intArrayOf(0x8032baff.toInt(), 0x3032a6ff, 0x0032a6ff),
         floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
@@ -135,9 +138,11 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
 
     fun drawHome(c: Canvas, frame: MenuLayout, collected: Int, ringTotal: Int, unlocked: Int, total: Int, time: Float, low: Boolean, equipped: BallSkin) {
         drawBackground(c)
+        val landscape = frame.safe.width >= frame.safe.height * 1.25f
+        drawHero(c, frame.hero, time, low, equipped, landscape)
         val t = frame.title
-        text(c, "Bounce Ball", t.left, t.cy, t.height * .67f, t.width, ivory, true)
-        drawHero(c, frame.hero, time, low, equipped)
+        text(c, "Bounce", t.left, t.top + t.height * .27f, t.height * .48f, t.width, ivory, true)
+        text(c, "Spirit", t.left, t.top + t.height * .74f, t.height * .55f, t.width, azure, true)
         updateProgress(unlocked, total)
         if (lastRings != collected || lastRingTotal != ringTotal) {
             lastRings = collected
@@ -145,12 +150,20 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             ringText = "$collected / $ringTotal"
         }
         val p = frame.progress
-        text(c, "Levels $unlockedText", p.left, p.top + p.height * .25f,
-            p.height * .34f, p.width, muted)
-        text(c, "Rings $ringText", p.left, p.top + p.height * .74f,
-            p.height * .34f, p.width, gold)
+        text(c, "Levels $unlockedText", p.left, p.top + p.height * .23f,
+            p.height * .43f, p.width, muted)
+        text(c, "Rings $ringText", p.left, p.top + p.height * .77f,
+            p.height * .43f, p.width, gold)
         val credit = frame.credit
-        text(c, "Made by Mire", credit.left, credit.cy, credit.height * 0.48f, credit.width, muted)
+        text(c, "Made by Mire", credit.left, credit.cy, credit.height * .49f, credit.width, muted)
+    }
+
+    /** Smaller, text-only secondary actions keep the hero and Continue dominant. */
+    fun drawUtility(c: Canvas, b: RectF, label: String) {
+        val h = b.height()
+        rounded(c, b.left, b.top, b.right, b.bottom, h * .20f, 0xb0152632.toInt())
+        rim(c, b.left, b.top, b.right, b.bottom, h * .20f, border, max(1f, h * .013f))
+        text(c, label, b.centerX(), b.centerY(), h * .32f, b.width() * .86f, ivory, false, Paint.Align.CENTER)
     }
 
     fun drawSection(c: Canvas, frame: MenuLayout, title: String, unlocked: Int = -1, total: Int = 0) {
@@ -175,11 +188,12 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             s.top + s.height * .177f, s.height * .040f, s.width, muted)
     }
 
-    fun drawSkinCard(c: Canvas, b: RectF, skin: BallSkin, album: SkinAlbum, equipped: Boolean) {
+    fun drawSkinCard(c: Canvas, b: RectF, skin: BallSkin, album: SkinAlbum, equipped: Boolean, overrideAccess: Boolean) {
         val h = b.height()
         val w = b.width()
         val radius = min(w, h) * .10f
-        val unlocked = album.isUnlocked(skin)
+        val earned = album.isUnlocked(skin)
+        val unlocked = earned || overrideAccess
         val accent = if (unlocked) skin.accent else muted
         rounded(c, b.left, b.top, b.right, b.bottom, radius, if (unlocked) panel else navy)
         rim(c, b.left, b.top, b.right, b.bottom, radius, if (equipped) skin.accent else border,
@@ -204,7 +218,13 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             if (fraction > 0f) rounded(c, x, trackY, x + available * fraction, trackY + barH,
                 barH * .5f, skin.accent)
         }
-        val status = if (equipped) "Equipped" else if (unlocked) "Tap to equip" else "Locked"
+        val status = when {
+            equipped && !earned -> "Equipped · Override"
+            equipped -> "Equipped"
+            earned -> "Tap to equip"
+            overrideAccess -> "Override access"
+            else -> "Locked"
+        }
         text(c, status, x, b.top + h * (if (skin == BallSkin.BLUE_SPIRIT) .68f else .88f),
             h * .11f, available, accent, true)
     }
@@ -212,18 +232,15 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
     fun drawPause(c: Canvas, layout: PauseLayout, level: String) {
         val p = layout.panel
         val t = layout.title
-        val radius = p.height * 0.065f
-        val shade = Color.argb(244, 9, 23, 46)
-        rounded(c, p.left, p.top + radius * 0.25f, p.right, p.bottom + radius * 0.25f,
+        val radius = p.height * .045f
+        rounded(c, p.left, p.top + radius * .30f, p.right, p.bottom + radius * .30f,
             radius, Color.argb(100, 0, 0, 0))
-        rounded(c, p.left, p.top, p.right, p.bottom, radius, shade)
-        rim(c, p.left, p.top, p.right, p.bottom, radius, border, max(1f, p.height * 0.005f))
-        text(c, "Paused", t.left, t.top + t.height * 0.38f,
-            t.height * 0.65f, t.width * 0.64f, ivory, true)
-        text(c, level, t.right, t.top + t.height * 0.45f,
-            t.height * 0.26f, t.width * 0.36f, azure, align = Paint.Align.RIGHT)
-        flat(border)
-        c.drawRect(t.left, t.bottom, t.right, t.bottom + max(1f, p.height * 0.004f), paint)
+        rounded(c, p.left, p.top, p.right, p.bottom, radius, 0xf508111b.toInt())
+        rim(c, p.left, p.top, p.right, p.bottom, radius, border, max(1f, p.height * .004f))
+        text(c, "Paused", t.cx, t.top + t.height * .36f,
+            t.height * .55f, t.width * .90f, ivory, true, Paint.Align.CENTER)
+        text(c, level, t.cx, t.top + t.height * .85f,
+            t.height * .23f, t.width * .92f, muted, align = Paint.Align.CENTER)
     }
 
     fun drawResetConfirmation(c: Canvas, frame: MenuLayout) {
@@ -263,7 +280,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
     fun drawButton(c: Canvas, b: RectF, label: String, kind: MenuButtonKind, enabled: Boolean, accent: Int) {
         val h = b.height()
         val w = b.width()
-        val radius = h * 0.22f
+        val radius = h * 0.18f
         val primary = kind == MenuButtonKind.PLAY
         val quiet = kind == MenuButtonKind.QUIT || kind == MenuButtonKind.BACK
         val destructive = kind == MenuButtonKind.DANGER
@@ -271,12 +288,12 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             destructive -> Color.rgb(91, 41, 48)
             primary -> azure
             !enabled -> Color.rgb(18, 34, 45)
-            quiet -> navy
+            quiet -> Color.rgb(13, 27, 38)
             else -> panel
         }
         val ink = if (destructive) Color.rgb(255, 206, 198) else if (primary) navy else if (enabled) ivory else Color.rgb(112, 139, 149)
         rounded(c, b.left, b.top, b.right, b.bottom, radius, fill)
-        if (!primary && !quiet && !enabled) rim(c, b.left, b.top, b.right, b.bottom, radius, Color.rgb(38, 58, 67), max(1f, h * .015f))
+        if (!primary) rim(c, b.left, b.top, b.right, b.bottom, radius, if (destructive) coral else border, max(1f, h * .012f))
 
         if (kind == MenuButtonKind.LEVEL) {
             if (enabled) {
@@ -302,7 +319,7 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
             val key = parts.first
             val value = parts.second
             val available = (w - h * .95f).coerceAtLeast(1f)
-            text(c, key, b.left + h * .23f, b.centerY(), h * .32f, available * .52f, ivory)
+            text(c, key, b.left + h * .23f, b.centerY(), h * .32f, if (value == "ON" || value == "OFF") available * .90f else available * .52f, ivory)
             // The separate right-aligned value makes each setting readable
             // at a glance. Actual switches show toggle states; other values cycle.
             if (value == "ON" || value == "OFF") {
@@ -511,13 +528,22 @@ internal class MenuArt(private val spiritArt: SpiritArt, private val resources: 
         }
     }
 
-    private fun drawHero(c: Canvas, box: MenuBox, time: Float, low: Boolean, equipped: BallSkin) {
+    private fun drawHero(c: Canvas, box: MenuBox, time: Float, low: Boolean, equipped: BallSkin, landscape: Boolean) {
         if (!heroAttempted) {
             heroAttempted = true
             heroBitmap = decode(R.drawable.menu_moonlit, if (low) 2 else 1)
         }
         val radius = box.height * 0.045f
-        drawImage(c, box, heroBitmap, radius, false)
+        if (landscape) {
+            drawImage(c, MenuBox(0f, 0f, lw, lh), heroBitmap, 0f, false)
+            c.save()
+            c.scale(lw, lh)
+            flat(Color.WHITE)
+            paint.shader = homeShade
+            c.drawRect(0f, 0f, 1f, 1f, paint)
+            paint.shader = null
+            c.restore()
+        } else drawImage(c, box, heroBitmap, radius, false)
         val unit = min(box.width, box.height)
         val br = unit * 0.185f
         val bx = box.left + box.width * 0.56f

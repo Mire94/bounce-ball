@@ -59,44 +59,47 @@ internal object MenuGeometry {
         val quit: MenuBox
         val credit: MenuBox
         if (landscape) {
-            val rail = min(sw * .46f, sh * 1.05f) / sw
-            val gap = sh * .06f / sw
-            title = box(0f, .025f, rail, .20f)
-            progress = box(0f, .205f, rail, .31f)
-            play = box(0f, .37f, rail, .51f)
-            newGame = box(0f, .535f, rail, .655f)
-            levels = box(0f, .68f, (rail - gap * .42f)/2f, .79f)
-            settings = box((rail + gap * .42f)/2f, .68f, rail, .79f)
-            skins = box(0f, .81f, (rail - gap * .42f)/2f, .91f)
-            quit = box((rail + gap * .42f)/2f, .81f, rail, .91f)
-            credit = box(0f, .94f, rail, .995f)
-            hero = box(rail+gap, .02f, 1f, .98f)
+            val rail = min(sw * .47f, sh * 1.06f) / sw
+            val gap = sh * .032f / sw
+            val half = (rail - gap) / 2f
+            val third = (rail - gap * 2f) / 3f
+            title = box(0f, .055f, rail, .32f)
+            progress = box(0f, .335f, rail, .43f)
+            play = box(0f, .47f, rail, .615f)
+            levels = box(0f, .64f, half, .76f)
+            skins = box(half + gap, .64f, rail, .76f)
+            newGame = box(0f, .79f, third, .895f)
+            settings = box(third + gap, .79f, third * 2f + gap, .895f)
+            quit = box(third * 2f + gap * 2f, .79f, rail, .895f)
+            credit = box(0f, .935f, rail, .99f)
+            hero = box(rail + gap, .02f, 1f, .98f)
         } else {
-            title = box(0f, .005f, 1f, .12f)
-            hero = box(0f, .13f, 1f, .395f)
-            progress = box(0f, .41f, 1f, .49f)
-            play = box(0f, .52f, 1f, .64f)
-            newGame = box(0f, .66f, 1f, .76f)
-            levels = box(0f, .78f, .485f, .86f)
-            settings = box(.515f, .78f, 1f, .86f)
-            skins = box(0f, .88f, .485f, .95f)
-            quit = box(.515f, .88f, 1f, .95f)
-            credit = box(0f, .965f, 1f, .997f)
+            title = box(0f, .015f, 1f, .19f)
+            hero = box(0f, .20f, 1f, .405f)
+            progress = box(0f, .425f, 1f, .485f)
+            play = box(0f, .51f, 1f, .635f)
+            levels = box(0f, .66f, .485f, .77f)
+            skins = box(.515f, .66f, 1f, .77f)
+            newGame = box(0f, .795f, .32f, .90f)
+            settings = box(.34f, .795f, .66f, .90f)
+            quit = box(.68f, .795f, 1f, .90f)
+            credit = box(0f, .945f, 1f, .99f)
         }
 
-        val options = ArrayList<MenuBox>(8)
+        // Nine settings, including separate switches for temporary access.
+        val options = ArrayList<MenuBox>(9)
         if (landscape) {
-            for (i in 0 until 8) {
+            for (i in 0 until 9) {
                 val row = i / 2
                 val col = i % 2
-                val x = if (col == 0) 0.035f else 0.52f
-                val y = 0.18f + row * 0.166f
-                options.add(box(x, y, x + 0.445f, y + 0.145f))
+                val x = if (col == 0) 0f else .515f
+                val y = .165f + row * .135f
+                options.add(box(x, y, x + .485f, y + .119f))
             }
         } else {
-            for (i in 0 until 8) {
-                val y = 0.17f + i * 0.084f
-                options.add(box(0.015f, y, 0.985f, y + 0.073f))
+            for (i in 0 until 9) {
+                val y = .153f + i * .077f
+                options.add(box(0f, y, 1f, y + .068f))
             }
         }
 

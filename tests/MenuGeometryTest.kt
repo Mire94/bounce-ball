@@ -34,7 +34,7 @@ fun main() {
         verify(f.chapterCards + f.levelBack, f.safe)
         verify(f.skinCards + f.levelBack, f.safe)
         verify(listOf(f.stageBanner) + f.levelCards + f.levelBack, f.safe)
-        check(f.options.size == 8 && f.difficultyCards.size == 4 && f.chapterCards.size == 6 && f.skinCards.size == 6 && f.levelCards.size == 5)
+        check(f.options.size == 9 && f.difficultyCards.size == 4 && f.chapterCards.size == 6 && f.skinCards.size == 6 && f.levelCards.size == 5)
     }
     println("PASS: menu bounds and touch targets on 8 screen configurations")
 }

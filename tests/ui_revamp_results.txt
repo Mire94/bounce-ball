@@ -1,0 +1,12 @@
+PASS 1280x720: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 1920x1080: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 2400x1080: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 2340x1080: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 1024x768: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 800x480: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 720x1280: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+PASS 480x320: Home, Settings, Difficulty, Reset confirmation, Worlds, Stages and Skins fit with no overlapping boxes.
+Independent geometry model only; Android rendering has not been tested.
+PASS: independent persisted access switches, genuine ring progress unchanged, valid equipped-skin fallback, original application ID retained.
+PASS: HUD chips and pause touch target stay inside safe bounds without overlapping on 8 screen configurations.
+Source and independent model checks only; no Android build or device rendering.

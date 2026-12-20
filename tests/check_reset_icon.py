@@ -12,23 +12,23 @@ assert 'B_RESET_CONFIRM -> if (screen == Screen.RESET_CONFIRM) resetProgress()' 
 assert 'B_RESET_CANCEL -> if (screen == Screen.RESET_CONFIRM) screen = Screen.SETTINGS' in game
 assert 'Screen.RESET_CONFIRM -> screen = Screen.SETTINGS' in game
 reset=game[game.index("private fun resetProgress()"):game.index("// ---------------------------------------------------------------- input")]
-for expected in ("unlocked = 1","unlockAll = false","albumRings = 0","savedRingMasks.fill(0)",
-                 'edit.remove("ring_mask_v1_$i")','putInt("unlocked", 1)','putBoolean("all", false)',
+for expected in ("unlocked = 1","unlockAll = false","unlockAllSkins = false","albumRings = 0","savedRingMasks.fill(0)",
+                 'edit.remove("ring_mask_v1_$i")','putInt("unlocked", 1)','putBoolean("all", false)','putBoolean("all_skins", false)',
                  'levelIndex = 0','stageRingLabels[i] = "RINGS 0/'):
     assert expected in reset,expected
 assert '.clear()' not in reset and 'difficulty =' not in reset
 assert 'showFps =' not in reset and 'musicOn =' not in reset and 'ctlSize =' not in reset
 # Independent save model, with fully collected and unlocked campaign.
-saved={'unlocked':30,'all':True,'difficulty':'HARDCORE','show_fps':False,'music':False,'ctl':3}
+saved={'unlocked':30,'all':True,'all_skins':True,'difficulty':'HARDCORE','show_fps':False,'music':False,'ctl':3}
 saved.update({f'ring_mask_v1_{i}':1023 for i in range(30)})
 before=saved.copy()
 # Cancel is a no-op; confirmation only removes progress and toggles unlock all off.
 assert saved==before
 for i in range(30):saved.pop(f'ring_mask_v1_{i}')
-saved['unlocked']=1;saved['all']=False
-assert saved=={'unlocked':1,'all':False,'difficulty':'HARDCORE','show_fps':False,'music':False,'ctl':3}
+saved['unlocked']=1;saved['all']=False;saved['all_skins']=False
+assert saved=={'unlocked':1,'all':False,'all_skins':False,'difficulty':'HARDCORE','show_fps':False,'music':False,'ctl':3}
 assert "This cannot be undone." in art
-print("PASS: two-step reset clears all 30 ring masks and level unlocks, disables Unlock All; settings and difficulty preserved.")
+print("PASS: two-step reset clears all 30 ring masks and level unlocks, disables both unlock-all switches; settings and difficulty preserved.")
 adaptive=res/'mipmap-anydpi-v26/ic_launcher.xml'
 assert '@drawable/ic_foreground' in adaptive.read_text()
 fg=res/'drawable-nodpi/ic_foreground.png'

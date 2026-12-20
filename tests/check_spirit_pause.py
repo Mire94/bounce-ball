@@ -22,14 +22,14 @@ def safe(w,h,il,it,ir,ib):
     return l+margin,t+margin,r-margin,b-margin
 def pause(safe_box):
     l,t,r,b=safe_box;sh=b-t
-    width=min((r-l)*.94,sh*1.48)
-    ptop=t+sh*.15; pbot=t+sh*.85
+    width=min((r-l)*.94,sh*1.38)
+    ptop=t+sh*.11; pbot=t+sh*.89
     pl=(l+r-width)/2;pr=pl+width
     pad=min((pbot-ptop)*.08,width*.045);gap=pad*.65
     left=pl+pad;right=pr-pad
-    start=ptop+(pbot-ptop)*.29;end=pbot-pad
+    start=ptop+(pbot-ptop)*.33;end=pbot-pad
     bh=(end-start-gap*2)/3;bw=(right-left-gap)/2
-    title=(left,ptop+pad*.6,right,ptop+(pbot-ptop)*.23)
+    title=(left,ptop+pad*.6,right,ptop+(pbot-ptop)*.27)
     boxes=[(left,start,right,start+bh)]
     for i in range(4):
         x=left+i%2*(bw+gap);y=start+(1+i//2)*(bh+gap)

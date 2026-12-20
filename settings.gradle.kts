@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "BounceBall"
+rootProject.name = "BounceSpirit"
 include(":app")

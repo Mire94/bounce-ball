@@ -57,8 +57,8 @@ assert 'if (!wasUnlocked && skinAlbum.isUnlocked(worldSkin)) newlyUnlockedSkin =
 pickup=game.split('private fun checkRings()',1)[1].split('private fun checkTiles()',1)[0]
 assert 'skinAlbum' not in pickup
 assert '.putString("ball_skin_v1", equippedSkin.key)' in game
-assert 'if (screen == Screen.SKINS && skinAlbum.isUnlocked(skin))' in game
-assert 'skinAlbum.isUnlocked(skin)))' in game
+assert 'if (screen == Screen.SKINS && canEquip(skin))' in game
+assert 'canEquip(skin)))' in game
 reset=game.split('private fun resetProgress()',1)[1].split('// ---------------------------------------------------------------- input',1)[0]
 assert 'savedRingMasks.fill(0)' in reset and 'skinAlbum.update(savedRingMasks)' in reset
 assert 'equippedSkin = BallSkin.BLUE_SPIRIT' in reset and 'remove("ball_skin_v1")' in reset
@@ -90,5 +90,5 @@ assert 'lowGraphics, equippedSkin)' in game
 assert 'spiritArt.draw(c, bx, by, br, skin = skin)' in menu
 assert 'frame.skinCards[skin.ordinal]' in game and 'val skinCards = List(6)' in geometry
 assert 'B_SKINS' not in game.split('if (screen == Screen.GAME) {', 1)[1].split('cachedButtons = out',1)[0]
-print(f'PASS: five distinct alpha sprites ({size/1024:.1f} KiB total), shared actual size/rotation, matching trails, hero and lives icons; six wardrobe cards, no pause changes.')
+print(f'PASS: five distinct alpha sprites ({size/1024:.1f} KiB total), shared actual size/rotation, matching trails, hero and lives icons; six wardrobe cards, no direct skin action in pause.')
 print('Independent save model and source/art inspection; Android build and device rendering deliberately not run.')

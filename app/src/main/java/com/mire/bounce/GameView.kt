@@ -68,6 +68,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         const val B_RESET_CANCEL = 21
         const val B_RESET_CONFIRM = 22
         const val B_SKINS = 23
+        const val B_ALL_SKINS = 24
         const val B_SKIN_BASE = 400
         const val B_CHAPTER_BASE = 200
         const val B_LEVEL_BASE = 100
@@ -137,10 +138,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         for (k in buttons.indices) {
             val b = buttons[k]
             if (b.isEmpty) continue
-            val top = Color.argb(125, 28, 42, 68)
-            val bot = Color.argb(155, 16, 24, 42)
-            val topP = Color.argb(175, 70, 150, 255)
-            val botP = Color.argb(200, 35, 95, 200)
+            val top = Color.argb(158, 10, 21, 32)
+            val bot = Color.argb(193, 10, 21, 32)
+            val topP = Color.argb(215, 57, 167, 205)
+            val botP = Color.argb(220, 35, 123, 164)
             ctlShades[k] = LinearGradient(b.left, b.top, b.left, b.bottom, top, bot, Shader.TileMode.CLAMP)
             ctlShades[k + 3] = LinearGradient(b.left, b.top, b.left, b.bottom, topP, botP, Shader.TileMode.CLAMP)
         }
@@ -182,6 +183,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
 
     private var ringCountText = "0/5"
     private val levelLabels = Array(LEVELS.size) { "LEVEL ${it + 1}/${LEVELS.size}" }
+    private val pauseLevelLabels = Array(LEVELS.size) { "Level ${it + 1} · ${LEVELS[it].name}" }
 
     // cached drawing resources - created once, reused every frame (avoids GC stutter)
     @Volatile private var ctlShades = arrayOfNulls<LinearGradient>(6)
@@ -201,6 +203,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var ctlSize = 1
     private var lefty = false
     private var unlockAll = false
+    private var unlockAllSkins = false
     private var unlocked = 1
     private val savedRingMasks = IntArray(LEVELS.size)
     private val stageRingLabels = Array(LEVELS.size) { "RINGS 0/${LEVELS[it].ringTotal}" }
@@ -267,6 +270,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private val hudRectB = RectF()
     private val hudRectC = RectF()
     private val fpsRect = RectF()
+    private val livesLabels = Array(6) { "×$it" }
 
     // layout/safe insets (keeps HUD/controls off screen edges & notches)
     private var insetL = 0f
@@ -340,7 +344,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         val m = max(ts * 0.18f, h * 0.02f)
         val top = insetT + m
         val right = w - insetR - m
-        val pb = ts * 0.95f
+        val pb = ts * .86f
         pauseBtn.set(right - pb, top, right, top + pb)
         layoutControls()
     }
@@ -500,6 +504,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         ctlSize = prefs.getInt("ctl", 1).coerceIn(0, 3)
         lefty = prefs.getBoolean("lefty", false)
         unlockAll = prefs.getBoolean("all", false)
+        unlockAllSkins = prefs.getBoolean("all_skins", false)
         unlocked = prefs.getInt("unlocked", 1).coerceIn(1, LEVELS.size)
         for (i in LEVELS.indices) {
             val validBits = (1 shl LEVELS[i].ringTotal) - 1
@@ -509,7 +514,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         }
         albumRings = savedRingMasks.sumOf { Integer.bitCount(it) }
         skinAlbum.update(savedRingMasks)
-        equippedSkin = skinAlbum.restore(prefs.getString("ball_skin_v1", null))
+        equippedSkin = if (unlockAllSkins) BallSkin.fromKey(prefs.getString("ball_skin_v1", null))
+            else skinAlbum.restore(prefs.getString("ball_skin_v1", null))
     }
 
     private fun savePrefs() {
@@ -523,6 +529,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             .putInt("ctl", ctlSize)
             .putBoolean("lefty", lefty)
             .putBoolean("all", unlockAll)
+            .putBoolean("all_skins", unlockAllSkins)
             .putInt("unlocked", unlocked)
             .putString("ball_skin_v1", equippedSkin.key)
             .remove("best") // obsolete point total; retain unlocks and settings
@@ -535,6 +542,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         if (menuFromPause) goMenu() // discard the paused run only after confirmation
         unlocked = 1
         unlockAll = false
+        unlockAllSkins = false
         albumRings = 0
         savedRingMasks.fill(0)
         skinAlbum.update(savedRingMasks)
@@ -545,7 +553,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             stageRingLabels[i] = "RINGS 0/${LEVELS[i].ringTotal}"
             edit.remove("ring_mask_v1_$i")
         }
-        edit.putInt("unlocked", 1).putBoolean("all", false).remove("ball_skin_v1").remove("best").apply()
+        edit.putInt("unlocked", 1).putBoolean("all", false).putBoolean("all_skins", false).remove("ball_skin_v1").remove("best").apply()
         selectedChapter = 0
         levelIndex = 0
         rings = 0
@@ -597,6 +605,8 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     // ---------------------------------------------------------------- menus
 
     private fun isUnlocked(i: Int): Boolean = unlockAll || i < unlocked
+
+    private fun canEquip(skin: BallSkin): Boolean = unlockAllSkins || skinAlbum.isUnlocked(skin)
 
     private fun menuFrame(w: Float, h: Float): MenuLayout =
         menuArt.frame(w, h, insetL, insetT, insetR, insetB, LEVELS.size)
@@ -658,6 +668,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         sig = sig * 31 + if (showFps) 1 else 0
         sig = sig * 31 + performance.mode
         sig = sig * 31 + if (unlockAll) 1 else 0
+        sig = sig * 31 + if (unlockAllSkins) 1 else 0
         sig = sig * 31 + unlocked
         sig = sig * 31 + if (paused) 1 else 0
         sig = sig * 31 + if (menuFromPause) 1 else 0
@@ -698,7 +709,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             Screen.SKINS -> {
                 for (skin in BallSkin.ALL) {
                     out.add(menuBtn(B_SKIN_BASE + skin.ordinal, skin.title, frame.skinCards[skin.ordinal],
-                        skinAlbum.isUnlocked(skin)))
+                        canEquip(skin)))
                 }
                 out.add(menuBtn(B_BACK, "Back", frame.levelBack))
             }
@@ -720,9 +731,10 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 out.add(menuBtn(B_FPS, "FPS counter: ${onOff(showFps)}", options[2]))
                 out.add(menuBtn(B_CTL, "Button size: ${controlSizeName()}", options[3]))
                 out.add(menuBtn(B_HAND, "Layout: ${controlLayoutName()}", options[4]))
-                out.add(menuBtn(B_ALL, "Unlock all: ${onOff(unlockAll)}", options[5]))
-                out.add(menuBtn(B_GRAPHICS, "Graphics: $graphics", options[6]))
-                out.add(menuBtn(B_RESET_PROGRESS, "Reset progress", options[7]))
+                out.add(menuBtn(B_GRAPHICS, "Graphics: $graphics", options[5]))
+                out.add(menuBtn(B_ALL, "Unlock all levels: ${onOff(unlockAll)}", options[6]))
+                out.add(menuBtn(B_ALL_SKINS, "Unlock all skins: ${onOff(unlockAllSkins)}", options[7]))
+                out.add(menuBtn(B_RESET_PROGRESS, "Reset progress", options[8]))
                 out.add(menuBtn(B_BACK, if (menuFromPause) "Back to pause" else "Back", frame.levelBack))
             }
             Screen.RESET_CONFIRM -> {
@@ -817,6 +829,12 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 unlockAll = !unlockAll
                 savePrefs()
             }
+            B_ALL_SKINS -> {
+                unlockAllSkins = !unlockAllSkins
+                // Temporary access never modifies the ring album. Restore a valid skin when disabled.
+                if (!canEquip(equippedSkin)) equippedSkin = BallSkin.BLUE_SPIRIT
+                savePrefs()
+            }
             B_GRAPHICS -> {
                 performance.setMode((performance.mode + 1) % 3)
                 savePrefs()
@@ -828,7 +846,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             else -> when (id) {
                 in B_SKIN_BASE until B_SKIN_BASE + BallSkin.ALL.size -> {
                     val skin = BallSkin.ALL[id - B_SKIN_BASE]
-                    if (screen == Screen.SKINS && skinAlbum.isUnlocked(skin)) {
+                    if (screen == Screen.SKINS && canEquip(skin)) {
                         equippedSkin = skin
                         savePrefs()
                     }
@@ -1512,7 +1530,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         for (b in currentButtons()) {
             if (b.id in B_SKIN_BASE until B_SKIN_BASE + BallSkin.ALL.size) {
                 val skin = BallSkin.ALL[b.id - B_SKIN_BASE]
-                menuArt.drawSkinCard(c, b.rect, skin, skinAlbum, skin == equippedSkin)
+                menuArt.drawSkinCard(c, b.rect, skin, skinAlbum, skin == equippedSkin, unlockAllSkins)
                 continue
             }
             if (b.id in B_DIFFICULTY_BASE until B_DIFFICULTY_BASE + Difficulty.MODES.size) {
@@ -1540,7 +1558,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
                 b.id == B_BACK || b.id == B_CHAPTER_BACK || b.id == B_RESET_CANCEL -> MenuButtonKind.BACK
                 else -> MenuButtonKind.OPTION
             }
-            menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, Color.TRANSPARENT)
+            if (screen == Screen.MENU && (b.id == B_NEW_GAME || b.id == B_SETTINGS || b.id == B_QUIT)) {
+                menuArt.drawUtility(c, b.rect, b.label)
+            } else menuArt.drawButton(c, b.rect, b.label, kind, b.enabled, Color.TRANSPARENT)
         }
     }
 
@@ -1837,105 +1857,95 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawHud(c: Canvas, w: Float, h: Float, ts: Float, theme: Theme) {
-        val m = max(ts * 0.18f, h * 0.02f)
+        val m = max(ts * .18f, h * .02f)
         val top = insetT + m
         val leftEdge = insetL + m
-        val rightEdge = w - insetR - m
-        val pillH = ts * 0.72f
+        val pillH = pauseBtn.height()
+        val available = (pauseBtn.left - leftEdge - m * 2f).coerceAtLeast(1f)
+        val livesW = min(ts * 1.65f, available * .25f)
+        val ringW = min(ts * 2.30f, available * .34f)
+        val corner = pillH * .27f
+        paint.shader = null
 
-        fun pill(r: RectF, alpha: Int = 115) {
+        fun chip(r: RectF) {
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(55, 0, 0, 0)
-            c.drawRoundRect(r.left, r.top + ts * 0.04f, r.right, r.bottom + ts * 0.04f, r.height() / 2f, r.height() / 2f, paint)
-            paint.color = Color.argb(alpha, 18, 28, 48)
-            c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, paint)
+            paint.color = Color.argb(218, 10, 21, 32)
+            c.drawRoundRect(r, corner, corner, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = max(1.5f, ts * 0.025f)
-            paint.color = Color.argb(70, 255, 255, 255)
-            c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, paint)
+            paint.strokeWidth = max(1f, ts * .014f)
+            paint.color = Color.argb(105, 155, 197, 217)
+            c.drawRoundRect(r, corner, corner, paint)
+            paint.style = Paint.Style.FILL
         }
 
-        // lives pill
-        val livesW = max(ts * 1.7f, ts * 0.55f + lives * ts * 0.46f + ts * 0.35f)
+        // A single skin icon with a spare-life count takes the same space at every difficulty.
         val livesRect = hudRectA.apply { set(leftEdge, top, leftEdge + livesW, top + pillH) }
-        pill(livesRect)
-        for (i in 0 until lives) {
-            val lx = livesRect.left + ts * 0.42f + i * ts * 0.46f
-            val ly = livesRect.centerY()
-            val lr = ts * 0.15f
-            spiritArt.draw(c, lx, ly, lr, skin = equippedSkin)
-        }
+        chip(livesRect)
+        val lr = min(pillH * .25f, livesW * .17f)
+        val lx = livesRect.left + lr * 1.65f
+        val ly = livesRect.centerY()
+        spiritArt.draw(c, lx, ly, lr, skin = equippedSkin)
+        paint.color = Color.WHITE
+        fitText(c, livesLabels[lives.coerceIn(0, livesLabels.lastIndex)], livesRect.right - livesW * .33f, ly,
+            livesW * .47f, ts * .36f)
 
-        if (lives == 0) {
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(220, 236, 250)
-            fitText(c, "0 LIVES", livesRect.centerX(), livesRect.centerY(),
-                livesRect.width() - ts * .18f, ts * .30f)
-        }
-
-        // Actual posted gameplay frames, including pacing and buffer waits.
+        // Small FPS readout, controlled by the unchanged preference.
         if (showFps) {
-            val fpsTop = livesRect.bottom + ts * .10f
-            fpsRect.set(leftEdge, fpsTop, leftEdge + ts * 1.48f, fpsTop + ts * .43f)
-            pill(fpsRect, 100)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(215, 239, 248)
-            fitText(c, fps.label, fpsRect.centerX(), fpsRect.centerY(), fpsRect.width() - ts * .18f, ts * .25f)
+            fpsRect.set(leftEdge, livesRect.bottom + m * .47f, leftEdge + livesW, livesRect.bottom + m * .47f + ts * .38f)
+            chip(fpsRect)
+            paint.color = Color.rgb(192, 220, 231)
+            fitText(c, fps.label, fpsRect.centerX(), fpsRect.centerY(), fpsRect.width() - ts * .12f, ts * .23f)
         }
 
-        // Ring collection belongs to this level alone. Reserve space for
-        // the maximum digits so neither HUD pill shifts as pickups disappear.
-        paint.style = Paint.Style.FILL
-        paint.textSize = ts * 0.36f
-        paint.textAlign = Paint.Align.LEFT
-        val ringLabelW = paint.measureText("RINGS ")
-        val ringNumW = paint.measureText("30/30")
-        val ringW = ringLabelW + ringNumW + ts * 0.6f
-        val ringRect = hudRectB.apply { set(pauseBtn.left - m * 0.7f - ringW, top, pauseBtn.left - m * 0.7f, top + pillH) }
-        pill(ringRect)
-        val textY = ringRect.centerY() - (paint.ascent() + paint.descent()) / 2f
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(210, 235, 242, 255)
-        paint.textAlign = Paint.Align.LEFT
-        c.drawText("RINGS ", ringRect.left + ts * 0.28f, textY, paint)
-        paint.color = if (rings == ringTotal) Color.rgb(140, 255, 190) else Color.rgb(255, 226, 120)
-        c.drawText(ringCountText, ringRect.left + ts * 0.28f + ringLabelW, textY, paint)
-
-        // level pill (center, clamped to available space)
-        val levelText = levelLabels[levelIndex]
-        paint.textSize = ts * 0.34f
-        val lw = paint.measureText(levelText) + ts * 0.7f
-        val maxCenterW = max(ts * 1.8f, ringRect.left - livesRect.right - m * 1.2f)
-        val levelW = min(lw, maxCenterW)
-        val cx = (livesRect.right + ringRect.left) / 2f
-        val levelRect = hudRectC.apply { set(cx - levelW / 2f, top, cx + levelW / 2f, top + pillH) }
-        if (levelRect.width() > ts * 1.2f) {
-            pill(levelRect, 100)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.WHITE
-            fitText(c, levelText, levelRect.centerX(), levelRect.centerY(), levelRect.width() - ts * 0.3f, ts * 0.34f)
-        }
-
-        // pause button (modern)
-        val pr = pauseBtn.height() * 0.32f
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(55, 0, 0, 0)
-        c.drawRoundRect(pauseBtn.left, pauseBtn.top + ts * 0.04f, pauseBtn.right, pauseBtn.bottom + ts * 0.04f, pr, pr, paint)
-        paint.color = Color.argb(135, 24, 34, 58)
-        c.drawRoundRect(pauseBtn, pr, pr, paint)
+        val ringRect = hudRectB.apply { set(pauseBtn.left - m - ringW, top, pauseBtn.left - m, top + pillH) }
+        chip(ringRect)
+        val complete = rings == ringTotal
+        val ringColor = if (complete) Color.rgb(151, 247, 194) else Color.rgb(255, 211, 115)
+        val rr = min(pillH * .17f, ringW * .11f)
+        val rx = ringRect.left + rr * 1.8f
+        val ry = ringRect.top + pillH * .39f
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = max(1.5f, ts * 0.025f)
-        paint.color = Color.argb(90, 255, 255, 255)
-        c.drawRoundRect(pauseBtn, pr, pr, paint)
+        paint.strokeWidth = max(1.5f, rr * .32f)
+        paint.color = ringColor
+        c.drawCircle(rx, ry, rr, paint)
         paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(245, 248, 255)
-        val bw = pauseBtn.width() * 0.11f
-        val bh = pauseBtn.height() * 0.42f
-        val gap = bw * 0.9f
-        c.drawRoundRect(pauseBtn.centerX() - gap - bw, pauseBtn.centerY() - bh / 2f,
-            pauseBtn.centerX() - gap, pauseBtn.centerY() + bh / 2f, bw * 0.4f, bw * 0.4f, paint)
-        c.drawRoundRect(pauseBtn.centerX() + gap, pauseBtn.centerY() - bh / 2f,
-            pauseBtn.centerX() + gap + bw, pauseBtn.centerY() + bh / 2f, bw * 0.4f, bw * 0.4f, paint)
+        fitText(c, ringCountText, ringRect.left + ringW * .65f, ry, ringW * .57f, ts * .32f)
+        val barLeft = ringRect.left + ringW * .12f
+        val barRight = ringRect.right - ringW * .12f
+        val barTop = ringRect.bottom - pillH * .22f
+        val barHeight = pillH * .075f
+        paint.color = Color.rgb(56, 76, 85)
+        c.drawRoundRect(barLeft, barTop, barRight, barTop + barHeight, barHeight / 2f, barHeight / 2f, paint)
+        val fraction = (rings.toFloat() / ringTotal.coerceAtLeast(1)).coerceIn(0f, 1f)
+        if (fraction > 0f) {
+            paint.color = ringColor
+            c.drawRoundRect(barLeft, barTop, barLeft + (barRight - barLeft) * fraction,
+                barTop + barHeight, barHeight / 2f, barHeight / 2f, paint)
+        }
+
+        // Only use the space actually remaining between counters.
+        val levelLeft = livesRect.right + m
+        val levelRight = ringRect.left - m
+        if (levelRight - levelLeft >= ts * 1.10f) {
+            val levelText = levelLabels[levelIndex]
+            paint.textSize = ts * .32f
+            val levelW = min(paint.measureText(levelText) + ts * .65f, levelRight - levelLeft)
+            val cx = (levelLeft + levelRight) / 2f
+            val levelRect = hudRectC.apply { set(cx - levelW / 2f, top, cx + levelW / 2f, top + pillH) }
+            chip(levelRect)
+            paint.color = Color.WHITE
+            fitText(c, levelText, cx, levelRect.centerY(), levelW - ts * .24f, ts * .32f)
+        }
+
+        chip(pauseBtn)
+        paint.color = Color.rgb(226, 245, 251)
+        val bw = pillH * .10f
+        val bh = pillH * .37f
+        val gap = pillH * .075f
+        val cy = pauseBtn.centerY()
+        val cx = pauseBtn.centerX()
+        c.drawRoundRect(cx - gap - bw, cy - bh/2f, cx - gap, cy + bh/2f, bw*.35f, bw*.35f, paint)
+        c.drawRoundRect(cx + gap, cy - bh/2f, cx + gap + bw, cy + bh/2f, bw*.35f, bw*.35f, paint)
 
         // level intro banner
         if (state == State.PLAYING && introTime > 0f && !paused) {
@@ -1969,7 +1979,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     }
 
     private fun drawCtl(c: Canvas, b: RectF, pressed: Boolean, kind: Int) {
-        val rad = b.height() * 0.32f
+        val rad = b.height() * 0.28f
         val cx = b.centerX()
         val cy = b.centerY()
         val r = b.height() / 2f
@@ -1984,19 +1994,9 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // body (glass/dark modern) - gradients cached by layoutControls()
         val shade = ctlShades[kind + if (pressed) 3 else 0]
         if (!lowGraphics && shade != null) paint.shader = shade
-        else paint.color = if (pressed) Color.argb(175, 70, 150, 255) else Color.argb(125, 28, 42, 68)
+        else paint.color = if (pressed) Color.argb(215, 57, 167, 205) else Color.argb(158, 10, 21, 32)
         if (kind == 2) c.drawCircle(cx, cy, r, paint) else c.drawRoundRect(b, rad, rad, paint)
         paint.shader = null
-
-        // top highlight
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(if (pressed) 45 else 70, 255, 255, 255)
-        if (kind == 2) {
-            c.drawOval(cx - r * 0.72f, cy - r * 0.82f, cx + r * 0.72f, cy + r * 0.1f, paint)
-        } else {
-            rect.set(b.left + b.width() * 0.08f, b.top + b.height() * 0.08f, b.right - b.width() * 0.08f, b.centerY())
-            c.drawRoundRect(rect, rad * 0.7f, rad * 0.7f, paint)
-        }
 
         // border
         paint.style = Paint.Style.STROKE
@@ -2040,7 +2040,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(160, 7, 17, 32)
             c.drawRect(0f, 0f, w, h, paint)
-            menuArt.drawPause(c, pauseFrame(w, h), levelLabels[levelIndex])
+            menuArt.drawPause(c, pauseFrame(w, h), pauseLevelLabels[levelIndex])
             for (b in currentButtons()) {
                 val kind = when (b.id) {
                     B_RESUME -> MenuButtonKind.PLAY

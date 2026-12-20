@@ -19,7 +19,7 @@ assert "menuArt.drawDifficulty(c, b.rect, mode, mode == difficulty)" in game
 assert "mode.description" in art
 death=game[game.index("private fun die()"):game.index("private fun updateRingText()")]
 assert re.search(r'if \(lives > 0\) \{\s*lives--\s*state = State.DEAD\s*\} else \{\s*state = State.GAME_OVER',death)
-assert '"0 LIVES"' in game
+assert 'livesLabels = Array(6) { "×$it" }' in game and "lives.coerceIn(0, livesLabels.lastIndex)" in game
 # Spare lives are consumed only when retrying. Thus all four modes differ.
 for starting in (5,3,1,0):
     remaining=starting;retries=0;attempts=0

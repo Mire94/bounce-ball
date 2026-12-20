@@ -48,7 +48,7 @@ assert 'ringTotal = def.ringTotal\n        rings = 0\n        runRingMask = 0' i
 assert 'drawRing(c, col, l, ringCentersY[slot] * ts, ts)' in game and 'val dy = y - ringCentersY[slot]' in game
 respawn=game.split('private fun respawnAtCheckpoint()',1)[1].split('private fun onTap()',1)[0]
 assert not re.search(r'\b(rings|runRingMask|ringTotal|ringBits)\b',respawn)
-assert 'c.drawText("RINGS "' in game and '"Rings $ringText"' in menu
+assert 'fitText(c, ringCountText,' in game and '"Rings $ringText"' in menu
 assert 'stageRingLabels[i]' in game and 'ringLabel' in menu
 assert 'ringCountText' in game and 'Rings $ringCountText' in game
 original=(SRC/'OriginalRingIds.kt').read_text()
