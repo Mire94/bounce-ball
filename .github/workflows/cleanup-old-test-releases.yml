@@ -1,0 +1,55 @@
+name: Remove superseded test APK releases
+on:
+  push:
+    branches: [test]
+    paths:
+      - .github/workflows/cleanup-old-test-releases.yml
+
+permissions:
+  contents: write
+concurrency:
+  group: bounce-test-release
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Guard latest release and remove four specifically approved old releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          keep='test-d6fdd42'
+          keep_sha='d6fdd425ffe11ceb61d86cb70b5a46951ad78776'
+          keep_id='491212688'
+          test "$(gh api "repos/$repo/git/ref/tags/$keep" --jq '.object.sha')" = "$keep_sha"
+          current="$(gh api "repos/$repo/releases/tags/$keep")"
+          jq -e --argjson id "$keep_id" '.id==$id and .prerelease and (.draft|not) and any(.assets[]; .name=="BounceBall.apk" and .size==3253605 and .state=="uploaded")' <<< "$current" >/dev/null
+          approved=(
+            'test-09139b5:491165388:09139b5c906267ed6fe5d1c39ea2641501eca5a2:3249418'
+            'test-eb37603:489868966:eb37603ed2652a89fa9de7ea268366294fa2ab65:2447572'
+            'test-a11b468:490055309:a11b4681f769a84820001e3ea34e0088202c4a08:2442901'
+            'test-956c638:489984229:956c63889e24c63ae4fd810de2c3a2d853346769:2353183'
+          )
+          # Preflight every exact release, commit, and APK before any deletion.
+          for entry in "${approved[@]}"; do
+            IFS=: read -r tag id sha size <<< "$entry"
+            test "$tag" != "$keep"
+            test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq '.object.sha')" = "$sha"
+            release="$(gh api "repos/$repo/releases/tags/$tag")"
+            jq -e --argjson id "$id" --argjson size "$size" '.id==$id and .prerelease and (.draft|not) and .name=="Bounce Ball (Test)" and (.assets|length)==1 and .assets[0].name=="BounceBall.apk" and .assets[0].size==$size' <<< "$release" >/dev/null
+          done
+          for entry in "${approved[@]}"; do
+            IFS=: read -r tag id sha size <<< "$entry"
+            test "$tag" != "$keep"
+            test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq '.object.sha')" = "$sha"
+            gh api --method DELETE "repos/$repo/releases/$id"
+            gh api --method DELETE "repos/$repo/git/refs/tags/$tag"
+            echo "Removed superseded release and tag: $tag"
+          done
+          test "$(gh api "repos/$repo/git/ref/tags/$keep" --jq '.object.sha')" = "$keep_sha"
+          gh api "repos/$repo/releases/tags/$keep" --jq '{tag_name, assets: [.assets[]|{name,size,browser_download_url}]}'
