@@ -216,6 +216,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
     private var ringCells = IntArray(0)
     private var ringCentersY = FloatArray(0)
     private var grid: Array<CharArray> = arrayOf()
+    private var passageRooms: List<DeckRoom> = emptyList()
     private var tunnels = TunnelLayout("0")
     private var ground = CurvedTerrain("")
     private var lw = 1
@@ -910,6 +911,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         grid = Array(lh) { r ->
             CharArray(lw) { c -> if (c < def.rows[r].length) def.rows[r][c] else ' ' }
         }
+        passageRooms = deckRooms(SPLIT_PASSAGES[index], grid)
         tunnels = TunnelLayout(TUNNEL_PROFILES[index])
         ground = CurvedTerrain(CURVED_GROUND[index])
         decor.load(index, ground)
@@ -1577,7 +1579,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         // are continuous in world space, so tiles no longer form a brick grid.
         mapArt.beginFrame(ts, camX, time, lowGraphics)
         mapArt.drawTunnels(c, tunnels, ground, w, camY, h + camY)
-        mapArt.drawSplitPassages(c, SPLIT_PASSAGES[levelIndex], ground, w, camY, h + camY)
+        mapArt.drawSplitPassages(c, passageRooms, ground, w, camY, h + camY)
         decor.drawAtmosphere(c, ts, camX, w, camY, h + camY, time)
         decor.draw(c, ts, camX, w, camY, h + camY)
         mapArt.drawCurvedGround(c, ground, w, h + camY)

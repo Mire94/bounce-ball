@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.LightingColorFilter
+import android.graphics.Matrix
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Rect
 import android.graphics.RectF
 
@@ -16,6 +20,19 @@ internal class LevelDecor(private val resources: Resources) {
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
     }
+    // Mild world-specific ambient colour; preserve original alpha and
+    // emissive detail. A covered prop is darker, never see-through.
+    private val outdoorGrades = intArrayOf(0xffe9f2d7.toInt(), 0xffe9f4f0.toInt(),
+        0xffffe7cd.toInt(), 0xffdceaff.toInt(), 0xffe9e2d7.toInt(), 0xffc6d8f1.toInt())
+        .map { LightingColorFilter(it, 0x00050403) }
+    private val coveredGrades = intArrayOf(0xffa6b99b.toInt(), 0xffa6c0bc.toInt(),
+        0xffbba18b.toInt(), 0xff9aafc8.toInt(), 0xffaca99f.toInt(), 0xff92afc7.toInt())
+        .map { LightingColorFilter(it, 0x00030203) }
+    private val contactShadow = RadialGradient(0f, 0f, 1f,
+        intArrayOf(0x82091012.toInt(), 0x40091012, 0x00091012),
+        floatArrayOf(0f,.58f,1f), Shader.TileMode.CLAMP)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = contactShadow }
+    private val shadowMatrix = Matrix()
     private val src = Rect()
     private val dst = RectF()
     private var atlas: Bitmap? = null
@@ -62,7 +79,8 @@ internal class LevelDecor(private val resources: Resources) {
         if (art != null) {
             val cell = art.width / 3
             val rowHeight = art.height / 3
-            bitmapPaint.alpha = if (sampled) 183 else 220
+            val world = chapterOf(level)
+            bitmapPaint.alpha = 255
             for (prop in LEVEL_PROPS[level]) {
                 val h = prop.height * ts
                 val anchor = PROP_ANCHORS[chapterOf(level)][prop.cell]
@@ -80,8 +98,27 @@ internal class LevelDecor(private val resources: Resources) {
                     col * cell + kotlin.math.ceil(anchor.right * fx).toInt(),
                     row * rowHeight + kotlin.math.ceil(anchor.bottom * fy).toInt())
                 dst.set(x - left, y - h, x + right, y)
+                // Anchor the contact shadow to the same real surface used by
+                // physics. Terrain and deck art paint over the lower half.
+                if (!sampled) {
+                    val footX = (anchor.footLeft + anchor.footRight) * .5f
+                    val center = prop.x + (footX-anchor.anchor)*scale/ts
+                    val surface = if (prop.deck >= 0) prop.deck.toFloat() else ground.surface(center)
+                    if (surface.isFinite()) {
+                        val rx = maxOf(ts*.16f, (anchor.footRight-anchor.footLeft)*scale*.63f)
+                        val ry = ts*.105f
+                        val xx = center*ts-cam
+                        val yy = surface*ts
+                        shadowMatrix.setScale(rx,ry)
+                        shadowMatrix.postTranslate(xx,yy)
+                        contactShadow.setLocalMatrix(shadowMatrix)
+                        c.drawRect(xx-rx,yy-ry,xx+rx,yy+ry,shadowPaint)
+                    }
+                }
+                bitmapPaint.colorFilter = if (prop.covered != 0) coveredGrades[world] else outdoorGrades[world]
                 c.drawBitmap(art, src, dst, bitmapPaint)
             }
+            bitmapPaint.colorFilter = null
         }
     }
 

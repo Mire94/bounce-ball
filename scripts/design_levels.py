@@ -15,6 +15,10 @@ NAMES=[name for name, _ in BLUEPRINTS]
 # Atlas geometry is computed once by pack_world_props.py. Each world has
 # nine different original cutouts; cells are 256x192 in a 3x3 atlas.
 BOUNDS=json.loads((ROOT/'scripts/prop_bounds.json').read_text())
+CONTACTS=json.loads((ROOT/'scripts/prop_contacts.json').read_text())
+# Broad foundations and wooden/metal legs need flatter seats than roots or rock.
+ORGANIC=({0,1,2,4,6,7,8},{0,3,4,6,7,8},{3},{0,1,2,6,8},set(),{4})
+SINK=.026
 # Each stage deliberately features its own larger scenic landmark.
 HERO_CELLS=((0,8,4,3,5),(3,1,7,2,6),(1,6,7,8,2),(0,2,5,1,7),(4,0,1,7,6),(4,1,5,8,3))
 PROP_SIZES=((2.2,1.25,1.2,1.7,2.5,1.9,1.0,2.0,2.5),
@@ -225,6 +229,17 @@ def surface(samples,x):
     if k<0 or k+1>=len(samples) or samples[k] is None or samples[k+1] is None:return None
     return samples[k]+(samples[k+1]-samples[k])*(x*RATE-k)
 
+def foot_requirements(world,cell,x,height,samples,deck=None):
+    l,t,r,b,anchor=BOUNDS[world][cell]
+    factor=height/(b-t)
+    required=[]
+    for px,py in CONTACTS[world][cell]:
+        wx=x+(px-anchor)*factor
+        support=deck if deck is not None else surface(samples,wx)
+        if support is None:return []
+        required.append(support+(b-py)*factor)
+    return required
+
 def prop_sites(i,rows,ground,roof):
     # Every bounding box is tested against authored geometry, visible ring
     # positions, hazards and other props. A prop is not a collision object.
@@ -240,18 +255,28 @@ def prop_sites(i,rows,ground,roof):
         if deck is None:
             points=[surface(samples,p/RATE) for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)]
             if not points or any(y is None for y in points):return False
-            if max(points)-min(points)>.23:return False
-            y=max(points)
+            if max(points)-min(points)>(.34 if cell in ORGANIC[world] else .17):return False
         else:
             if not all(rows[deck][p]=='=' for p in range(math.floor(left),math.ceil(right))):return False
             if any(surface(samples,p/RATE) is not None and surface(samples,p/RATE)<deck+1 for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)):return False
-            y=deck
+        required=foot_requirements(world,cell,x,height,samples,deck)
+        if not required:return False
+        if max(required)-min(required)>(.25 if cell in ORGANIC[world] else .13):return False
+        y=max(required)+SINK
         x0=max(0,math.floor(left-.28));x1=min(w,math.ceil(right+.28))
         r0=max(0,math.floor(y-height-.60));r1=min(len(rows),math.ceil(y+.16))
         if any(rows[rr][cc] in 'oCSG^avhpb=' and not (rr==deck and rows[rr][cc]=='=') for rr in range(r0,r1) for cc in range(x0,x1)):return False
         if max(ceiling[x0*RATE:x1*RATE+1])>y-height-.25:return False
-        y=round(y+.035,4)
-        out.append((round(x,3),y,cell,round(height,3)))
+        # Shade grounded props only where they are actually under a roof or a
+        # solid deck run. Outdoor props keep their original opaque cutouts.
+        roof_here=surface(ceiling,x) or 0
+        covered=roof_here>0 and roof_here<=y-height
+        if deck is None and not covered:
+            # A deck only shades scenery when it covers the entire footprint.
+            covered=any(all(rows[rr][cc]=='=' for cc in range(math.floor(left),math.ceil(right)))
+                        for rr in range(max(0,math.floor(y-height-9)),max(0,math.floor(y-height-.5))))
+        y=round(y,4)
+        out.append((round(x,3),y,cell,round(height,3),-1 if deck is None else deck,int(covered)))
         blocked.append((left,right))
         return True
     # Reserve a stage-defining landmark first, preferably near the first
@@ -315,7 +340,7 @@ def main(seeds=None, planning=False):
         splits.append('    listOf('+', '.join('SplitPassage(%d, %d, %d, %d)'%g for g in gates)+'),')
         marks.append('    Landmark(%d, %d),'%landmark)
         decor=prop_sites(i,rows,ground,roof)
-        props.append('    listOf('+', '.join('SceneryProp(%.3ff, %.4ff, %d, %.3ff)'%p for p in decor)+'),')
+        props.append('    listOf('+', '.join('SceneryProp(%.3ff, %.4ff, %d, %.3ff, %d, %d)'%p for p in decor)+'),')
         print(f'{i+1:2d} {NAMES[i]:20} {len(rows[0]):3d} columns, {sum(row.count(ch) for ch in "^avhp" for row in rows):2d} traps, {len(gates)} forks, {len(decor)} props')
     (SRC/'OriginalRingIds.kt').write_text('package com.mire.bounce\n\n/** Established album slots, preserving progress across redesigned maps. */\ninternal val ORIGINAL_RING_IDS = listOf(\n'+'\n'.join(ring_ids)+'\n)\n')
     (SRC/'Levels.kt').write_text('''package com.mire.bounce
@@ -332,14 +357,14 @@ val LEVELS: List<LevelDef> = listOf(
     (SRC/'SplitPassages.kt').write_text('package com.mire.bounce\n\ninternal data class SplitPassage(val left: Int, val right: Int, val top: Int, val floor: Int)\ninternal val SPLIT_PASSAGES = listOf(\n'+'\n'.join(splits)+'\n)\n')
     (SRC/'LevelDecorData.kt').write_text('''package com.mire.bounce
 
-internal data class SceneryProp(val x: Float, val floor: Float, val cell: Int, val height: Float)
+internal data class SceneryProp(val x: Float, val floor: Float, val cell: Int, val height: Float, val deck: Int, val covered: Int)
 internal data class Landmark(val start: Int, val floor: Int) {
     fun contains(x: Float, y: Float): Boolean = x >= start + 1f && x < start + 9f &&
         y >= floor - 5.2f && y <= floor + 1.2f
 }
 internal val LANDMARKS = listOf(
 '''+ '\n'.join(marks)+'\n)\ninternal val LEVEL_PROPS = listOf(\n'+'\n'.join(props)+'\n)\n')
-    (SRC/'PropAnchors.kt').write_text('package com.mire.bounce\n\ninternal data class PropAnchor(val left: Int, val top: Int, val right: Int, val bottom: Int, val anchor: Float)\ninternal val PROP_ANCHORS = listOf(\n'+ '\n'.join('    listOf('+', '.join('PropAnchor(%d, %d, %d, %d, %.1ff)'%tuple(b) for b in part)+'),' for part in BOUNDS)+'\n)\n')
+    (SRC/'PropAnchors.kt').write_text('package com.mire.bounce\n\ninternal data class PropAnchor(val left: Int, val top: Int, val right: Int, val bottom: Int, val anchor: Float, val footLeft: Float, val footRight: Float)\ninternal val PROP_ANCHORS = listOf(\n'+ '\n'.join('    listOf('+', '.join('PropAnchor(%d, %d, %d, %d, %.1ff, %.1ff, %.1ff)'%(*b,min(x for x,_ in CONTACTS[i][j]),max(x for x,_ in CONTACTS[i][j])) for j,b in enumerate(part))+'),' for i,part in enumerate(BOUNDS))+'\n)\n')
 if __name__=='__main__':
     import sys
     main(planning='--plan' in sys.argv)

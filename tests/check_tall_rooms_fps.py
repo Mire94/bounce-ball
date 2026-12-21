@@ -2,12 +2,13 @@
 from pathlib import Path
 from statistics import mean
 from math import ceil
+import re
 from validate_levels import read_levels, read_ground, read_profiles, read_splits
 from design_levels import decode, surface, RATE
 ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/'app/src/main/java/com/mire/bounce'
 ground=read_ground();roofs=read_profiles();splits=read_splits();levels=read_levels()
-mouth_count=rooms=0
+mouth_count=rooms=broken_gaps=0
 reliefs=[]
 for i,((name,rows,_),land,roof,gates) in enumerate(zip(levels,ground,roofs,splits)):
     g=decode(land);d=decode(roof[1:])
@@ -22,7 +23,15 @@ for i,((name,rows,_),land,roof,gates) in enumerate(zip(levels,ground,roofs,split
         while j<len(d)-1 and (d[j]>0 or d[j+1]>0):j+=1
         left=k/RATE;right=j/RATE
         spans.append((left,right-.001,None))
-    spans.extend((l,r,top+(.38 if i//5>=4 else .62)) for l,r,top,_ in gates)
+    for l,r,top,_ in gates:
+        runs=list(re.finditer(r'=+',rows[top][l:r]))
+        broken_gaps+=max(0,len(runs)-1)
+        for run in runs:
+            a=l+run.start();b=l+run.end()
+            if b-a<3:continue
+            inset=min(.65,(b-a)*.16)
+            spans.append((a+inset,b-inset,top+(.38 if i//5>=4 else .62)))
+            assert all(rows[top][p]=='=' for p in range(a,b))
     for l,r,flat in spans:
         def upper(x):
             return surface(d,x) if flat is None else flat
@@ -31,24 +40,27 @@ for i,((name,rows,_),land,roof,gates) in enumerate(zip(levels,ground,roofs,split
             x=l+(r-l)*k/count
             floor=surface(g,x);top=upper(x)
             assert floor is not None and top is not None and floor-top>=.9,(name,x,floor,top)
-            room_top=min(floor-.04,max(top,floor-5.5))
-            assert top-.01<=room_top<floor
+            room_top=min(floor-.04,top-.045)
+            assert abs(room_top-top+.045)<.00001 and room_top<floor
         # Fade is horizontal and continuous, not a diagonal fake collision edge.
-        for segments in (6,16):
-            alpha=[int(255*((i+.5)/segments)**2*(3-2*(i+.5)/segments)) for i in range(segments)]
-            assert alpha==sorted(alpha) and alpha[0]<8 and alpha[-1]>248
+        fade=min(.30,(5 if flat is None else 2.2)/(r-l))
+        stops=[0,fade*.2,fade*.5,fade*.8,fade,1-fade,1-fade*.8,1-fade*.5,1-fade*.2,1]
+        assert stops==sorted(stops)
         mouth_count+=2
         rooms+=1
-assert rooms>0 and mouth_count==2*rooms
+assert rooms>0 and mouth_count==2*rooms and broken_gaps>0
 print(f"PASS: all {len(levels)} stages are 52–72 tiles tall with {min(reliefs):.0f}–{max(reliefs):.0f} tiles of genuine elevation change.")
-print(f"PASS: {rooms} fitted underground rooms and {mouth_count} soft mouth transitions; wall detail stays inside the sampled corridor.")
+print(f"PASS: {rooms} fitted underground rooms and {mouth_count} soft mouth transitions; wall meets the true ceiling; {broken_gaps} broken deck gaps remain open.")
 game=(SRC/'GameView.kt').read_text();art=(SRC/'MapArt.kt').read_text();fps=(SRC/'FrameRateCounter.kt').read_text()
 assert 'holder.unlockCanvasAndPost(canvas)' in game and 'if (playing && showFps) fps.recordPostedFrame(System.nanoTime())' in game
 assert game.index('holder.unlockCanvasAndPost(canvas)')<game.index('fps.recordPostedFrame(System.nanoTime())')
 assert 'if (!playing || !showFps) fps.reset()' in game and 'val fpsTop = life.bottom+u*.10f' in (SRC/'HudGeometry.kt').read_text()
 assert 'frames * 1_000_000_000.0 / elapsed' in fps and '750_000_000L' in fps
-assert 'drawRoom(c, span.left.toFloat(), span.right.toFloat()' in art
-assert 'ground.surface(xx)' in art and 'wallH*2.25f' in art and 'panel(left+fade, right-fade, 255)' in art and 'c.clipPath(roomPath)' in art
+assert 'drawRoom(c, span.left+inset, span.right-inset' in art
+assert 'passageRooms = deckRooms(SPLIT_PASSAGES[index], grid)' in game
+assert "row[col] != '='" in (SRC/'PassageRooms.kt').read_text()
+assert 'ground.surface(xx)' in art and 'wallH*2.25f' in art and 'ComposeShader(texture.shader, mask, PorterDuff.Mode.DST_IN)' in art and 'c.drawPath(roomPath, paint)' in art
+assert 'floor - 5.5f' not in art and 'wall = load(material.tunnel, low, Shader.TileMode.MIRROR)' in art
 assert 'drawDoor(' not in art and 'portalSprite' not in art
 assert 'c.drawRect(left + fade, 0f' not in art and 'deepBody = body?.let' in art
 # Independent timing model, using delivered frame times rather than target rate.

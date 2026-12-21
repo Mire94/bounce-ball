@@ -1,6 +1,7 @@
 PASS: 30 individually authored compact courses, 103 hazardous gaps, 12 tunnels, 19 alternate bridges.
 PASS: 675 individual rings and 250 direct traps; hazards/checkpoints are mounted and rings have visible clearance.
 PASS: 675 visible pickup centers clear terrain and tunnel roofs; 68 rings lifted from authored tile centers.
-PASS: 30 reproducible independent authored blueprint sequences, 14630 nonflat sampled segments, 574 alpha-anchored props with unobstructed support (44 on walkable decks).
+PASS: contact profiles independently remeasured from all 54 original alpha cutouts.
+PASS: 30 reproducible independent authored blueprint sequences, 14630 nonflat sampled segments, 572 alpha-anchored props with unobstructed support (44 on walkable decks).
 PASS: the visual path, circle tangency and rolling grade share the sampled curve data.
 PASS: 54 original alpha sprites across six atlases; each theme uses all nine. One atlas <= 1.69 MiB decoded, Low <= 432 KiB; effects capped at 12, disabled on Low.

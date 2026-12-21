@@ -6,6 +6,9 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
+import android.graphics.LightingColorFilter
+import android.graphics.PorterDuff
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -60,6 +63,11 @@ internal class MapArt(private val resources: Resources) {
         intArrayOf(0x590e1620, 0x260e1620, 0x000e1620),
         floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
     private var wall: Texture? = null
+    private val roomGrade = LightingColorFilter(0xffc4c8c9.toInt(), 0x00040608)
+    private val roomStops = intArrayOf(0x00ffffff, 0x1affffff, 0x80ffffff.toInt(),
+        0xe5ffffff.toInt(), 0xffffffff.toInt(), 0xffffffff.toInt(),
+        0xe5ffffff.toInt(), 0x80ffffff.toInt(), 0x1affffff, 0x00ffffff)
+    private val roomPositions = FloatArray(roomStops.size)
     private val matrix = Matrix()
     private var hazardStyle = HazardStyle.FOREST
     private var material = Material.FOREST
@@ -128,7 +136,7 @@ internal class MapArt(private val resources: Resources) {
         rim = load(material.rim, low, Shader.TileMode.CLAMP)
         curvedRim = rim?.let { Texture(it.bitmap, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR) }
         edge = load(material.edge, low, Shader.TileMode.CLAMP, alpha = true)
-        wall = load(material.tunnel, low, Shader.TileMode.CLAMP)
+        wall = load(material.tunnel, low, Shader.TileMode.MIRROR)
         loaded = scene
         sampled = low
     }
@@ -196,7 +204,7 @@ internal class MapArt(private val resources: Resources) {
                          width: Float, viewTop: Float, viewBottom: Float) {
         val sx = left * ts - camera
         val ex = right * ts - camera
-        if (ex < -ts || sx > width + ts || right-left < 3f) return
+        if (ex < -ts || sx > width + ts || right-left < 2f) return
         val lo = maxOf(left, (camera - ts) / ts)
         val hi = minOf(right - .001f, (camera + width + ts) / ts)
         if (hi <= lo) return
@@ -208,9 +216,9 @@ internal class MapArt(private val resources: Resources) {
             val xx = lo + (hi-lo)*i/count
             val floor = ground.surface(xx)
             if (!floor.isFinite()) return
-            // A rear wall only in the playable corridor. Avoid scaling room
-            // art to the entire height of a tall tunnel shoulder.
-            val yy = maxOf(roomTop(xx, roof, flatTop), floor - 5.5f).coerceAtMost(floor-.04f)
+            // The wall meets the actual underside even in deep valleys.
+            // A tiny overlap is hidden by the roof/deck drawn above it.
+            val yy = (roomTop(xx, roof, flatTop)-.045f).coerceAtMost(floor-.04f)
             top = minOf(top, yy)
             bottom = maxOf(bottom, floor)
             if (i == 0) roomPath.moveTo(xx*ts-camera, yy*ts)
@@ -222,36 +230,41 @@ internal class MapArt(private val resources: Resources) {
         }
         roomPath.close()
         if (top*ts > viewBottom || bottom*ts < viewTop) return
-        // Anchor texture vertically to the chamber, not the visible crop.
+        // Stable wall scale and phase, independent of scrolling/culling.
+        // MIRROR vertically avoids the stretched last-row stripe from CLAMP.
         val mid = (left+right)*.5f
-        val anchor = maxOf(roomTop(mid, roof, flatTop), ground.surface(mid)-5.5f)
-        val wallH = ts*5.5f
+        val anchor = roomTop(mid, roof, flatTop)
+        val wallH = ts*(ground.surface(mid)-anchor).coerceIn(5.5f,9f)
         place(wall, wallH*2.25f, wallH, sx, anchor*ts)
-        val fade = minOf((right-left)*.21f, if (roof != null) 3f else 2.35f)
-        val segments = if (low) 6 else 16
-        c.save()
-        c.clipPath(roomPath)
-        fun panel(a: Float, b: Float, alpha: Int) {
-            val l = maxOf(a, lo)*ts-camera
-            val r = minOf(b, hi)*ts-camera
-            if (r <= l) return
-            fill(wall, material.base)
-            paint.alpha = alpha
-            c.drawRect(l, top*ts, r, (bottom+.1f)*ts, paint)
-            solid((alpha*0.18f).toInt() shl 24 or 0x0a1420)
-            c.drawRect(l, top*ts, r, (bottom+.1f)*ts, paint)
-        }
-        panel(left+fade, right-fade, 255)
-        for (i in 0 until segments) {
-            val a = fade*i/segments
-            val b = fade*(i+1)/segments
-            val t = (i+.5f)/segments
-            val alpha = (255*t*t*(3-2*t)).toInt()
-            panel(left+a, left+b, alpha)
-            panel(right-b, right-a, alpha)
-        }
-        c.restore()
+        // Smooth entrance/exit dissolve on the exact room silhouette. One
+        // draw, no hard strips, no offscreen full-screen layer. The wider
+        // fade at rock shoulders blends the tall roof into the exterior.
+        val fade = minOf(.30f, (if (roof != null) 5.0f else 2.2f)/(right-left))
+        roomPositions[0] = 0f
+        roomPositions[1] = fade*.2f
+        roomPositions[2] = fade*.5f
+        roomPositions[3] = fade*.8f
+        roomPositions[4] = fade
+        roomPositions[5] = 1f-fade
+        roomPositions[6] = 1f-fade*.8f
+        roomPositions[7] = 1f-fade*.5f
+        roomPositions[8] = 1f-fade*.2f
+        roomPositions[9] = 1f
+        val mask = LinearGradient(sx,0f,ex,0f,roomStops,roomPositions,Shader.TileMode.CLAMP)
+        val texture = wall
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
         paint.alpha = 255
+        if (texture != null) {
+            paint.shader = ComposeShader(texture.shader, mask, PorterDuff.Mode.DST_IN)
+            paint.colorFilter = roomGrade
+        } else {
+            val colors = IntArray(roomStops.size) { (roomStops[it] and 0xff000000.toInt()) or
+                (material.base and 0x00ffffff) }
+            paint.shader = LinearGradient(sx,0f,ex,0f,colors,roomPositions,Shader.TileMode.CLAMP)
+        }
+        c.drawPath(roomPath, paint)
+        paint.colorFilter = null
         paint.shader = null
     }
 
@@ -419,12 +432,15 @@ internal class MapArt(private val resources: Resources) {
 
     /** A real room under a bridge: the artwork starts at the deck underside
      * and follows the deep rolling valley rather than a flat floor rectangle. */
-    fun drawSplitPassages(c: Canvas, spans: List<SplitPassage>, ground: CurvedTerrain,
+    fun drawSplitPassages(c: Canvas, spans: List<DeckRoom>, ground: CurvedTerrain,
                           width: Float, viewTop: Float, viewBottom: Float) {
         val engineered = material == Material.CITY || material == Material.ROOFTOP
         val deckDepth = if (engineered) .38f else .62f
         for (span in spans) {
-            drawRoom(c, span.left.toFloat(), span.right.toFloat(), span.top + deckDepth,
+            // Round deck caps taper inward, so their wall starts/ends
+            // a little inside the visible physical ends as well.
+            val inset = minOf(.65f, (span.right-span.left)*.16f)
+            drawRoom(c, span.left+inset, span.right-inset, span.top + deckDepth,
                 null, ground, width, viewTop, viewBottom)
         }
     }
