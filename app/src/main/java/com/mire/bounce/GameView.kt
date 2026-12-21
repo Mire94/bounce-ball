@@ -1578,6 +1578,7 @@ class GameView(context: Context, private val onQuit: () -> Unit) :
         mapArt.beginFrame(ts, camX, time, lowGraphics)
         mapArt.drawTunnels(c, tunnels, ground, w, camY, h + camY)
         mapArt.drawSplitPassages(c, SPLIT_PASSAGES[levelIndex], ground, w, camY, h + camY)
+        decor.drawAtmosphere(c, ts, camX, w, camY, h + camY, time)
         decor.draw(c, ts, camX, w, camY, h + camY)
         mapArt.drawCurvedGround(c, ground, w, h + camY)
         // Extend the visible bedrock/pit below the authored map, purely as

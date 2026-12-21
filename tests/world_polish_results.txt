@@ -1,5 +1,5 @@
 PASS: six sequential worlds, 5 stages each, exact scenery/selector correspondence.
-PASS: 180992 centered camera positions across all 30 elevation ranges, jumps, spawns, checkpoints and eight screens.
+PASS: 194688 centered camera positions across all 30 elevation ranges, jumps, spawns, checkpoints and eight screens.
 PASS: three visible spike teeth, mirrored ceiling contacts, forgiving near-tip and square-corner grazes; saw circle inside visible radius.
 PASS: Continue uses saved unlocked count, New Game retains progression, world navigation is gated by unlocks, shared hazard/camera code wired.
 PASS: cinematic menu image is <120 KiB, menu textures released on entering gameplay.

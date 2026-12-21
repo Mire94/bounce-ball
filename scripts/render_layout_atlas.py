@@ -6,7 +6,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tests'))
-from validate_levels import read_levels,read_ground,read_profiles,decode,RATE
+from validate_levels import read_levels,read_ground,read_profiles,decode,RATE,support_center
 W,CW,CH=1920,920,174
 pad=24
 font='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
@@ -18,8 +18,8 @@ fills=['#44523b','#6d634c','#73553d','#506374','#4a535b','#354b62']
 bg='#111c27'; panel='#182633'; text='#e9f1f8';dim='#93aab9'
 levels=read_levels();gs=read_ground();rs=read_profiles()
 im=Image.new('RGB',(W,142+CH*15+pad),bg);d=ImageDraw.Draw(im)
-d.text((pad,15),'BOUNCE BALL  /  FULL COURSE ATLAS',font=f(46,True),fill=text)
-d.text((pad,77),'Exact source geometry · 30 redesigned levels · all 6 original worlds · layout diagram, not a gameplay screenshot',font=f(23),fill=dim)
+d.text((pad,15),'BOUNCE SPIRIT  /  FULL COURSE ATLAS',font=f(46,True),fill=text)
+d.text((pad,77),'Exact source geometry · 30 new courses · six themed worlds · schematic, not a gameplay screenshot',font=f(23),fill=dim)
 for i,((name,rows,_),g,r) in enumerate(zip(levels,gs,rs)):
     g=decode(g);roof=decode(r[1:]);w=len(rows[0]);world=i//5
     x=pad+(i%2)*(CW+24);y=130+(i//2)*CH
@@ -52,7 +52,9 @@ for i,((name,rows,_),g,r) in enumerate(zip(levels,gs,rs)):
             xx=X(c+.5);yy=Y(r+.5)
             if ch=='=':d.line((X(c),Y(r),X(c+1),Y(r)),fill='#d5dde2',width=3)
             elif ch in '~!x' and r>0 and rows[r-1][c]!=ch:d.rectangle((X(c),Y(r+.35),X(c+1),bottom),fill={'~':'#257d9b','!':'#bc6538','x':'#263540'}[ch])
-            elif ch=='o':d.ellipse((xx-1.6,yy-1.6,xx+1.6,yy+1.6),outline='#ffda73')
+            elif ch=='o':
+                yy=Y(min(r+.5,support_center(g,c+.5,.34)-.035))
+                d.ellipse((xx-1.6,yy-1.6,xx+1.6,yy+1.6),outline='#ffda73')
             elif ch in '^avhp':d.rectangle((xx-1.3,yy-2.8,xx+1.3,yy+2.8),fill='#f58a89')
             elif ch in 'SCGb':d.ellipse((xx-2.4,yy-2.4,xx+2.4,yy+2.4),fill={'S':'#7bbdff','C':'#edb970','G':'#88edb2','b':'#f3f0cb'}[ch])
     d.text((x+12,bottom+3),f'{w} tiles  •  {max(vals)-min(vals):.1f} tile relief',fill=dim,font=f(13))

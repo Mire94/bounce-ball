@@ -1,4 +1,4 @@
-PASS: all 30 stages are 52–72 tiles tall with 7–17 tiles of genuine elevation change.
+PASS: all 30 stages are 52–72 tiles tall with 7–20 tiles of genuine elevation change.
 PASS: 31 fitted underground rooms and 62 soft mouth transitions; wall detail stays inside the sampled corridor.
 PASS: measured FPS at 60, 30, 20 and 15 posted frames/sec; live counter is anchored beneath lives and reset outside play.
 Independent source and timing/geometry models; no Android build, device FPS measurement or render verification.

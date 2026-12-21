@@ -12,6 +12,7 @@ import android.graphics.RectF
  * is decoded. Low graphics uses the same scenery at quarter pixel count. */
 internal class LevelDecor(private val resources: Resources) {
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val ambientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
     }
@@ -60,6 +61,7 @@ internal class LevelDecor(private val resources: Resources) {
         val art = atlas
         if (art != null) {
             val cell = art.width / 3
+            val rowHeight = art.height / 3
             bitmapPaint.alpha = if (sampled) 183 else 220
             for (prop in LEVEL_PROPS[level]) {
                 val h = prop.height * ts
@@ -71,12 +73,52 @@ internal class LevelDecor(private val resources: Resources) {
                 val y = prop.floor * ts
                 if (x + right < 0f || x - left > width || y < viewTop || y - h > viewBottom) continue
                 val fx = cell / 256f
-                val fy = art.height / 192f
-                src.set(prop.cell * cell + (anchor.left * fx).toInt(), (anchor.top * fy).toInt(),
-                    prop.cell * cell + kotlin.math.ceil(anchor.right * fx).toInt(),
-                    kotlin.math.ceil(anchor.bottom * fy).toInt())
+                val fy = rowHeight / 192f
+                val col = prop.cell % 3
+                val row = prop.cell / 3
+                src.set(col * cell + (anchor.left * fx).toInt(), row * rowHeight + (anchor.top * fy).toInt(),
+                    col * cell + kotlin.math.ceil(anchor.right * fx).toInt(),
+                    row * rowHeight + kotlin.math.ceil(anchor.bottom * fy).toInt())
                 dst.set(x - left, y - h, x + right, y)
                 c.drawBitmap(art, src, dst, bitmapPaint)
+            }
+        }
+    }
+
+    /** Theme-specific background motes. A fixed budget, no allocated particles,
+     * no collision and no effects in Low mode. They are behind solid terrain. */
+    fun drawAtmosphere(c: Canvas, ts: Float, cam: Float, width: Float, viewTop: Float,
+                       viewBottom: Float, time: Float) {
+        if (sampled || scene == null) return
+        val world = chapterOf(level)
+        val count = if (world == 3) 12 else 8
+        val viewHeight = viewBottom - viewTop
+        val cycle = 12f
+        for (i in 0 until count) {
+            val phase = (time * (0.23f + (i % 3) * .035f) + i * 1.713f + level * .27f) % cycle
+            val fade = kotlin.math.sin(phase / cycle * Math.PI.toFloat()).coerceAtLeast(0f)
+            val f = ((i * .618034f + level * .137f) % 1f + 1f) % 1f
+            val xBase = f * (width + ts * 2f) - ts
+            val wind = if (world == 3 || world == 5) 1.5f else .45f
+            val x = ((xBase + phase * ts * wind - cam * .13f) % (width + ts * 2f) + width + ts * 2f) % (width + ts * 2f) - ts
+            val yBase = ((i * .373f + level * .17f) % 1f) * viewHeight
+            val rising = if (world == 2 || world == 4) -.4f else .20f
+            val y = viewTop + ((yBase + phase * ts * rising) % viewHeight + viewHeight) % viewHeight
+            val color = when (world) {
+                0 -> 0xffc2ec8a.toInt() // fireflies and drifting seeds
+                1 -> 0xffc3f2ed.toInt() // sea mist
+                2 -> 0xffffd19b.toInt() // warm chimney motes
+                3 -> 0xffe0f6ff.toInt() // snow
+                4 -> 0xffd7dbe0.toInt() // dispersed steam
+                else -> 0xffa9d9ff.toInt() // wind streams
+            }
+            ambientPaint.color = color
+            ambientPaint.alpha = ((if (world == 3) 122 else 76) * fade).toInt()
+            if (world == 1 || world == 4 || world == 5) {
+                ambientPaint.strokeWidth = ts * (if (world == 4) .065f else .038f)
+                c.drawLine(x, y, x + ts * (if (world == 5) .7f else .40f), y - ts * .06f, ambientPaint)
+            } else {
+                c.drawCircle(x, y, ts * (if (world == 3) .038f else .028f), ambientPaint)
             }
         }
     }

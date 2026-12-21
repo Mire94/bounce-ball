@@ -1,97 +1,104 @@
-"""Thirty new courses, arranged as distinct terrain journeys.
-Q/H = deep bowl / rounded crest with a short floor or summit; U/D = slope.
-p = low debris trap, h = low hanging weight, ^/v = spikes, a = saw.
-P/K = long deck over a gap, J = spring jump, G = direct gap, F = alternate route.
+"""Bounce Spirit: thirty new journeys, each organized around a landmark.
+Each sequence is deliberately authored; the offline compiler freezes its geometry.
+V = curved vault (depth:entry:stone-floor:exit); R = linked rounded ridges.
+Q/H = bowl/crest; U/D = elevation; P/K = usable deck; J = spring; F = split.
+p/h = debris / hanging hazard; ^/v = spikes; a = saw.
 """
 BLUEPRINTS = [
- ("Rootline Ravine", """
-  D3 Q4:.. U3 ..p... G2x U3 ..^... Q3:.. ..C.. J3x+2 .a... H3:.. G2x ..p... D3 ..^...
+# Enchanted Forest: root arches, stream crossings, ancient woods.
+ ("Fernroot Crossing", """
+  R2:3:2 ..p... G2x Q4:... ..^...p... U4 ...... F3:...p...:board:.... C... D4 G2x H3:.. ..a... U2 ..p...
  """),
- ("Foxglove Switchback", """
-  H4:..^.. D2 G2x ..p... U4 ..a... Q5:.. ..C.. H3:.. G2x ..^... D3 T:...h....p....v....a...
+ ("The Hollow Oak", """
+  H4:... D3 ..p... V3:......:...h....p....:...... G2x ..C.. Q4:.. J3x+2 ..^...p... U3 ..a...
  """),
- ("Bramble Sink", """
-  U3 ..^... Q6:... D2 .a... G2x ..p... C... U4 F4:..p....a..:broken:.... H3:.. G2x ..^...
+ ("Moonlit Rootworks", """
+  D3 Q5:.. ..p... P8x ..^...p... U4 R3:2:3 C... ..p... F4:..a....p..:steps:.... G2x U4 ..p...
  """),
- ("Cedar Drop", """
-  H3:..a.. Q5:.. G2x ..p... U3 ..^... F5:..a...p..:steps:.... ..C.. D3 J3x+3 ..a... Q4:.. ..^...
+ ("Lanterns of the Wildwood", """
+  U5 ..a... G2x D4 V3:...p..:...v....p....h...:...... ..C.. H4:.. J3x+2 ..p... Q4:.. G2x
  """),
- ("Mossvault Trail", """
-  D5 T:...p....h....^....v....a... U4 Q4:.. G2x ..a... C... H4:.. J3x+2 ..p... G2x ..^...
+ ("Elderwood Sanctuary", """
+  Q5:.. ..p... F5:..a...p..:broken:.... G2x C... H4:.. J3x+2 ..a... D4 T:...h....^....p.... G2x U3
  """),
- ("Seabreak Shelf", """
-  D3 ..p... G2w P8w ..^... U3 Q4:.. ..C.. K9w+3 ..a... D4 G3w H3:.. ..p...
+# Tropical Island: tidal jumps, wrecks, cliffs and grottoes.
+ ("Shellstrand Landing", """
+  G2w ..p... H3:.. P8w ..a...p... D4 G2w+1 ..C.. Q4:.. J3w+2 ..^...p... U3 P8w ..p...
  """),
- ("Sandstone Sluice", """
-  Q5:.. U3 ..p... G2w+1 ..a... H3:.. P8w ..C.. D4 J3w+3 ..^... Q4:.. G2w ..p...
+ ("Shipwreck Channel", """
+  D3 P8w ..p... K9w+3 ..a...p... R4:2:2 ..C.. G3w U3 ..^...p... Q4:.. P8w ..p... D2
  """),
- ("Saltcut Grotto", """
-  D4 T:...p....v....a....h....^... U3 G2w ..a... ..C.. Q5:.. P8w ..p... J3w+2 ..^... D2 G2w
+ ("Coralfall Grotto", """
+  U3 G2w ..p...^... D4 V3:......:...h....v....p...:...... C... G2w H4:.. J3w+2 ..a...p... P8w ..^...
  """),
- ("Breakwater Steps", """
-  U5 ..a... K9w+3 ..p... D4 Q4:.. G2w ..^... C... H4:.. P8w ..a... D3 J3w+2 ..p... G2w
+ ("Castaway's Arch", """
+  H4:.. ..a... K9w+3 ..p...^... D5 F4:..p....^..:steps:.... C... G2w Q4:.. P8w ..p...^... U4
  """),
- ("Riptide Escarpment", """
-  H4:..p.. G2w ..a... D4 F5:..p....^..:board:.... ..C.. K9w+3 ..^... Q5:.. U4 ..a... P8w ..p...
+ ("The Tide King", """
+  D4 G2w ..^...p... P8w Q5:.. ..p... C... K9w+3 ..a...p... U4 G2w F4:..a...p..:broken:.... D3 G2w
  """),
- ("Terracotta Terraces", """
-  U4 ..p... Q4:.. G2x ..^... H4:..a.. D3 ..C.. U3 F4:..a...p..:steps:.... J3x+2 ..p... G2x D3 ..^...
+# Lantern Village: farms, mills, terraced roads and warm cellars.
+ ("Harvest Mill", """
+  R3:2:3 ..p... U3 H4:.. G2x ..^...p... F4:..a....p..:board:.... C... D4 J3x+2 ..a...p... Q4:.. G2x
  """),
- ("Millstone Descent", """
-  D5 T:...h....p....a....v....^... U4 ..p... H4:.. C... G2x+1 ..a... Q5:.. J3x+2 ..^... D3 G2x ..p...
+ ("Old Lantern Cellar", """
+  D6 V3:...p..:...h....p....v...:...... U5 ..C.. G2x ..a...p... H4:.. P8x ..p...^... D4 R2:3:2
  """),
- ("Vineyard Cuttings", """
-  H3:.. Q5:...p... U3 G2x ..a... F4:..p...^..:broken:.... C... H4:.. G2x ..p... D4 J3x+3 ..a...
+ ("Market at Dusk", """
+  U4 H3:..p.. G2x ..a...p... Q5:.. ..C.. F4:..p....a..:steps:.... D4 J3x+3 ..^... G2x U3
  """),
- ("Cobbled Cellarway", """
-  D4 Q3:.. T:...p....h....a....v....^... U4 G2x ..p... C... D3 T:...a....h....p....v....^... U4 J3x+2 ..a...
+ ("Stonewell Hollow", """
+  Q4:.. D3 T:...h....p....a....v.... U4 G2x ..p...^...a... C... H3:.. V3:......:...p....v....a...:...... J3x+2
  """),
- ("Chimney Courtyard", """
-  U4 H4:..a.. G2x ..p... Q5:.. F5:..a....p..:board:.... C... D4 ..^... J3x+3 ..p... H3:.. G2x ..a...
+ ("Windmill Ridge", """
+  U5 G2x ..p...^... D3 H4:.. F5:..a...p..:broken:.... C... Q5:.. J3x+3 ..p...^... R3:3:2 G2x ..^...
  """),
- ("Alpine Switchyard", """
-  U5 ..p... H3:.. K9x+3 ..^... Q5:.. U4 ..C.. G3x ..a... D4 H4:..p.. J3x+3 ..^... G2x
+# Frozen Mountain: real vertical ascents, alpine drops, ice platforms.
+ ("Crystal Ascent", """
+  U6 K9x+3 ..p...^... U4 H4:.. G3x ..a...p... C... D5 R3:3:2 G2x ..^...p... J3x+3 U4 ..p...
  """),
- ("Glacier Punchbowl", """
-  D5 Q6:.. ..p... J3x+3 ..a... U4 ..C.. F5:..p....^..:broken:.... H4:.. G3x ..p... D5 G2x ..a...
+ ("White Pine Descent", """
+  H5:.. D6 Q5:.. G3x ..p...^...a... C... D4 F5:..p....a..:steps:.... U5 J3x+2 ..^...p... H3:.. G2x
  """),
- ("Slate Needle Pass", """
-  U5 K9x+3 ..p... D4 Q5:.. G2x ..a... C... H5:..^.. P8x ..p... U4 J3x+3 ..a... Q4:.. G3x
+ ("Glacier Steps", """
+  U5 P8x ..p...^... J3x+3 U4 R3:3:3 C... D4 G3x ..a...p... K9x+3 ..p...^... H4:.. G2x ..^...
  """),
- ("Icicle Gallery", """
-  D4 T:...h....^....v....p....h....a... U5 Q5:.. ..C.. G3x ..p... H4:.. D4 T:...p....h....a....v....^... U5 J3x+3
+ ("Frozen Waterfall", """
+  D6 V4:......:...h....p....v...:...... U5 ..a...p... J3x+3 C... D4 Q5:.. G3x ..^...p... P8x ..p...^...
  """),
- ("Whiteout Ridge", """
-  H5:..p.. U4 G3x ..a... Q6:.. F5:..p...a...^..:steps:..p... ..C.. K9x+3 ..^... D5 H4:.. G3x ..p... J3x+2 ..a...
+ ("Crown of Winter", """
+  U6 H4:..p.. K9x+3 ..a...p... D5 F5:..p...a...^..:broken:..p... C... U5 G3x ..^...p... Q6:.. J3x+3 ..p...^...
  """),
- ("Stormdrain Run", """
-  D5 T:...p....h....a....v....p....^... U4 G3x ..p... H3:.. C... Q5:.. D3 T:...h....a....p....v....^... U4 J3x+2 ..a...
+# Steel City: industrial service routes, molten trenches and rail decks.
+ ("Railway Embankment", """
+  U4 P8x ..p... D4 F4:..a...p..:steps:..p... C... G2l ..a...p... Q5:.. K9x+3 ..^... D4 G3x ..p...
  """),
- ("Foundry Switches", """
-  Q4:.. G2l ..p... U4 F4:..a....p...^..:steps:..p... C... D4 T:...p....h....a....v....^... U3 J3l+2 ..a... G3l ..p...
+ ("Foundry Furnace", """
+  Q5:.. G2l ..p... J3l+3 ..a...p... T:...h....p....v....a.... ..C.. D4 P8x ..p...^... U5 G3l H3:.. ..^...
  """),
- ("Railcut Junction", """
-  H5:..p.. P8x ..a... D4 F5:..p....^..:broken:.... C... U4 K9x+3 ..a... Q5:.. G3x ..p... H4:..^..
+ ("Pipeworks Underworld", """
+  D5 V4:...p..:...h....p....v....a...:...... U5 G3x ..a...p... C... Q4:.. ...... F4:..p...^..:board:.... J3l+2 ..p...
  """),
- ("Service Shaft", """
-  D5 Q4:.. T:...h....p....v....a....h....^... U4 G3x ..p... ..C.. H4:.. D4 T:...a....h....p....v....^... U4 J3l+2 ..p...
+ ("Cargo Line", """
+  H4:..p.. K9x+3 ..^...p... D4 G2l ..a... F5:..p....a..:broken:...p.. C... U5 P8x ..p...^... Q4:.. G3l
  """),
- ("Boiler Ridge", """
-  U4 G2l ..p... Q5:.. J3l+3 ..a... F5:..p...a...^..:board:.... C... D4 T:...h....p....v....a....^... U4 G3l ..p... H3:..
+ ("Heart of the Foundry", """
+  D4 G2l ..p...^... T:...h....a....p....v.... U4 J3l+3 C... U4 ...... F5:..p...a...^..:steps:..p... G3l ..a...p... D5 Q4:..
  """),
- ("Windward Catwalk", """
-  H5:..p.. G3x+1 ..a... K9x+3 ..p... Q5:.. ..C.. F4:..a...p..:broken:.... D4 P8x ..^... U4 J3x+3 ..p... G3x
+# Skyline: high rises, skybridges, rooftop gardens and dangerous precision.
+ ("Wind Garden", """
+  U5 P8x ..p...^... R3:3:3 J3x+3 ..a... C... D5 F5:..p...a..:board:..p... K9x+3 ..^...p... G3x H4:..
  """),
- ("Crane Span", """
-  U5 P8x ..p... D4 Q5:.. J3x+3 ..a... C... H4:..p.. F5:..p....a..:steps:..^... K9x+3 ..^... D4 G3x ..p...
+ ("Antenna Heights", """
+  H5:..p.. K9x+3 ..a...p... U4 G3x ..^...p... Q5:.. C... D4 P8x ..p...^... J3x+3 F4:..a....p..:steps:..^... G3x
  """),
- ("Rainline Traverse", """
-  D4 F5:..p...a...^..:board:..p... H4:.. G3x ..a... K9x+3 ..p... C... Q5:.. U4 P8x ..^... D4 J3x+3 ..a... G3x
+ ("Skyline Observatory", """
+  U5 K9x+3 ..p...^... U4 H4:..a.. G3x ..p...^... C... D5 F5:..a...p...^..:broken:..p... U5 P8x ..a...p... J3x+2
  """),
- ("Ventstack Drop", """
-  H4:..p.. K9x+3 ..a... D5 Q5:.. G3x ..p... C... T:...h....a....v....p....h....^... U5 J3x+3 ..a... P8x ..p...
+ ("Stormglass Canopy", """
+  D5 F5:..p...a...^..:steps:..p... U4 G3x ..a...p... K9x+3 ..p...^... C... V3:...p..:...h....a....v....p...:...... P8x ..^...p... U4 G2x
  """),
- ("Last Light Viaduct", """
-  U5 K9x+3 ..p... F5:..p...a...^..:broken:.... D5 G3x ..a... H4:.. C... Q6:.. J3x+3 ..p... D4 T:...h....p....v....a....h....^... U5 P8x ..p... G3x
+ ("The Celestial Spire", """
+  U6 J3x+3 ..p...^... H4:.. K9x+3 ..a... D5 F5:..p...a...^..:broken:..p... C... U5 G3x ..^...p... Q5:.. P8x ..a...p... J3x+3 ..p...
  """),
 ]

@@ -1,34 +1,34 @@
-PASS: 30 individually authored compact courses, 100 hazardous gaps, 16 tunnels, 15 alternate bridges.
-PASS: 675 individual rings and 243 direct traps; hazards/checkpoints are mounted and rings have visible clearance.
-PASS: 675 visible pickup centers clear terrain and tunnel roofs; 67 rings lifted from authored tile centers.
-01 Rootline Ravine: 52 rows, 15.0 tiles relief, 3 pronounced bowls/crests.
-02 Foxglove Switchback: 52 rows, 8.0 tiles relief, 3 pronounced bowls/crests.
-03 Bramble Sink: 52 rows, 11.3 tiles relief, 2 pronounced bowls/crests.
-04 Cedar Drop: 52 rows, 8.5 tiles relief, 3 pronounced bowls/crests.
-05 Mossvault Trail: 52 rows, 8.0 tiles relief, 2 pronounced bowls/crests.
-06 Seabreak Shelf: 56 rows, 7.0 tiles relief, 2 pronounced bowls/crests.
-07 Sandstone Sluice: 56 rows, 12.0 tiles relief, 3 pronounced bowls/crests.
-08 Saltcut Grotto: 56 rows, 7.0 tiles relief, 1 pronounced bowls/crests.
-09 Breakwater Steps: 56 rows, 8.0 tiles relief, 2 pronounced bowls/crests.
-10 Riptide Escarpment: 56 rows, 13.0 tiles relief, 2 pronounced bowls/crests.
-11 Terracotta Terraces: 60 rows, 8.0 tiles relief, 2 pronounced bowls/crests.
-12 Millstone Descent: 60 rows, 8.0 tiles relief, 2 pronounced bowls/crests.
-13 Vineyard Cuttings: 60 rows, 12.0 tiles relief, 3 pronounced bowls/crests.
-14 Cobbled Cellarway: 60 rows, 10.0 tiles relief, 1 pronounced bowls/crests.
-15 Chimney Courtyard: 60 rows, 9.0 tiles relief, 3 pronounced bowls/crests.
-16 Alpine Switchyard: 64 rows, 12.0 tiles relief, 3 pronounced bowls/crests.
-17 Glacier Punchbowl: 64 rows, 17.0 tiles relief, 2 pronounced bowls/crests.
-18 Slate Needle Pass: 64 rows, 12.0 tiles relief, 3 pronounced bowls/crests.
-19 Icicle Gallery: 64 rows, 9.0 tiles relief, 2 pronounced bowls/crests.
-20 Whiteout Ridge: 64 rows, 9.0 tiles relief, 3 pronounced bowls/crests.
-21 Stormdrain Run: 68 rows, 8.0 tiles relief, 2 pronounced bowls/crests.
-22 Foundry Switches: 68 rows, 9.0 tiles relief, 1 pronounced bowls/crests.
-23 Railcut Junction: 68 rows, 16.0 tiles relief, 3 pronounced bowls/crests.
-24 Service Shaft: 68 rows, 12.0 tiles relief, 2 pronounced bowls/crests.
-25 Boiler Ridge: 68 rows, 11.0 tiles relief, 2 pronounced bowls/crests.
-26 Windward Catwalk: 72 rows, 8.0 tiles relief, 2 pronounced bowls/crests.
-27 Crane Span: 72 rows, 12.0 tiles relief, 2 pronounced bowls/crests.
-28 Rainline Traverse: 72 rows, 12.0 tiles relief, 2 pronounced bowls/crests.
-29 Ventstack Drop: 72 rows, 13.0 tiles relief, 2 pronounced bowls/crests.
-30 Last Light Viaduct: 72 rows, 11.0 tiles relief, 2 pronounced bowls/crests.
-PASS: 30 distinct course sequences, 45 deck runs at least four tiles long; all stages have pronounced elevation.
+PASS: 30 individually authored compact courses, 103 hazardous gaps, 12 tunnels, 19 alternate bridges.
+PASS: 675 individual rings and 250 direct traps; hazards/checkpoints are mounted and rings have visible clearance.
+PASS: 675 visible pickup centers clear terrain and tunnel roofs; 68 rings lifted from authored tile centers.
+01 Fernroot Crossing: 52 rows, 8.7 tiles relief, 3 pronounced bowls/crests.
+02 The Hollow Oak: 52 rows, 11.4 tiles relief, 3 pronounced bowls/crests.
+03 Moonlit Rootworks: 52 rows, 13.0 tiles relief, 2 pronounced bowls/crests.
+04 Lanterns of the Wildwood: 52 rows, 7.0 tiles relief, 3 pronounced bowls/crests.
+05 Elderwood Sanctuary: 52 rows, 9.0 tiles relief, 2 pronounced bowls/crests.
+06 Shellstrand Landing: 56 rows, 10.0 tiles relief, 2 pronounced bowls/crests.
+07 Shipwreck Channel: 56 rows, 7.3 tiles relief, 2 pronounced bowls/crests.
+08 Coralfall Grotto: 56 rows, 7.0 tiles relief, 2 pronounced bowls/crests.
+09 Castaway's Arch: 56 rows, 10.0 tiles relief, 2 pronounced bowls/crests.
+10 The Tide King: 56 rows, 12.0 tiles relief, 1 pronounced bowls/crests.
+11 Harvest Mill: 60 rows, 10.0 tiles relief, 3 pronounced bowls/crests.
+12 Old Lantern Cellar: 60 rows, 12.0 tiles relief, 3 pronounced bowls/crests.
+13 Market at Dusk: 60 rows, 8.0 tiles relief, 2 pronounced bowls/crests.
+14 Stonewell Hollow: 60 rows, 8.0 tiles relief, 3 pronounced bowls/crests.
+15 Windmill Ridge: 60 rows, 11.0 tiles relief, 3 pronounced bowls/crests.
+16 Crystal Ascent: 64 rows, 17.0 tiles relief, 2 pronounced bowls/crests.
+17 White Pine Descent: 64 rows, 20.0 tiles relief, 3 pronounced bowls/crests.
+18 Glacier Steps: 64 rows, 15.0 tiles relief, 2 pronounced bowls/crests.
+19 Frozen Waterfall: 64 rows, 12.0 tiles relief, 2 pronounced bowls/crests.
+20 Crown of Winter: 64 rows, 13.4 tiles relief, 2 pronounced bowls/crests.
+21 Railway Embankment: 68 rows, 9.0 tiles relief, 1 pronounced bowls/crests.
+22 Foundry Furnace: 68 rows, 12.0 tiles relief, 2 pronounced bowls/crests.
+23 Pipeworks Underworld: 68 rows, 11.4 tiles relief, 2 pronounced bowls/crests.
+24 Cargo Line: 68 rows, 10.0 tiles relief, 2 pronounced bowls/crests.
+25 Heart of the Foundry: 68 rows, 11.8 tiles relief, 1 pronounced bowls/crests.
+26 Wind Garden: 72 rows, 12.0 tiles relief, 2 pronounced bowls/crests.
+27 Antenna Heights: 72 rows, 7.3 tiles relief, 2 pronounced bowls/crests.
+28 Skyline Observatory: 72 rows, 16.0 tiles relief, 1 pronounced bowls/crests.
+29 Stormglass Canopy: 72 rows, 16.0 tiles relief, 1 pronounced bowls/crests.
+30 The Celestial Spire: 72 rows, 15.0 tiles relief, 2 pronounced bowls/crests.
+PASS: 30 distinct course sequences, 58 deck runs at least four tiles long; all stages have pronounced elevation.

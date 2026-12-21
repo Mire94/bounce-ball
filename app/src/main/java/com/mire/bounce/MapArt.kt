@@ -704,6 +704,10 @@ internal class MapArt(private val resources: Resources) {
         c.drawPath(shape, paint)
         c.save()
         c.clipPath(shape)
+        // Vary the actual walkable deck by chapter, not just its background.
+        // Detail is clipped to the existing collision-matched silhouette;
+        // decoration cannot add invisible supports or new hit areas.
+        drawDeckCladding(c, l, t, r, depth, engineered)
         flatRim(c, l, t, r, ts * .10f)
         c.restore()
         solid((material.accent and 0x00ffffff) or 0x99000000.toInt())
@@ -715,6 +719,70 @@ internal class MapArt(private val resources: Resources) {
             while (xx < r - ts * 0.2f) {
                 c.drawCircle(xx, t + ts * 0.23f, ts * 0.026f, paint)
                 xx += ts
+            }
+        }
+    }
+
+    private fun drawDeckCladding(c: Canvas, l: Float, t: Float, r: Float,
+                                 depth: Float, engineered: Boolean) {
+        val top = t + ts * .10f
+        val bottom = t + depth
+        // The same tessellation phase is used when camera culling truncates
+        // a long strip, preventing seams from sliding across the bridge.
+        val cell = ts * (if (engineered) .75f else .65f)
+        var x = kotlin.math.floor((l + camera) / cell) * cell - camera
+        when (material) {
+            Material.FOREST, Material.ISLAND -> {
+                // Old rootwood and salt-worn planks, braced on the underside.
+                solid(if (material == Material.FOREST) 0xc64d3826.toInt() else 0xc6896546.toInt())
+                c.drawRect(l, top, r, bottom, paint)
+                while (x < r) {
+                    solid(if (material == Material.FOREST) 0xa3a18259.toInt() else 0xadd7b57d.toInt())
+                    c.drawRect(x + ts * .045f, top, x + cell - ts * .055f, top + depth * .42f, paint)
+                    if (!low) {
+                        solid(0x9736261b.toInt())
+                        paint.strokeWidth = ts * .032f
+                        c.drawLine(x + cell * .22f, bottom, x + cell * .77f, top, paint)
+                    }
+                    x += cell
+                }
+            }
+            Material.VILLAGE -> {
+                // Weathered stone bridge voussoirs and an even tread.
+                while (x < r) {
+                    solid(0x82795e45.toInt())
+                    c.drawRect(x + ts * .025f, top, x + cell - ts * .035f, bottom, paint)
+                    if (!low) {
+                        solid(0x9cddbc8c.toInt())
+                        paint.strokeWidth = ts * .035f
+                        c.drawLine(x + cell * .10f, top + ts * .06f, x + cell * .85f, top + ts * .06f, paint)
+                    }
+                    x += cell
+                }
+            }
+            Material.MOUNTAIN -> {
+                // An icy ledge with clear frosted tread and crystal facets.
+                solid(0x657ca8cd.toInt())
+                c.drawRect(l, top, r, bottom, paint)
+                if (!low) while (x < r) {
+                    solid(0x82d4f4ff.toInt())
+                    paint.strokeWidth = ts * .025f
+                    c.drawLine(x + cell * .12f, top, x + cell * .45f, bottom, paint)
+                    x += cell
+                }
+            }
+            Material.CITY, Material.ROOFTOP -> {
+                // Steel beam / skybridge lattice, with no posts obstructing
+                // the visible lower route or hiding collectibles.
+                solid(0x99131f2d.toInt())
+                c.drawRect(l, top + depth * .26f, r, bottom, paint)
+                while (x < r) {
+                    solid(if (material == Material.CITY) 0xb7aeb6be.toInt() else 0xb083d9e8.toInt())
+                    paint.strokeWidth = ts * .038f
+                    c.drawLine(x, bottom - ts * .03f, x + cell * .5f, top, paint)
+                    c.drawLine(x + cell * .5f, top, x + cell, bottom - ts * .03f, paint)
+                    x += cell
+                }
             }
         }
     }

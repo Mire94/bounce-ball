@@ -2,10 +2,10 @@ package com.mire.bounce
 
 internal data class PropAnchor(val left: Int, val top: Int, val right: Int, val bottom: Int, val anchor: Float)
 internal val PROP_ANCHORS = listOf(
-    listOf(PropAnchor(6, 58, 256, 185, 131.0f), PropAnchor(0, 7, 256, 186, 127.5f), PropAnchor(0, 8, 251, 183, 124.5f)),
-    listOf(PropAnchor(50, 3, 244, 187, 105.5f), PropAnchor(8, 77, 235, 187, 120.0f), PropAnchor(5, 55, 247, 185, 128.0f)),
-    listOf(PropAnchor(22, 53, 234, 189, 128.0f), PropAnchor(28, 11, 186, 189, 100.0f), PropAnchor(5, 75, 248, 189, 124.0f)),
-    listOf(PropAnchor(7, 49, 256, 185, 131.5f), PropAnchor(0, 9, 207, 186, 99.5f), PropAnchor(2, 15, 239, 186, 120.0f)),
-    listOf(PropAnchor(9, 92, 252, 188, 130.0f), PropAnchor(69, 4, 188, 187, 111.0f), PropAnchor(28, 31, 224, 187, 91.5f)),
-    listOf(PropAnchor(29, 68, 217, 181, 123.0f), PropAnchor(40, 5, 223, 183, 131.0f), PropAnchor(41, 64, 221, 182, 120.5f)),
+    listOf(PropAnchor(6, 25, 250, 186, 105.0f), PropAnchor(6, 16, 250, 186, 133.0f), PropAnchor(6, 58, 250, 186, 127.0f), PropAnchor(69, 6, 187, 186, 126.5f), PropAnchor(48, 6, 208, 186, 127.0f), PropAnchor(6, 20, 250, 186, 97.5f), PropAnchor(24, 6, 232, 186, 123.0f), PropAnchor(8, 6, 247, 186, 125.0f), PropAnchor(9, 6, 247, 186, 125.0f)),
+    listOf(PropAnchor(38, 6, 217, 186, 93.0f), PropAnchor(9, 6, 246, 186, 110.0f), PropAnchor(6, 86, 250, 186, 75.0f), PropAnchor(6, 21, 250, 186, 126.0f), PropAnchor(19, 6, 237, 186, 132.0f), PropAnchor(22, 6, 234, 186, 131.0f), PropAnchor(40, 6, 215, 186, 133.0f), PropAnchor(35, 6, 220, 186, 127.0f), PropAnchor(6, 49, 250, 186, 124.0f)),
+    listOf(PropAnchor(6, 79, 250, 186, 158.0f), PropAnchor(58, 6, 198, 186, 126.0f), PropAnchor(6, 19, 250, 186, 124.0f), PropAnchor(6, 56, 250, 186, 128.0f), PropAnchor(6, 56, 250, 186, 81.0f), PropAnchor(57, 6, 199, 186, 125.0f), PropAnchor(25, 6, 230, 186, 126.0f), PropAnchor(6, 30, 250, 186, 126.0f), PropAnchor(6, 68, 250, 186, 89.0f)),
+    listOf(PropAnchor(7, 6, 248, 186, 126.0f), PropAnchor(6, 24, 250, 186, 127.0f), PropAnchor(55, 6, 201, 186, 124.5f), PropAnchor(6, 49, 250, 186, 127.0f), PropAnchor(54, 6, 201, 186, 127.0f), PropAnchor(6, 87, 250, 186, 64.0f), PropAnchor(6, 68, 250, 186, 132.0f), PropAnchor(6, 20, 250, 186, 117.0f), PropAnchor(6, 73, 250, 186, 84.0f)),
+    listOf(PropAnchor(13, 6, 243, 186, 128.0f), PropAnchor(13, 6, 242, 186, 118.0f), PropAnchor(33, 6, 222, 186, 127.0f), PropAnchor(6, 24, 250, 186, 131.0f), PropAnchor(6, 129, 250, 186, 125.0f), PropAnchor(90, 6, 166, 186, 127.0f), PropAnchor(23, 6, 232, 186, 170.0f), PropAnchor(6, 15, 250, 186, 131.0f), PropAnchor(46, 6, 209, 186, 76.0f)),
+    listOf(PropAnchor(53, 6, 202, 186, 98.0f), PropAnchor(90, 6, 166, 186, 131.0f), PropAnchor(6, 31, 250, 186, 161.0f), PropAnchor(36, 6, 219, 186, 129.0f), PropAnchor(6, 50, 250, 186, 126.0f), PropAnchor(61, 6, 195, 186, 128.0f), PropAnchor(6, 39, 250, 186, 130.0f), PropAnchor(11, 6, 244, 186, 107.0f), PropAnchor(67, 6, 189, 186, 128.0f)),
 )

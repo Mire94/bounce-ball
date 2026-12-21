@@ -12,15 +12,17 @@ ALPHABET='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/'
 THEMES=[(0,'FOREST'),(5,'ISLAND'),(4,'VILLAGE'),(2,'MOUNTAIN'),(1,'CITY'),(3,'ROOFTOP')]
 from course_blueprints import BLUEPRINTS
 NAMES=[name for name, _ in BLUEPRINTS]
-# Original sprite pixels: crop to alpha bounds and use art's base centroid,
-# not the center of its padded cell. Kept as a single source for art/tests.
-BOUNDS=[
- [(6,58,256,185,131),(0,7,256,186,127.5),(0,8,251,183,124.5)],
- [(50,3,244,187,105.5),(8,77,235,187,120),(5,55,247,185,128)],
- [(22,53,234,189,128),(28,11,186,189,100),(5,75,248,189,124)],
- [(7,49,256,185,131.5),(0,9,207,186,99.5),(2,15,239,186,120)],
- [(9,92,252,188,130),(69,4,188,187,111),(28,31,224,187,91.5)],
- [(29,68,217,181,123),(40,5,223,183,131),(41,64,221,182,120.5)]]
+# Atlas geometry is computed once by pack_world_props.py. Each world has
+# nine different original cutouts; cells are 256x192 in a 3x3 atlas.
+BOUNDS=json.loads((ROOT/'scripts/prop_bounds.json').read_text())
+# Each stage deliberately features its own larger scenic landmark.
+HERO_CELLS=((0,8,4,3,5),(3,1,7,2,6),(1,6,7,8,2),(0,2,5,1,7),(4,0,1,7,6),(4,1,5,8,3))
+PROP_SIZES=((2.2,1.25,1.2,1.7,2.5,1.9,1.0,2.0,2.5),
+            (2.9,2.3,1.5,1.25,1.3,2.3,2.2,2.55,1.2),
+            (1.0,3.2,2.4,1.25,1.45,1.55,1.85,2.4,2.0),
+            (1.75,2.6,2.75,1.9,2.1,1.55,1.1,2.5,1.3),
+            (1.9,2.1,1.8,1.6,.65,1.7,2.45,1.7,1.9),
+            (2.1,2.8,1.3,2.15,1.35,2.0,1.3,1.3,2.2))
 
 def encode(heights):
     out=[]
@@ -87,6 +89,26 @@ class Course:
             if ch in 'vh':
                 assert shoulder<=k<len(pattern)-shoulder,(self.i,pattern,k)
                 self.put(a+k,self.y-clearance,ch)
+
+    def rolling(self, heights):
+        # Continuous linked crests and troughs, not small triangle bumps.
+        for j, amount in enumerate(heights):
+            self.ease(amount if j % 2 == 0 else -amount)
+        self.ease(sum(a if j % 2 else -a for j,a in enumerate(heights)))
+
+    def vault(self, depth, entry, center, exit):
+        # A single real underground chamber with a rolling entrance and
+        # exit. The collision roof follows the curved terrain, never a box.
+        a=self.strip(entry); self.ease(-depth)
+        mid=self.strip(center); self.ease(depth); end=self.strip(exit)
+        b=self.x; shoulder=min(3,len(entry)-1,len(exit)-1)
+        clearance=5 if self.world<2 else 4
+        for j in range((b-a)*RATE+1):
+            t=min(1,j/(shoulder*RATE),((b-a)*RATE-j)/(shoulder*RATE))
+            self.roof[a*RATE+j]=(self.samples[a*RATE+j]-clearance)*(.5-.5*math.cos(math.pi*t))
+        floor=round(self.samples[mid*RATE])
+        for k,ch in enumerate(center):
+            if ch in 'vh':self.put(mid+k,floor-clearance,ch)
 
     def gap(self,n,kind,raise_by=0,spring=False,platform=False):
         # A short dedicated spring runway or a rounded launch lip.
@@ -175,6 +197,13 @@ def build(i,seed=0,ring_cells=None):
         if token[0] in 'UD':
             if c.landmark is None:c.landmark=(c.x,c.y)
             c.ease(int(token[1:])*(1 if token[0]=='U' else -1))
+        elif token.startswith('R'):
+            if c.landmark is None:c.landmark=(c.x,c.y)
+            c.rolling([int(a) for a in token[1:].split(':')])
+        elif token.startswith('V'):
+            depth,entry,center,exit=token[1:].split(':')
+            if c.landmark is None:c.landmark=(c.x,c.y)
+            c.vault(int(depth),entry,center,exit)
         elif token[0] in 'QH':
             depth,pattern=token[1:].split(':')
             amount=int(depth)*(1 if token[0]=='H' else -1)
@@ -197,43 +226,79 @@ def surface(samples,x):
     return samples[k]+(samples[k+1]-samples[k])*(x*RATE-k)
 
 def prop_sites(i,rows,ground,roof):
-    rng=random.Random(i*173+521)
-    samples=decode(ground); ceiling=decode(roof[1:]); w=len(rows[0]); out=[]
-    sizes=((1.1,2.0,2.4),(2.65,1.1,1.4),(1.3,1.9,1.35),(1.5,2.5,1.65),(1.0,2.25,1.4),(1.2,1.95,1.35))[i//5]
-    next_x=2.5+rng.random()
-    for c in range(2,w-2):
+    # Every bounding box is tested against authored geometry, visible ring
+    # positions, hazards and other props. A prop is not a collision object.
+    rng=random.Random(i*173+7451)
+    samples=decode(ground);ceiling=decode(roof[1:]);w=len(rows[0]);out=[]
+    world=i//5;sizes=PROP_SIZES[world];hero=HERO_CELLS[world][i%5]
+    blocked=[]
+    def fit(x,cell,height,hero_prop=False,deck=None):
+        l,t,r,b,anchor=BOUNDS[world][cell]
+        left=x-height*(anchor-l)/(b-t);right=x+height*(r-anchor)/(b-t)
+        if left<2 or right>w-2:return False
+        if any(left<hi+.35 and right>lo-.35 for lo,hi in blocked):return False
+        if deck is None:
+            points=[surface(samples,p/RATE) for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)]
+            if not points or any(y is None for y in points):return False
+            if max(points)-min(points)>.23:return False
+            y=max(points)
+        else:
+            if not all(rows[deck][p]=='=' for p in range(math.floor(left),math.ceil(right))):return False
+            if any(surface(samples,p/RATE) is not None and surface(samples,p/RATE)<deck+1 for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)):return False
+            y=deck
+        x0=max(0,math.floor(left-.28));x1=min(w,math.ceil(right+.28))
+        r0=max(0,math.floor(y-height-.60));r1=min(len(rows),math.ceil(y+.16))
+        if any(rows[rr][cc] in 'oCSG^avhpb=' and not (rr==deck and rows[rr][cc]=='=') for rr in range(r0,r1) for cc in range(x0,x1)):return False
+        if max(ceiling[x0*RATE:x1*RATE+1])>y-height-.25:return False
+        y=round(y+.035,4)
+        out.append((round(x,3),y,cell,round(height,3)))
+        blocked.append((left,right))
+        return True
+    # Reserve a stage-defining landmark first, preferably near the first
+    # third of the journey. Only use a compact fallback if space demands it.
+    positions=sorted([c+off for c in range(3,w-4) for off in (.3,.55,.8)],key=lambda x:abs(x-w*.28))
+    found=False
+    for factor in (1.30,1.15,1.,.85,.72,.58):
+        height=round(sizes[hero]*factor,3)
+        for x in positions:
+            if fit(x,hero,height,True):
+                found=True;break
+        if found:break
+    assert found,(i,'no landmark seat')
+    # Avoid repeating adjacent sprites. Prioritize underused artwork, with a
+    # stable per-level seed so each scene reproduces exactly.
+    counts=[0]*9;counts[hero]=1;next_x=3.4
+    # A few small props also sit directly on the top of long decks. Never
+    # place them on a bridge edge, in the air, or in ring/hazard space.
+    import re
+    for deck,row in enumerate(rows):
+        for run in re.finditer(r'=+',row):
+            if run.end()-run.start()<5:continue
+            options=sorted(range(9),key=lambda k:(counts[k],sizes[k]))
+            for cell in options:
+                x=round((run.start()+run.end())*.5,3)
+                if fit(x,cell,round(min(1.45,sizes[cell])*.85,3),deck=deck):
+                    counts[cell]+=1;break
+    for c in range(3,w-2):
         if c+1<next_x:continue
-        # Try alternate sizes and anchor offsets on curved ground. A broad
-        # tree may need a flatter shoulder than a little stone or fern.
-        options=[(len(out)+i+j)%3 for j in range(3)]
-        options.sort(key=lambda k:sum(p[2]==k for p in out))
+        options=list(range(9));rng.shuffle(options)
+        options.sort(key=lambda k:(counts[k],k==hero))
+        offsets=[.26,.47,.68,.81];rng.shuffle(offsets)
         found=False
-        offsets=[.26,.47,.68,.81]
-        rng.shuffle(offsets)
         for cell in options:
-            for scale in (1.,.83,.70):
-                height=round(sizes[cell]*rng.uniform(.88,1.04)*scale,3)
-                l,t,r,b,anchor=BOUNDS[i//5][cell]
+            if counts[cell]>=4:continue
+            for scale in (1.,.83,.70,.58):
+                height=round(sizes[cell]*rng.uniform(.90,1.05)*scale,3)
                 for off in offsets:
                     x=round(c+off,3)
                     if x<next_x:continue
-                    left=x-height*(anchor-l)/(b-t);right=x+height*(r-anchor)/(b-t)
-                    points=[surface(samples,p/RATE) for p in range(math.floor(left*RATE),math.ceil(right*RATE)+1)]
-                    if not points or any(y is None for y in points):continue
-                    if max(points)-min(points)>.265:continue
-                    y=max(points)
-                    x0=max(0,math.floor(left-.2));x1=min(w,math.ceil(right+.2))
-                    r0=max(0,math.floor(y-height-.15));r1=min(len(rows),math.ceil(y+.1))
-                    if any(rows[rr][cc] in 'oCSG^avhpb=' for rr in range(r0,r1) for cc in range(x0,x1)):continue
-                    if max(ceiling[x0*RATE:x1*RATE+1])>y-height-.18:continue
-                    y=round(y+.035,4)
-                    out.append((round(x,3),y,cell,round(height,3)))
-                    next_x=x+rng.uniform(4.5,7.5)
-                    found=True
-                    break
+                    if fit(x,cell,height):
+                        counts[cell]+=1
+                        next_x=x+rng.uniform(3.8,6.2)
+                        found=True;break
                 if found:break
             if found:break
-    return out
+    return sorted(out)
 
 SEEDS=[0]*30
 
@@ -274,7 +339,7 @@ internal data class Landmark(val start: Int, val floor: Int) {
 }
 internal val LANDMARKS = listOf(
 '''+ '\n'.join(marks)+'\n)\ninternal val LEVEL_PROPS = listOf(\n'+'\n'.join(props)+'\n)\n')
-    (SRC/'PropAnchors.kt').write_text('package com.mire.bounce\n\ninternal data class PropAnchor(val left: Int, val top: Int, val right: Int, val bottom: Int, val anchor: Float)\ninternal val PROP_ANCHORS = listOf(\n'+ '\n'.join('    listOf('+', '.join('PropAnchor(%d, %d, %d, %d, %.1ff)'%b for b in part)+'),' for part in BOUNDS)+'\n)\n')
+    (SRC/'PropAnchors.kt').write_text('package com.mire.bounce\n\ninternal data class PropAnchor(val left: Int, val top: Int, val right: Int, val bottom: Int, val anchor: Float)\ninternal val PROP_ANCHORS = listOf(\n'+ '\n'.join('    listOf('+', '.join('PropAnchor(%d, %d, %d, %d, %.1ff)'%tuple(b) for b in part)+'),' for part in BOUNDS)+'\n)\n')
 if __name__=='__main__':
     import sys
     main(planning='--plan' in sys.argv)

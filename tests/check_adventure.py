@@ -1,8 +1,8 @@
 """Verify the new curve data is reproducible, varied, and prop bases are grounded."""
 from pathlib import Path
-import re,math
+import re,math,struct
 from validate_levels import read_levels,read_ground,read_profiles,read_splits,read_landmarks,validate
-from design_levels import SEEDS,NAMES,THEMES,build,prop_sites,decode,surface,BOUNDS,RATE
+from design_levels import SEEDS,NAMES,THEMES,build,prop_sites,decode,surface,BOUNDS,RATE,HERO_CELLS
 ROOT=Path(__file__).resolve().parents[1];SRC=ROOT/'app/src/main/java/com/mire/bounce';ART=ROOT/'app/src/main/res/drawable-nodpi'
 levels=read_levels();validate(levels)
 curves=read_ground();roofs=read_profiles();gates=read_splits();landmarks=read_landmarks()
@@ -10,7 +10,7 @@ data=(SRC/'LevelDecorData.kt').read_text()
 placed=[[tuple(float(v.rstrip('f')) for v in s) for s in re.findall(r'SceneryProp\(([^,]+), ([^,]+), (\d+), ([^)]+)\)',line)]
         for line in data.splitlines() if 'listOf(SceneryProp(' in line]
 assert len(placed)==30
-all_props=0;curve_segments=0
+all_props=0;deck_props=0;curve_segments=0;world_cells=[set() for _ in range(6)]
 sequences=[]
 for i,((name,rows,theme),land,roof,split,mark,props) in enumerate(zip(levels,curves,roofs,gates,landmarks,placed)):
     generated=build(i,SEEDS[i])
@@ -26,27 +26,48 @@ for i,((name,rows,theme),land,roof,split,mark,props) in enumerate(zip(levels,cur
     curve_segments+=sum(abs(g)>.03 for g in grades if g is not None)
     expected=prop_sites(i,rows,land,roof)
     assert props==[tuple(map(float,p)) for p in expected]
-    assert len(props)>=5 and len({p[2] for p in props})>=2
+    assert len(props)>=7 and len({p[2] for p in props})>=4
+    assert HERO_CELLS[i//5][i%5] in {int(p[2]) for p in props}
+    world_cells[i//5].update(int(p[2]) for p in props)
+    occupied=[]
     for x,y,v,h in props:
         l,t,r,b,anchor=BOUNDS[i//5][int(v)]
         a=x-h*(anchor-l)/(b-t);z=x+h*(r-anchor)/(b-t)
-        ys=[surface(samples,p/RATE) for p in range(math.floor(a*RATE),math.ceil(z*RATE)+1)]
-        assert ys and all(q is not None for q in ys)
-        # Quantized placements must seat the entire base into collision ground.
-        assert max(ys)-.008<=y<=max(ys)+.075,(i,x,y,ys)
-        assert y-min(ys)<=.32
-        x0=max(0,math.floor(a-.20));x1=min(w,math.ceil(z+.20))
-        y0=max(0,math.floor(y-h-.15));y1=min(len(rows),math.ceil(y+.1))
-        assert not any(rows[rr][cc] in 'oCSG^avhpb=' for rr in range(y0,y1) for cc in range(x0,x1))
-        assert max(d[x0*RATE:x1*RATE+1])<=y-h-.13
+        assert all(z<=lo-.34 or a>=hi+.34 for lo,hi in occupied),(name,x,'prop overlap')
+        occupied.append((a,z))
+        deck=round(y)
+        on_deck=abs(y-deck-.035)<.006 and 0<=deck<len(rows) and all(rows[deck][p]=='=' for p in range(math.floor(a),math.ceil(z)))
+        if on_deck:
+            deck_props+=1
+        else:
+            ys=[surface(samples,p/RATE) for p in range(math.floor(a*RATE),math.ceil(z*RATE)+1)]
+            assert ys and all(q is not None for q in ys)
+            assert max(ys)-.008<=y<=max(ys)+.075,(i,x,y,ys)
+            assert y-min(ys)<=.29
+        x0=max(0,math.floor(a-.27));x1=min(w,math.ceil(z+.27))
+        y0=max(0,math.floor(y-h-.50));y1=min(len(rows),math.ceil(y+.10))
+        assert not any(rows[rr][cc] in 'oCSG^avhpb=' and not (on_deck and rr==deck and rows[rr][cc]=='=') for rr in range(y0,y1) for cc in range(x0,x1)),(name,x,'obscures object')
+        assert max(d[x0*RATE:x1*RATE+1])<=y-h-.18
     all_props+=len(props)
 assert len(set(sequences))==30
-assert len(list(ART.glob('props_*.webp')))==6
+assert all(cells==set(range(9)) for cells in world_cells),world_cells
+assert deck_props>0
+atlases=list(ART.glob('props_*.webp'));assert len(atlases)==6
+for path in atlases:
+    data=path.read_bytes()
+    assert data[:4]==b'RIFF' and data[8:16]==b'WEBPVP8X' and data[20]&0x10
+    assert (int.from_bytes(data[24:27],'little')+1,int.from_bytes(data[27:30],'little')+1)==(768,576)
+assert sum(p.stat().st_size for p in atlases)<1300*1024
+
 decor=(SRC/'LevelDecor.kt').read_text()
 game=(SRC/'GameView.kt').read_text()
 assert 'PROP_ANCHORS[chapterOf(level)][prop.cell]' in decor
+assert 'prop.cell % 3' in decor and 'prop.cell / 3' in decor
+assert 'if (sampled || scene == null) return' in decor and 'if (world == 3) 12 else 8' in decor
 assert 'prop.floor * ts' in decor and 'ground = CurvedTerrain(CURVED_GROUND[index])' in game
 assert 'ground.feet(x, HB)' in game and 'ground.blocks(x, y, HB, EPS)' in game
 assert game.index('decor.draw(c, ts')<game.index('mapArt.drawCurvedGround(c, ground')
-print(f'PASS: 30 reproducible independent authored blueprint sequences, {curve_segments} nonflat sampled segments, {all_props} alpha-anchored props with unobstructed support.')
+print(f'PASS: 30 reproducible independent authored blueprint sequences, {curve_segments} nonflat sampled segments, {all_props} alpha-anchored props with unobstructed support ({deck_props} on walkable decks).')
 print('PASS: the visual path, circle tangency and rolling grade share the sampled curve data.')
+
+print('PASS: 54 original alpha sprites across six atlases; each theme uses all nine. One atlas <= 1.69 MiB decoded, Low <= 432 KiB; effects capped at 12, disabled on Low.')

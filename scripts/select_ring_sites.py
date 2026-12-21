@@ -12,13 +12,14 @@ its successful control trace (tests/route_check.cpp --plan / --plan-lower).
 The result is checked in, never regenerated at runtime.
 """
 from collections import Counter
+from course_blueprints import BLUEPRINTS
 from pathlib import Path
 import re,sys
 
 ROOT=Path(__file__).resolve().parents[1]
 # These levels emphasize the lower route; other fork courses reward the
 # upper path. Both paths are independently tested for completion.
-LOWER_FOCUS={3,4,11,15,17,20,22,25,26,30}
+LOWER_FOCUS={3,5,10,11,15,17,20,23,25,27,29}
 
 def parse(path):
     sites={};proofs={}
@@ -65,6 +66,10 @@ def main(upper,lower):
         out.append('    '+repr([(c,r) for c,r,_,_ in chosen])+',')
         ticks,route=proofs[i];witnesses.append(f'{i} A {ticks} {route}')
         counts.update(kind)
+    for i,(_,body) in enumerate(BLUEPRINTS,1):
+        if not any(t.startswith('F') for t in body.split()):continue
+        for lane,proof in [('U',up[i]),('L',lp[i])]:
+            witnesses.append(f'{i} {lane} {proof[0]} {proof[1]}')
     (ROOT/'scripts/ring_placements.py').write_text('"""Explicit, physics-trace-checked ring cells for the 30 blueprints."""\nRING_CELLS = [\n'+'\n'.join(out)+'\n]\n')
     (ROOT/'tests/route_witnesses.txt').write_text('\n'.join(witnesses)+'\n')
     print('Selected ring categories:',dict(counts))

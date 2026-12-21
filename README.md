@@ -1,16 +1,27 @@
 # Bounce Spirit
 
-A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce through 30 individually designed compact courses across six themed worlds to reach the finish flag. Collect 675 rings, explore caves and branching paths, and cross long floating platforms with precisely timed jumps. The redesigned maps use sharper collision-matched curves, deep bowls, tiered climbs, soft tunnel-backdrop transitions, and themed solid-face details.
+A simple 2D platformer for Android, written in Kotlin. Roll, jump and bounce through 30 individually designed courses across six themed worlds. Collect 675 rings, explore curved vaults and branching paths, and cross themed bridges with precisely timed jumps. The world remake adds 54 original scene props, unique landmarks, steeper mountains and denser late-game hazards.
 
 ## How to play
 
 Use the left and right buttons to roll, and the jump button to jump. Hold jump for a higher leap. Springs launch the ball automatically. Jump low debris traps and roll below hanging loads. Avoid hazards, collect rings and reach the flag to complete a level. Replay stages to collect any rings you missed. Unique rings collected on completed attempts are saved; restarting a stage resets its live ring counter.
 
-## Level layouts
+## Worlds and level layouts
 
-[View the complete source-layout atlas](docs/level-layout-atlas.png) (schematic, not in-game screenshots). All 30 maps were rebuilt and renamed. The original scenic assets, themed order and saved progression are retained.
+[View the 54 new world props](docs/world-props.jpg) · [View all 30 source layouts](docs/level-layout-atlas.png). The layout atlas is a schematic, not an Android screenshot.
 
-Regenerate maps with `python scripts/design_levels.py` and verify them with `python tests/validate_levels.py --routes`.
+| World | Scenery and terrain |
+| --- | --- |
+| Enchanted Forest (1–5) | Roots, spirit mushrooms, ruins, vine arches and deep woodland vaults |
+| Island Coast (6–10) | Shipwrecks, coral, palm trees, waterfalls and water crossings |
+| Lantern Village (11–15) | Mills, market stalls, wells, stone bridges and curved cellars |
+| Mountain Peaks (16–20) | Crystals, frozen falls, snowy pines, cliff climbs and ice ledges |
+| Steel City (21–25) | Machinery, steam vents, gantries, molten trenches and rail bridges |
+| Skyline Rooftops (26–30) | Antennas, energy pillars, gardens, skybridges and tall descents |
+
+All 30 layouts have been rebuilt. The map data contains 103 hazardous gaps, 250 direct traps, 12 tunnels, 19 alternate bridges and 574 supported scenery placements, including props seated on walkable decks. Ring counts, skin unlocks and existing save identities remain unchanged. Decor is non-colliding; themed walkable decks and hazard objects use the existing collision geometry. The renderer keeps only the current world's 3×3 prop atlas in memory, loads a half-resolution copy in Low mode, and disables the small capped ambient effect pass on Low.
+
+Regenerate maps with `python scripts/design_levels.py`. Verify them with `python tests/validate_levels.py --routes` and `python tests/check_adventure.py`. Recreate the diagrams with `python scripts/render_layout_atlas.py` and `python scripts/render_world_props.py` (Pillow required). `scripts/pack_world_props.py` documents the offline transparent-sprite packing process; the ready-to-use WebP atlases and their anchor bounds are included.
 
 ## World ball skins
 
