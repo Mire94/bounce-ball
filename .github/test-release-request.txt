@@ -1,1 +1,1 @@
-Build signed Bounce Spirit APK — full world remake (7752eb7): all 30 new layouts, 54 themed props, 250 hazards, 103 gaps, 675 rings.
+Build signed Bounce Spirit APK — scenery polish (fbe2767): 572 grounded props, themed lighting, continuous tunnel walls and 7 repaired split-platform gaps; all 98 route checks passed.
