@@ -1,0 +1,1 @@
+Build signed Bounce Spirit APK — scenery polish (fbe2767): 572 grounded props, themed lighting, continuous tunnel walls and 7 repaired split-platform gaps; all 98 route checks passed.

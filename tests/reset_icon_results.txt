@@ -1,0 +1,3 @@
+PASS: two-step reset clears all 30 ring masks and level unlocks, disables both unlock-all switches; settings and difficulty preserved.
+PASS: current blue spirit artwork in adaptive safe region and five legacy launcher densities.
+Source, model and image validation only; actual device launcher and Android UI not tested.

@@ -1,0 +1,3 @@
+PASS: distribution {'FOREST': 5, 'ISLAND': 5, 'VILLAGE': 5, 'MOUNTAIN': 5, 'CITY': 5, 'ROOFTOP': 5}
+PASS: 6 opaque WebP images, 301.7 KiB total; one normal decoded scene <= 1002.8 KiB; Low <= 250.7 KiB.
+PASS: 1616 modeled screen positions, proportionate image coverage, bounded monotonic pan, static Low mode.

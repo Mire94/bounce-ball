@@ -1,0 +1,5 @@
+PASS: six themed room backdrops with bounded soft transitions; solid terrain details are clipped.
+PASS: six material sets and four shared hazard images; 711.7 KiB compressed.
+PASS: live MapArt pixel budget <= 2604.0 KiB Smooth, <= 651.0 KiB Low (ARGB worst case; preferred RGB_565 is smaller).
+PASS: all six ramp rims remain within the physical profile; no elevated visual lip.
+PASS: Low uses sampled textures and static liquids; periodic body textures and mirrored trim repeats in both modes.

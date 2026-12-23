@@ -1,0 +1,2 @@
+PASS: 4454 visible windows, max 176 collision-aligned segments and 3 ground paths in a 22-tile window; shared batched rendering for Low/Smooth.
+Modeled work, not measured Android FPS.

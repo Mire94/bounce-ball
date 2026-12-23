@@ -1,0 +1,4 @@
+PASS: world-specific ring requirements (90, 105, 120, 135, 150), forest excluded, duplicate and invalid bits do not count.
+PASS: derived unlocks migrate existing saved rings, only completed attempts count, equipped key persists, reset restores default.
+PASS: five distinct alpha sprites (74.8 KiB total), shared actual size/rotation, matching trails, hero and lives icons; six wardrobe cards, no direct skin action in pause.
+Independent save model and source/art inspection; Android build and device rendering deliberately not run.

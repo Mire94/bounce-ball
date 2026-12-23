@@ -1,0 +1,8 @@
+World 1: 32 direct traps, 3 springs, 53.1% curve/hazard/gap columns.
+World 2: 34 direct traps, 5 springs, 57.9% curve/hazard/gap columns.
+World 3: 38 direct traps, 4 springs, 55.0% curve/hazard/gap columns.
+World 4: 41 direct traps, 8 springs, 58.8% curve/hazard/gap columns.
+World 5: 49 direct traps, 5 springs, 53.0% curve/hazard/gap columns.
+World 6: 56 direct traps, 10 springs, 58.0% curve/hazard/gap columns.
+PASS: 250 traps, 103 gaps; longest level-ground challenge-free stretch 11 tiles.
+The source physics model checks traversability; device pacing still needs playtesting.

@@ -1,0 +1,1 @@
+PASS: all 30 levels use label-free prop rendering; scenery, terrain effects, HUD and FPS remain.
